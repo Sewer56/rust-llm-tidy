@@ -10,7 +10,6 @@
 use super::super::toposort::TieBreak;
 use crate::source::{ItemKind, SourceItem};
 use ahash::AHashSet;
-use derive_more::Constructor;
 
 /// Per-file context for phase decisions.
 ///
@@ -54,7 +53,8 @@ pub enum PhaseStrategy {
     ///
     /// - `pub` fns, then restricted (`pub(crate)` style), then private
     /// - within a group, callers sort before callees, `main` first;
-    ///   unrelated fns sort alphabetically
+    ///   helpers follow the order they are first called in
+    /// - unrelated fns sort alphabetically
     FnsByVisibility,
 }
 
@@ -116,7 +116,6 @@ pub struct ReferenceWalk {
 
 /// One definition spot: an identifier defines a name when its parent
 /// node's kind is `parent_kind` and it sits in the parent's `field`.
-#[derive(Constructor)]
 pub struct DeclNamePosition {
     /// Node kind of the identifier's parent, e.g. `function_item`.
     pub parent_kind: &'static str,
@@ -198,6 +197,22 @@ pub trait ReorderProfile: Sync {
 
     /// The grammar node-kind data for this language's reference walk.
     fn reference_walk(&self) -> &'static ReferenceWalk;
+}
+
+impl DeclNamePosition {
+    /// Marks a field as a declaration name.
+    ///
+    /// # Arguments
+    ///
+    /// - `parent_kind`: kind of the node containing the name.
+    /// - `field`: the parent field that holds the name.
+    ///
+    /// # Returns
+    ///
+    /// The position the reference walk skips when collecting references.
+    pub const fn new(parent_kind: &'static str, field: &'static str) -> Self {
+        Self { parent_kind, field }
+    }
 }
 
 impl ReferencePosition {

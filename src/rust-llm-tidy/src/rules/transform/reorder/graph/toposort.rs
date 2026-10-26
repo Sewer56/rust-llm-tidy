@@ -4,12 +4,24 @@
 //! [`TieBreak`] controls how zero-in-degree and cycle nodes are ordered.
 //! `main` is always seeded first regardless of in-degree.
 //!
+//! [`with_references`] also puts helpers in the order they are first called.
+//!
 //! The per-phase sorts in [`compute_order`] call this
 //! with the tie-break their language profile selected via
 //! [`PhaseStrategy::Dependency`].
 //!
 //! [`compute_order`]: crate::rules::transform::reorder::graph::compute_order
 //! [`PhaseStrategy::Dependency`]: crate::rules::transform::reorder::graph::PhaseStrategy::Dependency
+
+use core::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+/// Tracks the order helpers are first called in, across related groups.
+pub(super) struct ReferenceOrder {
+    targets: Vec<Vec<usize>>,
+    ranks: Vec<usize>,
+    next: usize,
+}
 
 /// Tie-breaking strategy for topological sort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,21 +33,47 @@ pub enum TieBreak {
     Stable,
 }
 
+impl ReferenceOrder {
+    /// Creates the tracker with no helpers called yet.
+    ///
+    /// # Arguments
+    ///
+    /// - `len`: number of items in the file or type body.
+    /// - `edges`: `(referencer, referenced)` pairs, in source order per caller.
+    ///
+    /// # Returns
+    ///
+    /// A tracker that ranks each helper when its first caller is placed.
+    pub(super) fn new(len: usize, edges: &[(usize, usize)]) -> Self {
+        let mut targets = vec![Vec::new(); len];
+        for &(from, to) in edges {
+            if from < len && to < len {
+                targets[from].push(to);
+            }
+        }
+
+        Self {
+            targets,
+            ranks: vec![usize::MAX; len],
+            next: 0,
+        }
+    }
+
+    fn record_references(&mut self, caller: usize) {
+        for &target in &self.targets[caller] {
+            if self.ranks[target] == usize::MAX {
+                self.ranks[target] = self.next;
+                self.next += 1;
+            }
+        }
+    }
+}
+
 /// Compute a topological ordering of item indices by reference dependencies.
-///
-/// - `fns`: the list of item names (borrowed) in original file order within a
-///   phase. The parameter name reflects original function-oriented use; it
-///   works for any named item type.
-/// - `edges`: a set of `(referencer_position, referenced_position)` pairs,
-///   already filtered to positions within this phase.
-/// - `tie_break`: controls ordering of zero-in-degree nodes and cycle nodes.
-///
-/// Returns a permutation vector `order` where `order[i]` is the index into
-/// `fns` of the item that should appear at position `i`.
 ///
 /// # Arguments
 ///
-/// - `fns` - the item names in original file order (borrowed); index `i`
+/// - `names` - the item names in original file order (borrowed); index `i`
 ///   corresponds to the value being sorted.
 /// - `edges` - reference dependency edges as `(referencer_position,
 ///   referenced_position)` pairs, already filtered to positions within this
@@ -44,7 +82,7 @@ pub enum TieBreak {
 ///
 /// # Returns
 ///
-/// The permutation: `order[i]` is the `fns` index of the item at output
+/// The permutation: `order[i]` is the `names` index of the item at output
 /// position `i`.
 ///
 /// # Ordering guarantees
@@ -58,85 +96,123 @@ pub enum TieBreak {
 ///    block. With `Alphabetical` tie-break, cycles are sorted alphabetically.
 /// 4. **Unrelated functions stable.** Functions with no calls between them
 ///    are ordered by the tie-break strategy.
-pub fn toposort(fns: &[&str], edges: &[(usize, usize)], tie_break: TieBreak) -> Vec<usize> {
-    let n = fns.len();
+pub fn toposort(names: &[&str], edges: &[(usize, usize)], tie_break: TieBreak) -> Vec<usize> {
+    with_references(names, edges, tie_break, None)
+}
+
+/// [`toposort`], but helpers can follow the order they are first called in.
+///
+/// # Arguments
+///
+/// - `names` - the item names in original file order.
+/// - `edges` - `(referencer_position, referenced_position)` pairs within
+///   this phase.
+/// - `tie_break` - controls ordering of zero-in-degree nodes and cycle nodes.
+/// - `references` - the group's item indices and the shared first-call
+///   tracker; `None` behaves exactly like [`toposort`].
+///
+/// # Returns
+///
+/// The permutation: `order[i]` is the `names` index of the item at output
+/// position `i`.
+///
+/// # Remarks
+///
+/// With a tracker, `main` still comes first and callers still precede callees.
+/// When several items are ready, the one called first goes next.
+///
+/// `tie_break` orders items nobody has called yet.
+pub(super) fn with_references(
+    names: &[&str],
+    edges: &[(usize, usize)],
+    tie_break: TieBreak,
+    mut references: Option<(&[usize], &mut ReferenceOrder)>,
+) -> Vec<usize> {
+    let n = names.len();
 
     // Build adjacency list: caller -> Vec<callee>. Edges are already phase
     // positions, so no name-string lookup is needed here.
-    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
-    let mut in_degree: Vec<usize> = vec![0; n];
-
+    let mut callees = vec![Vec::new(); n];
+    let mut callers_left = vec![0; n];
     for &(caller, callee) in edges {
         if caller < n && callee < n {
-            adj[caller].push(callee);
-            in_degree[callee] += 1;
+            callees[caller].push(callee);
+            callers_left[callee] += 1;
         }
     }
 
-    let mut order: Vec<usize> = Vec::with_capacity(n);
-    let mut visited = vec![false; n];
+    let mut order = Vec::with_capacity(n);
+    let mut placed = vec![false; n];
 
     // ── Phase 1: entry points first ──────────────────────────────────
     // Seed with `main` first, regardless of in-degree.
-    if let Some(main_idx) = fns.iter().position(|&nm| nm == "main")
-        && !visited[main_idx]
-    {
-        order.push(main_idx);
-        visited[main_idx] = true;
-        for &callee in &adj[main_idx] {
-            if in_degree[callee] > 0 {
-                in_degree[callee] -= 1;
-            }
+    if let Some(main) = names.iter().position(|&name| name == "main") {
+        order.push(main);
+        placed[main] = true;
+
+        if let Some((group, references)) = &mut references {
+            references.record_references(group[main]);
+        }
+
+        for &callee in &callees[main] {
+            callers_left[callee] -= 1;
         }
     }
 
     // ── Phase 2: standard Kahn iteration ─────────────────────────────
-    let mut changed = true;
-    while changed {
-        changed = false;
+    let name_key = |item: usize| match tie_break {
+        TieBreak::Alphabetical => names[item],
+        TieBreak::Stable => "",
+    };
 
-        // Collect all zero-in-degree nodes
-        let mut zero_degree: Vec<usize> = (0..n)
-            .filter(|&i| !visited[i] && in_degree[i] == 0)
-            .collect();
+    let mut ready = BinaryHeap::new();
+    for (item, &count) in callers_left.iter().enumerate() {
+        if count == 0 && !placed[item] {
+            let priority = match &references {
+                Some((group, references)) => references.ranks[group[item]],
+                None => 0,
+            };
+            ready.push(Reverse((priority, name_key(item), item)));
+        }
+    }
 
-        // Apply tie-break ordering
-        match tie_break {
-            TieBreak::Alphabetical => {
-                zero_degree.sort_by(|&a, &b| fns[a].cmp(fns[b]));
-            }
-            TieBreak::Stable => {
-                // already in index order (file order)
-            }
+    while let Some(Reverse((priority, _, caller))) = ready.pop() {
+        placed[caller] = true;
+        order.push(caller);
+
+        if let Some((group, references)) = &mut references {
+            references.record_references(group[caller]);
         }
 
-        for &i in &zero_degree {
-            visited[i] = true;
-            changed = true;
-            order.push(i);
+        for &callee in &callees[caller] {
+            callers_left[callee] -= 1;
 
-            for &callee in &adj[i] {
-                if in_degree[callee] > 0 {
-                    in_degree[callee] -= 1;
-                }
+            if callers_left[callee] == 0 && !placed[callee] {
+                let priority = match &references {
+                    // We placed every local caller, so the callee's rank is final.
+                    Some((group, references)) => references.ranks[group[callee]],
+                    // Finish the current batch before picking up newly ready items.
+                    None => priority + 1,
+                };
+                ready.push(Reverse((priority, name_key(callee), callee)));
             }
         }
     }
 
     // ── Phase 3: remaining nodes (cycles) in sorted order ────────────
-    {
-        let mut remaining: Vec<usize> = (0..n).filter(|&i| !visited[i]).collect();
-        match tie_break {
-            TieBreak::Alphabetical => {
-                remaining.sort_by(|&a, &b| fns[a].cmp(fns[b]));
-            }
-            TieBreak::Stable => {
-                // already in index order (file order)
-            }
-        }
-        order.extend(remaining);
+    let mut remaining: Vec<_> = (0..n).filter(|&item| !placed[item]).collect();
+
+    if tie_break == TieBreak::Alphabetical {
+        remaining.sort_unstable_by_key(|&item| (names[item], item));
     }
 
+    if let Some((group, references)) = &mut references {
+        for &item in &remaining {
+            references.record_references(group[item]);
+        }
+    }
+
+    order.extend(remaining);
     order
 }
 
@@ -177,18 +253,34 @@ mod tests {
         assert!(c_pos < d_pos, "c must be before d");
     }
 
+    /// Without reference ranks, finish each batch of ready items first.
+    #[test]
+    fn should_finish_each_batch_without_reference_order() {
+        // Arrange
+        // `build` calls `apply`, but `run` is already ready.
+        let names = ["apply", "build", "run"];
+        let edges = [(1, 0)];
+
+        // Act
+        let order = toposort(&names, &edges, TieBreak::Alphabetical);
+
+        // Assert
+        assert_eq!(order, [1, 2, 0]);
+    }
+
     /// `main` should sort first even when another function calls it.
     #[test]
-    fn test_entry_point_first() {
-        let fns = vec!["helper", "main"];
-        // helper=0, main=1; edge (main,helper)=(1,0)
-        let edges: Vec<(usize, usize)> = vec![(1, 0)];
+    fn should_put_main_first_when_called() {
+        // Arrange
+        // `run` calls `main`.
+        let names = ["run", "main"];
+        let edges = [(0, 1)];
 
-        let order = toposort(&fns, &edges, TieBreak::Stable);
+        // Act
+        let order = toposort(&names, &edges, TieBreak::Stable);
 
-        let main_pos = order.iter().position(|&i| i == 1).unwrap();
-        let helper_pos = order.iter().position(|&i| i == 0).unwrap();
-        assert!(main_pos < helper_pos, "main must sort before helper");
+        // Assert
+        assert_eq!(order, [1, 0]);
     }
 
     /// A ↔ B mutual recursion.
