@@ -6,10 +6,6 @@ Reorders top-level items of source code into a review-friendly
 order, so you can review code by chronologically reading it from
 top to bottom.
 
-Functions etc. will come before anything they reference.
-Alphabetical order breaks ties. Any entry point e.g. `fn main()`
-always comes first.
-
 Other languages:
 - [Reorder for C#]
 
@@ -55,16 +51,31 @@ mod tests {}
 ## Before
 
 ```rust,ignore
-fn a() {}
+fn zeta() {}
 
-fn b() { a(); }
+fn check() {}
+
+fn setup() {}
+
+fn alpha() {}
+
+fn run() { setup(); check(); }
+
+fn main() { run(); }
 ```
 
 ## After
 
 ```rust,ignore
-fn b() { a(); }
-fn a() {}
+fn main() { run(); }           // entry point first
+
+fn run() { setup(); check(); } // callers before callees
+
+fn setup() {}                  // helpers in the order they are called
+fn check() {}
+
+fn alpha() {}                  // unrelated functions alphabetically
+fn zeta() {}
 ```
 
 ## Config

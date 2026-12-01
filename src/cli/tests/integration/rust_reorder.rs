@@ -47,6 +47,8 @@ synthetic_fixture!(rust, "rs", fn_main_first);
 
 synthetic_fixture!(rust, "rs", fn_callers_before_callees);
 
+synthetic_fixture!(rust, "rs", fn_first_reference);
+
 synthetic_fixture!(rust, "rs", fn_alphabetical_tie_break);
 
 synthetic_fixture!(rust, "rs", fn_mutual_recursion_contiguous);
@@ -223,25 +225,27 @@ pub fn build(name: &str) -> Option<Config> {\n\
     );
 }
 
-/// An already-sorted file (callers before callees) should be unchanged.
+/// A helper called by `main` stays ahead of a helper called later by `a`.
 #[test]
-fn sorted_file_should_roundtrip_unchanged() {
-    let source = "\
-fn main() {\n\
-    a();\n\
-    b();\n}\n\n\
-fn a() {\n\
-    helper();\n}\n\n\
-fn b() {}\n\n\
-fn helper() {}\n";
+fn reorder_should_follow_main_calls_before_nested_calls() {
+    // Arrange
+    let source = r"fn main() {
+    a();
+    b();
+}
 
-    let result = run_and_read(source);
-    let main_pos = result.find("fn main").unwrap();
-    let a_pos = result.find("fn a").unwrap();
-    let b_pos = result.find("fn b").unwrap();
-    let helper_pos = result.find("fn helper").unwrap();
+fn a() {
+    helper();
+}
 
-    assert!(main_pos < a_pos, "main before a");
-    assert!(a_pos < helper_pos, "a before helper (a calls helper)");
-    assert!(b_pos < helper_pos, "b before helper (original order)");
+fn b() {}
+
+fn helper() {}
+";
+
+    // Act
+    let actual = run_and_read(source);
+
+    // Assert
+    assert_eq!(actual, source);
 }

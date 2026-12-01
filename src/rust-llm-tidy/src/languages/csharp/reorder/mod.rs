@@ -131,10 +131,10 @@ fn top_level_order(parsed: &ParseResult) -> Vec<usize> {
             run_end += 1;
         }
         for pick_using in [true, false] {
-            for idx in run_start..run_end {
-                let is_using = parsed.items[idx].kind() == &ItemKind::Using;
+            for (offset, item) in parsed.items[run_start..run_end].iter().enumerate() {
+                let is_using = item.kind() == &ItemKind::Using;
                 if is_using == pick_using {
-                    order.push(idx);
+                    order.push(run_start + offset);
                 }
             }
         }

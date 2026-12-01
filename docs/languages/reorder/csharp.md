@@ -1,13 +1,10 @@
-# `reorder` for C# - profile-ordered types and members
+# `reorder` for C# - review-friendly member order
 
-C# files reorder through the same `reorder` op as Rust; shared behavior
-is in [reorder].
+## What it does
 
-Differences from Rust:
-
-- Shared behavior covers config, change output, and callers before callees.
-- Members follow the Rider/ReSharper default order.
-- Ties keep file order, not Rust's alphabetical.
+Reorders the members of C# types into a review-friendly order,
+so you can review code by chronologically reading it from top to
+bottom.
 
 ## Top-level order
 
@@ -75,9 +72,11 @@ namespace Demo.Services;
 
 public class OrderService
 {
-    public void Run() { Apply(); }
+    public void Run() { Prepare(); Apply(); }
 
     void Apply() { }
+
+    void Prepare() { }
 
     public int Total { get; set; }
 
@@ -100,15 +99,16 @@ public class OrderService
     private readonly int _id;
 
     public int Total { get; set; }
-    public void Run() { Apply(); }
+
+    public void Run() { Prepare(); Apply(); }
+
+    void Prepare() { } // helpers in the order they are called
 
     void Apply() { }
 }
 ```
 
 Each member keeps the blank lines that preceded it in the source.
-
-[reorder]: ../../reorder.md
 
 ## Library access
 
