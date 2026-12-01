@@ -4,14 +4,20 @@
 [![CI][ci-badge]][CI]
 
 Opinionated linter for my Rust, C#, and Markdown preferences.
-Primarily for fixing LLM output, but useful for any code.
 
-> **⚠ Largely written by LLMs - personal tooling, not production software.**
+Made for the following reasons:
+- Auto feedback when style rules are violated.
+- Helping avoid LLM slop at work.
+- Stop unnecessary LLM use, wasting tokens & power.
+
+> **⚠ AI Garbage - personal tooling, not production software.**
 >
 > Just a disclaimer.
+>
+> This is pure garbage.
 > 
-> Although I review each line, and patch by hand as I go.
-> This isn't done to the same quality standard as my other projects.
+> Although I review the code for correctness, and patch by hand as I go.
+> This is just pure garbage. Period.
 
 ## Quick Start
 
