@@ -16,7 +16,7 @@ Made for the following reasons:
 >
 > This is pure garbage.
 > 
-> Although I review the code for correctness, and patch by hand as I go.
+> Although I review the code for correctness, and patch by hand as I go.<br/>
 > This is just pure garbage. Period.
 
 ## Quick Start
