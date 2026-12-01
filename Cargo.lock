@@ -802,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "rust-llm-tidy"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ahash",
  "anyhow",
@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "rust-llm-tidy-cli"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "anyhow",
  "clap",
