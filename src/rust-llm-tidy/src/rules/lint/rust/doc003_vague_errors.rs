@@ -8,25 +8,19 @@ use crate::reporting::{Diagnostic, Severity};
 use crate::rules::lint::CODE_VAGUE_ERRORS;
 use crate::source::SourceItem;
 
-/// `DOC003` - `# Errors` section must name concrete error variants.
-///
-/// Fires on `pub fn` returning `Result` when a `# Errors` section exists but
-/// none of its bullets reference a concrete variant. A variant is detected
-/// by the presence of a `::` path.
-///
-/// # Arguments
-///
-/// - `item` - the parsed source item to inspect for a vague `# Errors` section.
+/// Treat any `::` path in the section as evidence of a concrete error.
 pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
     if !is_pub_result_fn(item) {
         return Vec::new();
     }
-    let Some(start) = find_errors_section(item.doc_comments()) else {
-        return Vec::new();
+
+    let start = match find_errors_section(item.doc_comments()) {
+        Some(start) => start,
+        None => return Vec::new(),
     };
 
     let body = section_body(item.doc_comments(), start);
-    if section_names_variant(&body) {
+    if body.iter().any(|line| line.contains("::")) {
         return Vec::new();
     }
 
@@ -46,15 +40,6 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
     }]
-}
-
-/// True when any non-blank line in the section body references a concrete
-/// variant via a path separator (`::`).
-fn section_names_variant(lines: &[&str]) -> bool {
-    lines.iter().any(|line| {
-        let t = line.trim();
-        !t.is_empty() && t.contains("::")
-    })
 }
 
 #[cfg(test)]

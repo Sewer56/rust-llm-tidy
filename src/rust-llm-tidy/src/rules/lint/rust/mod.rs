@@ -151,8 +151,7 @@ fn run_all(parsed: &ParseResult) -> Vec<Diagnostic> {
 /// punctuation but never inside a longer word, and `name` matches in
 /// `` `name` `` but not in `filename`.
 ///
-/// Used by DOC005 ([`doc005_undocumented_param`]) and DOC006
-/// ([`doc006_placeholder`]).
+/// DOC005 also accepts parameter names containing punctuation, such as `r#type`.
 fn contains_word(haystack: &str, needle: &str) -> bool {
     let h = haystack.to_ascii_lowercase();
     let n = needle.to_ascii_lowercase();
@@ -185,10 +184,10 @@ fn contains_word(haystack: &str, needle: &str) -> bool {
 /// ([`doc005_undocumented_param`]).
 fn find_arguments_section(docs: &[String]) -> Option<usize> {
     docs.iter().position(|d| {
-        let t = d.trim().to_ascii_lowercase();
+        let line = d.trim();
         ARGUMENTS_HEADERS
             .iter()
-            .any(|h| t == h.to_ascii_lowercase())
+            .any(|h| line.eq_ignore_ascii_case(h))
     })
 }
 
@@ -240,18 +239,14 @@ fn is_pub_result_fn(item: &SourceItem) -> bool {
     item.is_fn() && item.visibility() == Some(VisibilityTier::Pub) && item.returns_result()
 }
 
-/// The section body: lines after the header at `start` up to the next
-/// trimmed `# ` header or end of docs. It includes empty and content lines
-/// alike.
-///
-/// Used by DOC003 ([`doc003_vague_errors`]) and DOC005
-/// ([`doc005_undocumented_param`]).
-fn section_body(docs: &[String], start: usize) -> Vec<&str> {
-    docs[start + 1..]
+/// Keep blank lines and subheadings up to the next top-level heading.
+fn section_body(docs: &[String], start: usize) -> &[String] {
+    let body = &docs[start + 1..];
+    let end = body
         .iter()
-        .map(String::as_str)
-        .take_while(|s| !s.trim().starts_with("# "))
-        .collect()
+        .position(|line| line.trim().starts_with("# "))
+        .unwrap_or(body.len());
+    &body[..end]
 }
 
 #[cfg(test)]

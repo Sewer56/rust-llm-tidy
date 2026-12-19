@@ -59,11 +59,10 @@ pub(super) fn check(item: &SourceItem, enums: &[DeclaredEnum<'_>]) -> Vec<Diagno
     };
 
     let body = section_body(item.doc_comments(), start);
-    let variants: Vec<&str> = body
+    let variants = body
         .iter()
-        .flat_map(|line| linked_variants(line, error_enum, declared))
-        .collect();
-    if is_non_decreasing(&variants) {
+        .flat_map(|line| linked_variants(line, error_enum, declared));
+    if variants.is_sorted() {
         return Vec::new();
     }
 
@@ -140,11 +139,6 @@ fn linked_variants<'a>(
         let inner = chunk.rsplit_once('[')?.1;
         link_variant(inner, enum_name, declared)
     })
-}
-
-/// True when `variants` never decreases under Rust `str` ordering.
-fn is_non_decreasing(variants: &[&str]) -> bool {
-    variants.windows(2).all(|pair| pair[0] <= pair[1])
 }
 
 /// Declared variant names of a top-level `enum_item`, in declaration order.

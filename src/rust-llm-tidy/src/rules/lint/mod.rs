@@ -44,6 +44,12 @@ pub fn run_text_checks(source: &str, ext: &str) -> Vec<Diagnostic> {
     text::diagnostics(&measurement::analyze(source, ext))
 }
 
+fn is_placeholder(word: &str) -> bool {
+    word.eq_ignore_ascii_case("todo")
+        || word.eq_ignore_ascii_case("fixme")
+        || word.eq_ignore_ascii_case("tbd")
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use crate::reporting::Diagnostic;

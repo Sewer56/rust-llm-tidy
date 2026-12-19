@@ -3,30 +3,19 @@
 //! [`check`] fires on documentable items whose doc comments contain a
 //! placeholder marker (`TODO`, `FIXME`, or `TBD`).
 
-use super::{contains_word, is_documentable};
+use super::is_documentable;
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_DOC_PLACEHOLDER;
+use crate::rules::lint::{CODE_DOC_PLACEHOLDER, is_placeholder};
 use crate::source::SourceItem;
 
-/// `DOC006` - doc comments must not contain placeholder text.
-///
-/// Fires on documentable items whose doc comments contain a placeholder marker
-/// (`TODO`, `FIXME`, or `TBD`). Such markers signal unfinished docs that read as
-/// finished API documentation.
-///
-/// # Arguments
-///
-/// - `item` - the parsed source item to inspect for placeholder text in its doc
-///   comments.
+/// Report placeholder words in a documentable item's rustdoc.
 pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
-    if !is_documentable(item.kind()) {
-        return Vec::new();
-    }
-    let docs = item.doc_comments();
-    if docs.is_empty() {
-        return Vec::new();
-    }
-    if !docs.iter().any(|d| contains_placeholder(d)) {
+    if !is_documentable(item.kind())
+        || !item
+            .doc_comments()
+            .iter()
+            .any(|line| contains_placeholder(line))
+    {
         return Vec::new();
     }
 
@@ -46,8 +35,9 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
     }]
 }
 
-fn contains_placeholder(text: &str) -> bool {
-    contains_word(text, "todo") || contains_word(text, "fixme") || contains_word(text, "tbd")
+fn contains_placeholder(line: &str) -> bool {
+    line.split(|c: char| !c.is_alphanumeric() && c != '_')
+        .any(is_placeholder)
 }
 
 #[cfg(test)]
@@ -76,27 +66,20 @@ mod tests {
         );
     }
 
-    // FIXME marker in doc -> warning.
-    #[test]
-    fn test_doc_placeholder_fixme() {
-        let item = parse_one("/// FIXME: broken.\npub fn task() {}");
-        assert_eq!(check(&item).len(), 1);
-    }
+    #[rstest::rstest]
+    #[case::punctuation("FiXmE: broken.", true)]
+    #[case::ellipsis("Something ... here.", false)]
+    #[case::clean("A clean doc.", false)]
+    #[case::embedded("todo_list fixme2 éTbD", false)]
+    fn check_should_match_whole_marker_words(#[case] line: &str, #[case] expected: bool) {
+        // Arrange
+        let item = parse_one(&format!("/// {line}\npub fn task() {{}}"));
 
-    // `...` is unambiguous (ellipsis) and idiomatic in text, so it is NOT
-    // treated as a placeholder marker. Rust shorthand like `Result<...>` is
-    // unaffected.
-    #[test]
-    fn test_doc_placeholder_ellipsis_not_flagged() {
-        let item = parse_one("/// Something ... here.\npub fn task() {}");
-        assert!(check(&item).is_empty());
-    }
+        // Act
+        let diagnostics = check(&item);
 
-    // Clean doc, no placeholder -> no warning.
-    #[test]
-    fn test_doc_placeholder_clean() {
-        let item = parse_one("/// A clean doc.\npub fn task() {}");
-        assert!(check(&item).is_empty());
+        // Assert
+        assert_eq!(diagnostics.len(), usize::from(expected));
     }
 
     // todo inside non-documentable item (impl) -> skipped.

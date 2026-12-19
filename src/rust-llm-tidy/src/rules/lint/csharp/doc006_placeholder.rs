@@ -2,21 +2,12 @@
 
 use super::{DOCUMENTABLE, Declaration};
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_DOC_PLACEHOLDER;
+use crate::rules::lint::{CODE_DOC_PLACEHOLDER, is_placeholder};
 
-/// The placeholder markers DOC006 scans for, lowercase.
-const MARKERS: &[&str] = &["todo", "fixme", "tbd"];
-
-/// `DOC006` - doc comments must not contain placeholder text.
-///
-/// Fires on documentable declarations whose doc comments contain a
-/// placeholder marker word; see [`MARKERS`] for the accepted set.
+/// Report placeholder words in a declaration's XML documentation.
 pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
     if !DOCUMENTABLE.contains(&decl.kind)
-        || !decl
-            .docs
-            .iter()
-            .any(|doc| MARKERS.iter().any(|m| contains_word(doc, m)))
+        || !decl.docs.iter().any(|line| contains_placeholder(line))
     {
         return Vec::new();
     }
@@ -35,38 +26,28 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
     ]
 }
 
-/// Case-insensitive whole-word match for `needle` in `haystack`.
-///
-/// A word boundary is any non-alphanumeric character other than `_` (or
-/// the start/end of the text). This mirrors the Rust rules' matcher: the
-/// needle matches when framed by punctuation but never inside a longer
-/// word.
-fn contains_word(haystack: &str, needle: &str) -> bool {
-    let lower = haystack.to_ascii_lowercase();
-    let mut start = 0;
-    while let Some(pos) = lower[start..].find(needle) {
-        let abs = start + pos;
-        let before_ok = lower[..abs]
-            .chars()
-            .next_back()
-            .is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_');
-        let after = abs + needle.len();
-        let after_ok = lower[after..]
-            .chars()
-            .next()
-            .is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_');
-        if before_ok && after_ok {
-            return true;
-        }
-        start = abs + needle.len();
-    }
-    false
+fn contains_placeholder(line: &str) -> bool {
+    line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(is_placeholder)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::languages::csharp::parse::parse;
+
+    #[test]
+    fn placeholders_should_use_ascii_word_boundaries() {
+        // Arrange
+        let line = "todo_list fixme2 éTbD";
+
+        // Act
+        let found = contains_placeholder(line);
+
+        // Assert
+        assert!(found);
+        assert!(!contains_placeholder("todo_list fixme2"));
+    }
 
     #[test]
     fn diagnostic_should_request_accurate_contract_instead_of_placeholder() {

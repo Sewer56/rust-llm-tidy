@@ -5,57 +5,36 @@
 //! Unknown headers never participate, and repeated headers of the same
 //! section are allowed.
 
-use super::ARGUMENTS_HEADERS;
+use super::{ARGUMENTS_HEADERS, RETURNS_HEADERS};
 use crate::reporting::{Diagnostic, Severity};
 use crate::rules::lint::CODE_SECTION_ORDER;
 use crate::source::{SourceItem, VisibilityTier};
 
-/// Standard section order: `# Arguments`, `# Returns`, `# Examples`,
-/// `# Errors`, `# Panics`, `# Safety`, `# Remarks`.
 const CANONICAL_ORDER: &str = "`# Arguments`, `# Returns`, `# Examples`, \
      `# Errors`, `# Panics`, `# Safety`, `# Remarks`";
-/// Recognized section headers (beyond the argument aliases) with their
-/// standard ranks.
-const SECTION_HEADERS: &[(&str, u8)] = &[
-    ("# returns", 2),
-    ("# return", 2),
-    ("# examples", 3),
-    ("# example", 3),
-    ("# errors", 4),
-    ("# panics", 5),
-    ("# safety", 6),
-    ("# remarks", 7),
-    ("# notes", 7),
-    ("# note", 7),
+/// In rank order, with the name shown in diagnostics first in each group.
+const SECTION_HEADERS: &[&[&str]] = &[
+    ARGUMENTS_HEADERS,
+    RETURNS_HEADERS,
+    &["# Examples", "# Example"],
+    &["# Errors"],
+    &["# Panics"],
+    &["# Safety"],
+    &["# Remarks", "# Notes", "# Note"],
 ];
 
-/// `DOC010` - public items' doc sections must follow standard order.
-///
-/// Fires on public items of any kind when the doc comments list
-/// recognized section headers and a later header ranks below an
-/// earlier one.
-///
-/// Headers match case-insensitively on the whole trimmed line, aliases
-/// included. Exactly one diagnostic is reported per violating item,
-/// naming the first offending adjacent pair by standard header names.
-///
-/// Unrecognized headers are transparent, and equal-rank neighbors pass.
-///
-/// # Arguments
-///
-/// - `item` - the parsed source item whose doc comments are checked.
+/// Report the first out-of-order pair using canonical names, even for aliases.
 pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
     if item.visibility() != Some(VisibilityTier::Pub) {
         return Vec::new();
     }
 
-    // Track the previous recognized rank and stop at the first decrease;
-    // the offending pair is (previous, current) by rank.
-    let mut prev_rank: Option<u8> = None;
-    for line in item.doc_comments() {
-        let Some(rank) = section_rank(line) else {
-            continue;
-        };
+    let mut prev_rank: Option<usize> = None;
+    for rank in item
+        .doc_comments()
+        .iter()
+        .filter_map(|line| section_rank(line))
+    {
         if let Some(prev) = prev_rank
             && rank < prev
         {
@@ -69,47 +48,25 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
                      review.\n\n\
                      Suggestions:\n\
                      - Move the sections into canonical order: {CANONICAL_ORDER}.",
-                    canonical_header(prev),
-                    canonical_header(rank),
+                    SECTION_HEADERS[prev][0], SECTION_HEADERS[rank][0],
                 ),
                 line: item.start_line(),
                 item_kind: item.kind().to_string(),
                 item_name: item.name().map(str::to_string),
             }];
         }
+
         prev_rank = Some(rank);
     }
+
     Vec::new()
 }
 
-/// Standard rank of a doc-comment section header line, or `None` when
-/// the line is not a recognized header.
-///
-/// The whole trimmed line must equal a known header string, matched
-/// case-insensitively. Aliases share their section's rank; the six
-/// `# Arguments` variants come from [`ARGUMENTS_HEADERS`].
-fn section_rank(line: &str) -> Option<u8> {
-    let t = line.trim();
-    if ARGUMENTS_HEADERS.iter().any(|h| t.eq_ignore_ascii_case(h)) {
-        return Some(1);
-    }
+fn section_rank(line: &str) -> Option<usize> {
+    let line = line.trim();
     SECTION_HEADERS
         .iter()
-        .find(|(header, _)| t.eq_ignore_ascii_case(header))
-        .map(|(_, rank)| *rank)
-}
-
-/// The standard header name for a section rank.
-fn canonical_header(rank: u8) -> &'static str {
-    match rank {
-        1 => "# Arguments",
-        2 => "# Returns",
-        3 => "# Examples",
-        4 => "# Errors",
-        5 => "# Panics",
-        6 => "# Safety",
-        _ => "# Remarks",
-    }
+        .position(|names| names.iter().any(|name| line.eq_ignore_ascii_case(name)))
 }
 
 #[cfg(test)]
@@ -176,7 +133,7 @@ mod tests {
     // Aliases map to their section's rank.
     #[test]
     fn check_should_use_alias_rank_when_comparing_sections() {
-        // `# Params` (rank 1) before `# Errors` (rank 4): ordered.
+        // `# Params` has the same rank as `# Arguments`.
         let source =
             documented_fn("/// # Params\n///\n/// - none\n///\n/// # Errors\n///\n/// Fails.");
         assert!(lint(&source).is_empty());
@@ -247,8 +204,9 @@ mod tests {
     fn canonical_order_should_list_all_ranks_in_rank_order() {
         let derived = format!(
             "`{}`",
-            (1u8..=7)
-                .map(canonical_header)
+            SECTION_HEADERS
+                .iter()
+                .map(|names| names[0])
                 .collect::<Vec<_>>()
                 .join("`, `")
         );
