@@ -26,11 +26,6 @@ struct TagScan {
     /// Nesting depth of `<code>` and `<example>` subtrees; text inside
     /// them is exempt from both checks.
     exempt: usize,
-
-    /// Whether the open paragraph continues into the next text node.
-    /// True only when a text node reached the end of its line without a
-    /// tag boundary after it.
-    run_open: bool,
 }
 
 /// Measures one XML doc region into `doc`'s lines and paragraphs.
@@ -73,28 +68,28 @@ fn scan_line(
                 None if ch == '"' || ch == '\'' => scan.quote = Some(ch),
                 None if ch == '>' => {
                     close_tag(&text[frag_start..idx], scan);
-                    flush(pending, doc);
-                    scan.run_open = false;
                     scan.in_tag = false;
                     seg_start = idx + 1;
                 }
                 None => {}
             }
+
             continue;
         }
+
         if ch != '<' {
             continue;
         }
+
         let segment = &text[seg_start..idx];
         if scan.exempt > 0 {
             saw_code_text |= !segment.trim().is_empty();
         } else {
-            measure_segment(segment, number, scan, pending, doc, &mut measured);
+            measure_segment(segment, number, pending, doc, &mut measured);
         }
-        // A tag boundary is a paragraph boundary: text never joins
-        // across it.
+
+        // No text can join the paragraph while the tag is open.
         flush(pending, doc);
-        scan.run_open = false;
         scan.in_tag = true;
         scan.quote = None;
         frag_start = idx + 1;
@@ -106,10 +101,7 @@ fn scan_line(
     if scan.exempt > 0 {
         saw_code_text |= !tail.trim().is_empty();
     } else {
-        measure_segment(tail, number, scan, pending, doc, &mut measured);
-        // A text node that reaches the end of its line may continue on
-        // the next line; the paragraph stays open for it.
-        scan.run_open = !tail.trim().is_empty();
+        measure_segment(tail, number, pending, doc, &mut measured);
     }
 
     // A line whose only content sits inside an exempt subtree is a code
@@ -146,7 +138,6 @@ fn close_tag(fragment: &str, scan: &mut TagScan) {
 fn measure_segment(
     segment: &str,
     number: usize,
-    scan: &TagScan,
     pending: &mut Option<PendingParagraph>,
     doc: &mut Document,
     measured: &mut String,
@@ -156,10 +147,8 @@ fn measure_segment(
         flush(pending, doc);
         return;
     }
+
     measured.push_str(segment);
-    if !scan.run_open {
-        flush(pending, doc);
-    }
     match pending.as_mut() {
         Some(open) => open.push_member(number, trimmed),
         None => *pending = Some(PendingParagraph::new(ParagraphKind::Plain, number, trimmed)),
