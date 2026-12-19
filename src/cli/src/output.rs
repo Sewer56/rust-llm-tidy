@@ -1,15 +1,7 @@
-//! CLI output for lint diagnostics and dry-run change records.
-//!
-//! The CLI can report its findings either as human-readable plaintext lines
-//! on stderr (the default) or as a single JSON array on stdout.
-//!
-//! This module owns plaintext grouping, the serializable record projection,
-//! and emission. It keeps presentation separate from library execution and
-//! its structured results.
+//! Print findings and changes as text on stderr or JSON on stdout.
 
 use core::num::NonZeroU32;
-use rust_llm_tidy::reporting::{Change, RunReport};
-use rust_llm_tidy::reporting::{Diagnostic, Severity};
+use rust_llm_tidy::reporting::{Change, Diagnostic, RunReport, Severity};
 use serde::Serialize;
 use std::borrow::Cow;
 use std::io::{self, Write};
@@ -23,43 +15,31 @@ const REMINDER_NOTE: &str = "Reminders are prompts to consider, not required fix
 be resolved and may remain even when the code is appropriate.\n\
 Reminders alone do not fail the check.\n";
 
-/// A serializable record for one lint finding or dry-run change.
-///
-/// It matches the documented JSON schema (`{ path, line, severity,
-/// code, message, item_kind, item_name, title }`).
-///
-/// Lint findings use severity `error`, `warning`, `hint`, `reminder`, or
-/// `ai_reminder`; change records use `success`. `item_name` is `null` when the
-/// item is unnamed, and `title` is `null` for change records.
-///
-/// Text fields borrow from the projected record as [`Cow`], so a JSON run
-/// allocates nothing per record besides the one `path` string.
+/// A finding or a change (`success` with a null title).
 #[derive(Serialize)]
-pub(crate) struct JsonRecord<'a> {
-    /// Path of the file the record was raised in.
+struct JsonRecord<'a> {
+    /// `"src/lib.rs"`
     path: Cow<'a, str>,
 
-    /// Optional 1-based line number where the item starts; `null` when the
-    /// record has no specific line (e.g. link/table fixes).
+    /// `42`
     line: Option<NonZeroU32>,
 
-    /// Lowercase `error`, `warning`, `hint`, `reminder`, `ai_reminder`, or
-    /// `success`.
+    /// `"error"`
     severity: &'static str,
 
-    /// Stable rule or operation code, e.g. "DOC001", "FIX", "REORDER", "VIS".
+    /// `"DOC001"`
     code: &'static str,
 
-    /// Human-readable description of the finding or would-be edit.
-    message: Cow<'a, str>,
+    /// `"non-private item is missing a doc comment.\n\n..."`
+    message: &'a str,
 
-    /// Kind of item that produced the record, e.g. "fn".
-    item_kind: Cow<'a, str>,
+    /// `"fn"`
+    item_kind: &'a str,
 
-    /// Name of the item, or `null` when unnamed.
-    item_name: Option<Cow<'a, str>>,
+    /// `"load"`
+    item_name: Option<&'a str>,
 
-    /// Producer-owned title, or the raw code when absent; `null` for changes.
+    /// `"missing documentation"`
     title: Option<&'a str>,
 }
 
@@ -109,39 +89,26 @@ pub(crate) fn emit_report(report: &RunReport, json: bool) -> anyhow::Result<()> 
     Ok(())
 }
 
-/// Emit every collected lint finding and dry-run change record as one JSON
-/// array on stdout.
-///
-/// A run with neither findings nor changes emits `[]`. The document is printed
-/// before any error-count or processing-failure bail so downstream consumers
-/// receive all records together with the process exit code.
-pub(crate) fn emit_json(report: &RunReport) -> anyhow::Result<()> {
+/// Emit one array, even for empty or partially failed runs.
+fn emit_json(report: &RunReport) -> anyhow::Result<()> {
     let count = report
         .files
         .iter()
         .map(|file| file.diagnostics.len() + file.changes.len())
         .sum();
-    let mut records: Vec<JsonRecord<'_>> = Vec::with_capacity(count);
-    records.extend(
-        report
-            .files
-            .iter()
-            .flat_map(|file| file.diagnostics.iter().map(|d| project_lint(&file.path, d))),
-    );
-    records.extend(
-        report
-            .files
-            .iter()
-            .flat_map(|file| file.changes.iter().map(|c| project_change(&file.path, c))),
-    );
-    // Serialization to a String is infallible for these types; propagate any
-    // error defensively rather than silently truncating stdout ownership.
+    let mut records = Vec::with_capacity(count);
+
+    // All diagnostics precede all changes, even across files.
+    for file in &report.files {
+        records.extend(file.diagnostics.iter().map(|d| project_lint(&file.path, d)));
+    }
+
+    for file in &report.files {
+        records.extend(file.changes.iter().map(|c| project_change(&file.path, c)));
+    }
+
     let doc = serde_json::to_string(&records)?;
-    // Lock once and write the document plus a trailing newline through the
-    // handle so an I/O error is reported instead of silently swallowed.
-    let mut out = io::stdout().lock();
-    out.write_all(doc.as_bytes())?;
-    out.write_all(b"\n")?;
+    writeln!(io::stdout().lock(), "{doc}")?;
     Ok(())
 }
 
@@ -181,10 +148,9 @@ fn write_text(output: &mut impl Write, report: &RunReport) -> io::Result<()> {
     Ok(())
 }
 
-/// Project a single lint finding into its serializable form.
-fn project_lint<'a>(path: &Path, d: &'a Diagnostic) -> JsonRecord<'a> {
+fn project_lint<'a>(path: &'a Path, d: &'a Diagnostic) -> JsonRecord<'a> {
     JsonRecord {
-        path: Cow::Owned(path.display().to_string()),
+        path: path.to_string_lossy(),
         line: NonZeroU32::new(d.line as u32),
         severity: match d.severity {
             Severity::Error => "error",
@@ -194,23 +160,22 @@ fn project_lint<'a>(path: &Path, d: &'a Diagnostic) -> JsonRecord<'a> {
             Severity::AiReminder => "ai_reminder",
         },
         code: d.code,
-        message: Cow::Borrowed(d.message.as_ref()),
-        item_kind: Cow::Borrowed(d.item_kind.as_ref()),
-        item_name: d.item_name.as_deref().map(Cow::Borrowed),
+        message: &d.message,
+        item_kind: &d.item_kind,
+        item_name: d.item_name.as_deref(),
         title: Some(d.title()),
     }
 }
 
-/// Project a single dry-run change record into its serializable form.
-fn project_change<'a>(path: &Path, c: &'a Change) -> JsonRecord<'a> {
+fn project_change<'a>(path: &'a Path, c: &'a Change) -> JsonRecord<'a> {
     JsonRecord {
-        path: Cow::Owned(path.display().to_string()),
+        path: path.to_string_lossy(),
         line: c.line,
         severity: "success",
         code: c.code,
-        message: Cow::Borrowed(c.message.as_ref()),
-        item_kind: Cow::Borrowed(c.kind.as_str()),
-        item_name: c.name.as_deref().map(Cow::Borrowed),
+        message: &c.message,
+        item_kind: c.kind.as_str(),
+        item_name: c.name.as_deref(),
         title: None,
     }
 }
