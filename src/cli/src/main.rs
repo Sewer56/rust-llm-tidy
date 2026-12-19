@@ -9,7 +9,7 @@ mod args;
 mod output;
 
 fn main() -> anyhow::Result<()> {
-    let cli = args::Cli::parse();
+    let mut cli = args::Cli::parse();
     let json = cli.output_mode == output::OutputMode::Json || cli.json;
     let config_path = config::discover_config_path(cli.config.as_deref(), cli.no_config);
     let compiled = config_path
@@ -27,13 +27,10 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let (include, exclude) = if cli.checks_only {
-        let mut exclude = cli.exclude;
-        let include = args::checks_only_selection(&cli.include, &mut exclude);
-        (include, exclude)
-    } else {
-        (cli.include, cli.exclude)
-    };
+    if cli.checks_only {
+        args::checks_only_selection(&mut cli.include, &mut cli.exclude);
+    }
+
     let options = RunOptions {
         paths: cli.paths,
         apply: !(cli.dry_run || cli.checks_only),
@@ -44,8 +41,8 @@ fn main() -> anyhow::Result<()> {
         all_lines: cli.all_lines,
         cargo_discovery: true,
         post_process: !cli.checks_only,
-        include,
-        exclude,
+        include: cli.include,
+        exclude: cli.exclude,
         extensions: cli.extension,
     };
     let report = run(&options, compiled.as_ref())?;

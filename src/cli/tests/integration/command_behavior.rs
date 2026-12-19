@@ -27,6 +27,24 @@ fn checks_only_should_fail_for_invalid_config() {
     assert!(stderr.contains("config"), "{stderr}");
 }
 
+#[rstest]
+#[case::defaults("", true)]
+#[case::transforms_only("reorder,links", true)]
+#[case::mixed("reorder,DOC009", false)]
+fn checks_only_should_keep_selected_lints(#[case] include: &str, #[case] expect_doc001: bool) {
+    // Arrange
+    let source = "pub fn example() {}\n";
+
+    // Act
+    let (output, _) = preview(source, include, "{}", "text", "--checks-only");
+
+    // Assert
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("DOC009"), "{stderr}");
+    assert_eq!(stderr.contains("DOC001"), expect_doc001, "{stderr}");
+}
+
 /// `--checks-only` preserves configured `exclude` groups: an excluded lint
 /// stays off without `--include`.
 #[test]
@@ -93,17 +111,6 @@ fn checks_only_should_reject_unknown_rules() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("unknown op/rule"), "{stderr}");
-}
-
-/// Without `--include` or a configured selection, `--checks-only` still runs
-/// the default lints.
-#[test]
-fn checks_only_should_run_default_lints_without_include() {
-    let (output, _) = preview("fn example() {}\n", "", "{}", "text", "--checks-only");
-
-    assert_eq!(output.status.code(), Some(1), "{output:?}");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("DOC009"), "{stderr}");
 }
 
 /// `--checks-only` suppresses transform ops even when explicitly included:

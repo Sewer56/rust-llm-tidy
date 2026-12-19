@@ -84,29 +84,21 @@ pub(crate) struct Cli {
     pub(crate) json: bool,
 }
 
-/// Resolve the `--checks-only` rule selection.
-///
-/// Transform ops move into `exclude` so configured `include` whitelists and
-/// `exclude` groups keep applying without `--include`.
-///
-/// `--include` drops its transform entries; an all-transform selection falls
-/// back to `lints`.
-pub(crate) fn checks_only_selection(include: &[String], exclude: &mut Vec<String>) -> Vec<String> {
-    exclude.extend(
-        KNOWN_FIX_OPS
-            .iter()
-            .filter(|op| **op != "lints")
-            .copied()
-            .map(String::from),
-    );
-    let selected: Vec<String> = include
-        .iter()
-        .filter(|rule| rule.as_str() == "lints" || !KNOWN_FIX_OPS.contains(&rule.as_str()))
-        .cloned()
-        .collect();
-    if selected.is_empty() && !include.is_empty() {
-        vec![String::from("lints")]
-    } else {
-        selected
+/// Exclude configured transforms without overriding the config's lint selection.
+pub(crate) fn checks_only_selection(include: &mut Vec<String>, exclude: &mut Vec<String>) {
+    for &op in KNOWN_FIX_OPS {
+        if op != "lints" {
+            exclude.push(op.into());
+        }
+    }
+
+    // Only an explicit transform-only selection falls back to all lints.
+    if include.is_empty() {
+        return;
+    }
+
+    include.retain(|rule| rule == "lints" || !KNOWN_FIX_OPS.contains(&rule.as_str()));
+    if include.is_empty() {
+        include.push("lints".into());
     }
 }
