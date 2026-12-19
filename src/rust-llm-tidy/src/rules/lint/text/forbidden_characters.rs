@@ -146,22 +146,19 @@ fn matched_openers(doc: &Document) -> HashSet<(usize, usize)> {
             continue;
         }
 
-        let mut runs = Vec::new();
-        let mut chars = line.text.char_indices().peekable();
-        while let Some((offset, ch)) = chars.next() {
-            if ch != '`' {
+        let mut bytes = line.text.bytes().enumerate().rev().peekable();
+        while let Some((end, byte)) = bytes.next() {
+            if byte != b'`' {
                 continue;
             }
-            let mut length = 1;
-            while chars.next_if(|&(_, ch)| ch == '`').is_some() {
-                length += 1;
-            }
-            runs.push((offset, length));
-        }
 
-        for (offset, length) in runs.into_iter().rev() {
-            if !lengths.insert(length) {
-                openers.insert((line.number, offset));
+            let mut start = end;
+            while let Some((offset, _)) = bytes.next_if(|&(_, byte)| byte == b'`') {
+                start = offset;
+            }
+
+            if !lengths.insert(end - start + 1) {
+                openers.insert((line.number, start));
             }
         }
     }
@@ -201,6 +198,7 @@ mod tests {
     #[case::unmatched("A literal `\n\nRead\u{2014}this", 1)]
     #[case::code_backslash("`a\\` \u{2014}", 1)]
     #[case::multiple_backticks("``a`\u{2014}b``", 0)]
+    #[case::unicode_before_run("café ``a\u{2014}b`` and c\u{2014}d", 1)]
     #[case::multiline("`a\n\u{2014}b`", 0)]
     fn diagnostics_should_respect_prose_boundaries(#[case] source: &str, #[case] expected: usize) {
         let doc = crate::text::measurement::analyze(source, "md");
