@@ -55,24 +55,24 @@ pub(crate) fn doc_regions(parsed: &ParseResult) -> Vec<DocRegion> {
     regions
 }
 
-/// Whether the module of `parsed` has top-level content but no module
-/// docstring.
-///
-/// The module docstring is any string literal (except a bytes literal)
-/// as the first non-comment statement, judged by
-/// [`first_statement_is_docstring`]. Leading comments never displace
-/// it.
-///
-/// Comment-only and blank files carry no module content to document,
-/// so they never report. Error trees stay silent, matching
-/// [`doc_regions`]'s fail-closed rule.
+/// DOC009 accepts any initial non-bytes string, even a single-quoted one.
+/// Ignore empty modules, comment-only files and invalid syntax.
 pub(crate) fn module_doc_missing(parsed: &ParseResult) -> bool {
     let root = parsed.syntax_tree().root_node();
     if root.has_error() {
         return false;
     }
 
-    first_statement(root).is_some() && !first_statement_is_docstring(root, &parsed.source)
+    let first = match first_statement(root) {
+        Some(first) => first,
+        None => return false,
+    };
+    let open = match string_literal(first) {
+        Some((_, open)) => open,
+        None => return true,
+    };
+    let prefix = &parsed.source[open.byte_range()];
+    prefix.contains(['b', 'B'])
 }
 
 /// Parses `source` with the pinned Python grammar into the shared item
@@ -153,38 +153,6 @@ fn walk(
     }
 }
 
-/// Whether `body`'s first statement is a string literal that can serve
-/// as a docstring: any string, except a bytes literal.
-///
-/// Unlike [`docstring_region`], this is a semantic predicate only: it
-/// accepts single-quoted one-liners and never extracts text.
-fn first_statement_is_docstring(body: tree_sitter::Node<'_>, source: &str) -> bool {
-    let Some(first) = first_statement(body) else {
-        return false;
-    };
-    if first.kind() != "expression_statement" {
-        return false;
-    }
-    let mut stmt_cursor = first.walk();
-    let Some(string) = first.named_children(&mut stmt_cursor).next() else {
-        return false;
-    };
-    if string.kind() != "string" {
-        return false;
-    }
-    // A `b`/`B` in the prefix (before the quote) marks a bytes literal,
-    // which is not a docstring.
-    let Some(open) = string.child(0) else {
-        return false;
-    };
-    if open.kind() != "string_start" {
-        return false;
-    }
-    let prefix = &source[open.start_byte()..open.end_byte()];
-    let quote = prefix.find(['"', '\'']).unwrap_or(prefix.len());
-    !prefix[..quote].contains(['b', 'B'])
-}
-
 /// Measures one `#` comment node.
 ///
 /// - Standalone comments join the open run on adjacent rows.
@@ -259,27 +227,13 @@ fn is_docstring_body(node: tree_sitter::Node<'_>) -> bool {
 /// delimiters, numbered from the original file lines and dedented by the
 /// docstring's common continuation indent.
 fn docstring_region(body: tree_sitter::Node<'_>, source: &str) -> Option<DocRegion> {
-    let first = first_statement(body)?;
-    if first.kind() != "expression_statement" {
+    let (string, open) = string_literal(first_statement(body)?)?;
+    let close = string.child(string.child_count() - 1)?;
+    if close.kind() != "string_end" {
         return None;
     }
-    let mut stmt_cursor = first.walk();
-    let string = first.named_children(&mut stmt_cursor).next()?;
-    if string.kind() != "string" {
-        return None;
-    }
-    // Triple-quoted strings only: the opening delimiter (with any `r`/
-    // `f` prefix) ends in three quote characters.
-    let count = string.child_count();
-    if count < 2 {
-        return None;
-    }
-    let open = string.child(0)?;
-    let close = string.child(count - 1)?;
-    if open.kind() != "string_start" || close.kind() != "string_end" {
-        return None;
-    }
-    let open_text = &source[open.start_byte()..open.end_byte()];
+
+    let open_text = &source[open.byte_range()];
     if !(open_text.ends_with("\"\"\"") || open_text.ends_with("'''")) {
         return None;
     }
@@ -325,6 +279,23 @@ fn first_statement(body: tree_sitter::Node<'_>) -> Option<tree_sitter::Node<'_>>
     let mut cursor = body.walk();
     body.named_children(&mut cursor)
         .find(|child| child.kind() != "comment")
+}
+
+/// The string and its opening delimiter, including any prefix.
+fn string_literal(
+    statement: tree_sitter::Node<'_>,
+) -> Option<(tree_sitter::Node<'_>, tree_sitter::Node<'_>)> {
+    if statement.kind() != "expression_statement" {
+        return None;
+    }
+
+    let string = statement.named_child(0)?;
+    if string.kind() != "string" {
+        return None;
+    }
+
+    let open = string.child(0)?;
+    (open.kind() == "string_start").then_some((string, open))
 }
 
 /// Flushes the open standalone-comment run into `regions`, if any.

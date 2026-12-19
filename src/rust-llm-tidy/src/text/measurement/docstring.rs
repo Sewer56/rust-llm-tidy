@@ -27,38 +27,24 @@ pub(super) fn measure_region(
     pending: &mut Option<PendingParagraph>,
     open_fence: &mut Option<OpenFence>,
 ) {
-    // A `>>>` line opens a doctest example that owns every following
-    // line until the blank line ending the example.
-    //
-    // The source, `...` continuations, and expected output are literal
-    // text, exempt from measurement.
+    // A prompt outside a fence starts an example, including its expected output.
     let mut in_doctest = false;
     for line in region.lines {
         let trimmed = line.text.trim();
-        // A fence delimiter ends the example and flows through the
-        // classifier, which closes the fence.
-        //
-        // Swallowing it as doctest output would leave the fence open and
-        // exempt the docstring's remaining text.
-        if in_doctest && !trimmed.is_empty() && !is_fence_delimiter(trimmed) {
-            doc.lines.push(StrippedLine {
-                number: line.number,
-                text: line.text,
-                in_code_block: true,
-            });
-            continue;
-        }
-        in_doctest = false;
-        // A `>>>` line inside an open fence is fenced example content,
-        // not a doctest prompt, so it never opens an example there.
-        if trimmed.starts_with(">>>") && open_fence.is_none() {
+        if in_doctest {
+            // Let the Markdown classifier see the blank line or fence that ends it.
+            in_doctest = !trimmed.is_empty() && !is_fence_delimiter(trimmed);
+        } else if trimmed.starts_with(">>>") && open_fence.is_none() {
             flush(pending, doc);
+            in_doctest = true;
+        }
+
+        if in_doctest {
             doc.lines.push(StrippedLine {
                 number: line.number,
                 text: line.text,
                 in_code_block: true,
             });
-            in_doctest = true;
         } else {
             measure_prose_line(
                 line.text,
