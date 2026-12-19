@@ -295,51 +295,31 @@ fn measure_prose_line(
         return;
     }
 
-    // Decide whether this line is exempt from paragraph measuring; the
-    // fence-matching rules live on `fence_delimiter` and `closes_fence`.
-    //
-    // Fence lines and everything between them are exempt. Outside a
-    // block, indented code and lines like headings, tables, and
-    // signature-like lines (full list on `is_exempt_content`) are also
-    // exempt.
+    // Classify the closing delimiter as code before clearing the open fence.
     let fence = fence_delimiter(trimmed);
     let in_code_block = open_fence.is_some() || fence.is_some() || indented;
-    let exempt = if let Some(open) = open_fence.as_ref() {
-        // An indented line is indented code, not a fence delimiter, so
-        // only an unindented delimiter can close the open fence.
-        if !indented && closes_fence(open, fence, trimmed) {
-            *open_fence = None;
-        }
-        true
-    } else if fence.is_some() || indented || is_exempt_content(trimmed) {
-        // An indented line is indented code, not a fence delimiter:
-        // fence state only changes on unindented fence lines.
-        //
-        // Per CommonMark, a backtick fence's info string may not
-        // contain backticks; such a line is not a fence opener.
-        if let Some((marker, run)) = fence.filter(|_| !indented) {
-            let info = fence_info(trimmed);
-            if marker == b'~' || !info.contains('`') {
+    if let Some((marker, run)) = fence.filter(|_| !indented) {
+        let info = &trimmed[run..];
+        match open_fence {
+            Some(open) if marker == open.marker && run >= open.run && info.is_empty() => {
+                *open_fence = None;
+            }
+
+            // CommonMark forbids backticks in a backtick fence's info string.
+            None if marker == b'~' || !info.contains('`') => {
                 *open_fence = Some(OpenFence { marker, run });
                 doc.fences.push(Fence {
                     line: number,
-                    info: info.into(),
+                    info: info.trim_start().into(),
                 });
             }
+            _ => {}
         }
-        true
-    } else {
-        false
-    };
+    }
 
-    // Count this line into the current paragraph (`pending`) or start
-    // a new one.
-    //
     // A paragraph is a run of consecutive doc lines, ended by a blank
     // line, an exempt line, or the start of a new bullet.
-    if exempt {
-        // Exempt lines are not paragraph text, so this is the end
-        // of the current paragraph.
+    if in_code_block || is_exempt_content(trimmed) {
         flush(pending, doc);
     } else if let Some(content) = bullet_content(trimmed) {
         // A bullet ends the current paragraph and starts its own,
@@ -355,9 +335,9 @@ fn measure_prose_line(
         // join the current paragraph; only trimmed text counts.
         open.push_member(number, trimmed);
     } else {
-        // Plain text with no paragraph open: start one at this line.
         *pending = Some(PendingParagraph::new(ParagraphKind::Plain, number, trimmed));
     }
+
     doc.lines.push(StrippedLine {
         number,
         text,
@@ -393,20 +373,6 @@ fn fence_delimiter(trimmed: &str) -> Option<(u8, usize)> {
     (run >= 3).then_some((marker, run))
 }
 
-/// Whether `trimmed` closes the open fence `open`.
-///
-/// Closing requires the same marker, an equal-or-longer run, and no
-/// info string. Shorter, different-marker, or info-bearing fence lines
-/// stay fenced content.
-fn closes_fence(open: &OpenFence, fence: Option<(u8, usize)>, trimmed: &str) -> bool {
-    match fence {
-        Some((marker, run)) => {
-            marker == open.marker && run >= open.run && fence_info(trimmed).is_empty()
-        }
-        None => false,
-    }
-}
-
 /// Excludes non-text lines from paragraph budgets and ends open paragraphs.
 ///
 /// Exempt lines:
@@ -422,17 +388,6 @@ fn is_exempt_content(trimmed: &str) -> bool {
         || is_signature_line(trimmed)
         || is_link_reference_definition(trimmed)
         || is_decorative_border(trimmed)
-}
-
-/// The opening fence's info string: the text after the fence marker run,
-/// surrounding whitespace trimmed.
-///
-/// `trimmed` starts with at least three fence characters; a longer marker
-/// run (` ```` `) belongs to the marker, not the info string.
-fn fence_info(trimmed: &str) -> &str {
-    let marker = trimmed.as_bytes()[0];
-    let run = trimmed.bytes().take_while(|&b| b == marker).count();
-    trimmed[run..].trim()
 }
 
 /// The paragraph text after the bullet marker, or `None` for non-bullets.
@@ -814,7 +769,7 @@ mod tests {
             inner
             ```
             still code
-            ~~~~
+            ~~~~~\t
 
             after
         "};
