@@ -638,17 +638,21 @@ see [A] and [A]
         assert_eq!(&*out, input);
     }
 
-    #[test]
-    fn existing_definition_prevents_hoist() {
-        // A pre-existing `[A]:` definition (any URL, including the valid empty
-        // angle destination `<>`) excludes the pair.
-        //
-        // The inline occurrences are left as-is rather than re-targeted.
-        for dest in ["http://z", "<>"] {
-            let input = format!("[A](http://x) [A](http://x)\n[A]: {dest}\n");
-            let (out, _) = fix_links(&input, RUST_DOC, 1);
-            assert_eq!(&*out, input, "existing destination {dest:?}");
-        }
+    #[rstest::rstest]
+    #[case::markdown("", "http://z")]
+    #[case::empty_destination("", "<>")]
+    #[case::doc_comment("/// ", "http://z")]
+    fn links_should_stay_inline_when_already_defined(#[case] prefix: &str, #[case] dest: &str) {
+        // Arrange
+        let input = format!("{prefix}[A](http://x) [A](http://x)\n{prefix}[A]: {dest}\n");
+
+        // Act
+        let (out, pairs) = fix_links(&input, RUST_DOC, 1);
+
+        // Assert
+        assert!(matches!(out, Cow::Borrowed(_)));
+        assert_eq!(out, input);
+        assert!(pairs.is_empty());
     }
 
     #[test]
@@ -1187,6 +1191,7 @@ pub fn f() {
             "only [A](http://x) once\n",
             "/// [field](Self::field) and [path](crate::path)\n",
             "/// see [A](http://x) once\n",
+            "/// [café](a)\nfn f() {}\n/// [café](a) and [B](b)\n",
         ];
         for &input in cases {
             let (out, pairs) = fix_links(input, RUST_DOC, 1);
