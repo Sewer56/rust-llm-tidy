@@ -21,6 +21,7 @@ use ahash::AHashSet;
 pub use module_paths::modules::{
     ModuleTree, build_module_tree, discover_crate_root, find_cargo_toml,
 };
+pub(crate) use module_paths::modules::{load_package, target_root};
 pub use module_paths::{ModulePaths, build_module_paths};
 pub use narrow::narrow_vis_in_tree;
 pub(crate) use narrow::narrow_vis_in_tree_protected;

@@ -9,6 +9,7 @@
 
 use crate::rules::transform::visibility::rust::{ParsedFile, child_of_kind, visibility_node};
 use ahash::AHashMap;
+use cargo_metadata::{MetadataCommand, Package, TargetKind};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -202,45 +203,9 @@ pub fn build_module_tree(root: &Path, files: &[ParsedFile]) -> anyhow::Result<Mo
 ///   `src_path` ends in `main.rs`.
 pub fn discover_crate_root(start: &Path) -> anyhow::Result<PathBuf> {
     let manifest = find_cargo_toml(start)?;
-    let meta = cargo_metadata::MetadataCommand::new()
-        .manifest_path(&manifest)
-        .no_deps()
-        .exec()?;
-    // Match the owning package by manifest path.
-    //
-    // `root_package()` only works for standalone packages and
-    // non-virtual workspaces. Under `--no-deps` it resolves to the
-    // package at `workspace_root/Cargo.toml`, which does not exist
-    // for a *virtual* workspace.
-    //
-    // Member crates would otherwise degrade to standalone narrowing.
-    let canon_manifest = fs::canonicalize(&manifest).unwrap_or_else(|_| manifest.clone());
-    let pkg = meta
-        .packages
-        .iter()
-        .find(|p| {
-            let pm: PathBuf = p.manifest_path.as_std_path().to_path_buf();
-            pm == canon_manifest || fs::canonicalize(&pm).ok() == Some(canon_manifest.clone())
-        })
-        .ok_or_else(|| anyhow::anyhow!("no package owns {}", manifest.display()))?;
-    // Prefer the target rooted at `start` itself, else lib, else main.rs.
-    let canon_start = fs::canonicalize(start).unwrap_or_else(|_| start.to_path_buf());
-    if let Some(t) = pkg.targets.iter().find(|t| {
-        let sp: &Path = t.src_path.as_std_path();
-        *sp == canon_start || fs::canonicalize(sp).ok() == Some(canon_start.clone())
-    }) {
-        return Ok(t.src_path.clone().into_std_path_buf());
-    }
-    pkg.targets
-        .iter()
-        .find(|t| t.kind.iter().any(|k| k == &cargo_metadata::TargetKind::Lib))
-        .or_else(|| {
-            pkg.targets.iter().find(|t| {
-                t.kind.iter().any(|k| k == &cargo_metadata::TargetKind::Bin)
-                    && t.src_path.ends_with("main.rs")
-            })
-        })
-        .map(|t| t.src_path.clone().into_std_path_buf())
+    let package = load_package(&manifest)?;
+    target_root(&package, start)
+        .map(Path::to_path_buf)
         .ok_or_else(|| anyhow::anyhow!("no lib/main target in {}", manifest.display()))
 }
 
@@ -401,6 +366,43 @@ pub(super) fn resolve_mod_children(
     out
 }
 
+/// Load the owning package once for all inputs under this manifest.
+/// Match by manifest path: a virtual workspace has no root package.
+pub(crate) fn load_package(manifest: &Path) -> anyhow::Result<Package> {
+    let meta = MetadataCommand::new()
+        .manifest_path(manifest)
+        .no_deps()
+        .exec()?;
+    let canonical = manifest.canonicalize();
+    let expected = canonical.as_deref().unwrap_or(manifest);
+    meta.packages
+        .into_iter()
+        .find(|pkg| same_path(pkg.manifest_path.as_std_path(), expected))
+        .ok_or_else(|| anyhow::anyhow!("no package owns {}", manifest.display()))
+}
+
+/// An explicit target root wins, including an example or test.
+/// Other files fall back to the library, then a `main.rs` binary.
+pub(crate) fn target_root<'a>(package: &'a Package, start: &Path) -> Option<&'a Path> {
+    let canonical = start.canonicalize();
+    let expected = canonical.as_deref().unwrap_or(start);
+    let targets = &package.targets;
+    targets
+        .iter()
+        .find(|target| same_path(target.src_path.as_std_path(), expected))
+        .or_else(|| {
+            targets
+                .iter()
+                .find(|target| target.kind.contains(&TargetKind::Lib))
+        })
+        .or_else(|| {
+            targets.iter().find(|target| {
+                target.kind.contains(&TargetKind::Bin) && target.src_path.ends_with("main.rs")
+            })
+        })
+        .map(|target| target.src_path.as_std_path())
+}
+
 /// Capture a `visibility_modifier` node's text verbatim from `source`.
 ///
 /// Captured only when restricted: `pub(crate)`/`pub(super)`/`pub(in path)`.
@@ -487,6 +489,13 @@ fn resolve_mod_file(
         return Some(modrs);
     }
     None
+}
+
+fn same_path(path: &Path, canonical: &Path) -> bool {
+    path == canonical
+        || path
+            .canonicalize()
+            .is_ok_and(|resolved| resolved == canonical)
 }
 
 #[cfg(test)]

@@ -1,14 +1,4 @@
-//! Crate-level Rust reference facts: module paths, module files, and
-//! reference edges from one whole-crate parse.
-//!
-//! Two constructors:
-//!
-//! - [`RustCrateIndex::from_parsed`]: the pure core. It reuses
-//!   [`build_module_paths`] for module resolution, then walks each
-//!   parsed tree once to collect reference edges.
-//! - [`RustCrateIndex::build_all`]: the discovery wrapper, mirroring
-//!   `resolve_vis_context` (`src/pipeline/files/vis.rs`). It indexes
-//!   every crate owning a `.rs` input, one index per crate.
+//! Resolve Rust module references within a single crate.
 //!
 //! Blind spots: re-export veils, dyn and trait dispatch, paths inside
 //! macro token trees, and single-segment `use` paths (`use a::{..}`
@@ -20,7 +10,7 @@
 
 use crate::input;
 use crate::rules::transform::visibility::rust::{
-    ModulePaths, ParsedFile, build_module_paths, discover_crate_root, find_cargo_toml,
+    ModulePaths, ParsedFile, build_module_paths, find_cargo_toml, load_package, target_root,
 };
 use ahash::{AHashMap, AHashSet};
 use std::fs;
@@ -57,57 +47,27 @@ pub(crate) struct ReferenceEdge {
 }
 
 impl RustCrateIndex {
-    /// Build the index from pre-parsed files (pure core, no discovery).
-    ///
-    /// Module paths come from [`build_module_paths`]; only files inside
-    /// that resolved tree contribute edges, and files reachable only
-    /// through `#[cfg(test)]` `mod` chains contribute none.
-    ///
-    /// # Arguments
-    ///
-    /// - `root` - the source file to treat as the crate root.
-    /// - `files` - every parsed file in the crate, in discovery order;
-    ///   edge order follows this order, then source order per file.
-    ///
-    /// # Returns
-    ///
-    /// `Ok` with the built index; never `Err` (see `# Errors`).
-    ///
-    /// # Errors
-    ///
-    /// Always `Ok(RustCrateIndex)`; the `anyhow::Result` return mirrors
-    /// [`build_module_paths`] for API continuity.
+    /// Index production references in files reachable from the crate root.
     pub(crate) fn from_parsed(root: &Path, files: &[ParsedFile]) -> anyhow::Result<Self> {
         let paths = build_module_paths(root, files)?;
 
         // Reverse map (module path -> file), built in discovery order so
         // duplicate module paths resolve to the first parsed file.
-        let mut file_of: AHashMap<String, PathBuf> = AHashMap::new();
-        let mut key = String::new();
+        let mut file_of = AHashMap::with_capacity(files.len());
         for pf in files {
-            let Some(segs) = paths.segments_for(&pf.path) else {
-                continue;
-            };
-            key.clear();
-            for (i, seg) in segs.iter().enumerate() {
-                if i > 0 {
-                    key.push_str("::");
-                }
-                key.push_str(seg);
+            if let Some(segments) = paths.segments_for(&pf.path) {
+                file_of
+                    .entry(segments.join("::"))
+                    .or_insert(pf.path.as_path());
             }
-            file_of
-                .entry(key.clone())
-                .or_insert_with(|| pf.path.clone());
         }
 
         let mut edges = Vec::new();
         for pf in files {
-            if let Some(current) = paths.segments_for(&pf.path) {
-                // Test-only files (reachable only through `#[cfg(test)]`
-                // mod chains) contribute no production caller edges.
-                if paths.is_test_only(&pf.path) {
-                    continue;
-                }
+            // Files reachable only through `#[cfg(test)]` are never production callers.
+            if let Some(current) = paths.segments_for(&pf.path)
+                && !paths.is_test_only(&pf.path)
+            {
                 collect_edges(pf, current, &file_of, &mut edges);
             }
         }
@@ -115,29 +75,8 @@ impl RustCrateIndex {
         Ok(RustCrateIndex { paths, edges })
     }
 
-    /// Build one index per crate owning a `.rs` input, mirroring
-    /// `resolve_vis_context` (`src/pipeline/files/vis.rs`) in the `vis`
-    /// step.
-    ///
-    /// Groups inputs by nearest `Cargo.toml`, then resolves each
-    /// input to its owning target root (`discover_crate_root`).
-    /// Each distinct root indexes once, so lib, bin, example, and
-    /// test trees index separately.
-    ///
-    /// Inputs arrive sorted, so order is deterministic.
-    ///
-    /// # Arguments
-    ///
-    /// - `inputs` - the run's input paths; every `.rs` input selects
-    ///   its owning crate.
-    /// - `warnings` - sink for the manifest-less input warning,
-    ///   per-crate discovery-failure warnings, per-file parse
-    ///   warnings, and module-resolution warnings.
-    ///
-    /// # Returns
-    ///
-    /// One index per resolvable target root, in first-input order;
-    /// empty when no `.rs` input exists.
+    /// Index each Cargo target selected by a Rust input, in first-input order.
+    /// A single manifest can have separate library, binary, example and test trees.
     ///
     /// Discovery failure warns once per crate and skips that crate;
     /// unreadable files skip silently, and a failed directory walk
@@ -145,23 +84,22 @@ impl RustCrateIndex {
     pub(crate) fn build_all(inputs: &[PathBuf], warnings: &mut Vec<String>) -> Vec<Self> {
         // One group per crate: canonicalized manifest plus its inputs,
         // first-seen order.
-        let mut crates: Vec<(PathBuf, Vec<&PathBuf>)> = Vec::new();
+        let mut crates: Vec<(PathBuf, Vec<&Path>)> = Vec::new();
         let mut group_of: AHashMap<PathBuf, usize> = AHashMap::new();
         let mut warned_manifestless = false;
         for input in inputs {
             if !input::ext_in(input.extension().and_then(|e| e.to_str()), &["rs"]) {
                 continue;
             }
+
             match find_cargo_toml(input) {
                 Ok(manifest) => {
                     let manifest = fs::canonicalize(&manifest).unwrap_or(manifest);
-                    match group_of.get(&manifest) {
-                        Some(&i) => crates[i].1.push(input),
-                        None => {
-                            group_of.insert(manifest.clone(), crates.len());
-                            crates.push((manifest, vec![input]));
-                        }
-                    }
+                    let group = group_of.entry(manifest).or_insert_with_key(|path| {
+                        crates.push((path.clone(), Vec::new()));
+                        crates.len() - 1
+                    });
+                    crates[*group].1.push(input);
                 }
                 Err(e) if !warned_manifestless => {
                     // Warn once for all manifest-less inputs, keeping
@@ -178,31 +116,40 @@ impl RustCrateIndex {
         // Distinct roots already indexed; inputs may share a root.
         let mut seen_roots: AHashSet<PathBuf> = AHashSet::new();
         for (manifest, group) in crates {
-            let mut warned_failed = false;
-            for input in group {
-                let root = match discover_crate_root(input) {
-                    Ok(root) => fs::canonicalize(&root).unwrap_or(root),
-                    Err(e) => {
-                        // Warn once per crate, whatever input fails.
-                        if !warned_failed {
-                            warnings.push(format!(
-                                "rust crate index unavailable for {} ({e})",
-                                manifest.display()
-                            ));
-                            warned_failed = true;
-                        }
-                        continue;
-                    }
-                };
-                if seen_roots.contains(&root) {
+            // Cargo describes every target in one response, even for a mixed lib/bin crate.
+            let package = match load_package(&manifest) {
+                Ok(package) => package,
+                Err(error) => {
+                    warnings.push(format!(
+                        "rust crate index unavailable for {} ({error})",
+                        manifest.display()
+                    ));
                     continue;
                 }
-                if let Some(index) = Self::index_crate(&root, warnings) {
+            };
+            let mut warned_missing_target = false;
+            for input in group {
+                let root = match target_root(&package, input) {
+                    Some(root) => root.canonicalize().unwrap_or_else(|_| root.to_path_buf()),
+                    None if !warned_missing_target => {
+                        warnings.push(format!(
+                            "rust crate index unavailable for {0} (no lib/main target in {0})",
+                            manifest.display()
+                        ));
+                        warned_missing_target = true;
+                        continue;
+                    }
+                    None => continue,
+                };
+                if !seen_roots.contains(&root)
+                    && let Some(index) = Self::index_crate(&root, warnings)
+                {
                     seen_roots.insert(root);
                     indexes.push(index);
                 }
             }
         }
+
         indexes
     }
 
@@ -212,21 +159,7 @@ impl RustCrateIndex {
     /// canonicalized source paths collected below (symlinked temp
     /// dirs otherwise break the root lookup).
     fn index_crate(root: &Path, warnings: &mut Vec<String>) -> Option<Self> {
-        // Collect every .rs under the crate src dir, parse each once.
-        let crate_dir = root.parent().unwrap_or_else(|| Path::new("."));
-        let mut rs_files: Vec<PathBuf> = Vec::new();
-        let _ = input::collect_files(crate_dir, &["rs"], &mut rs_files, true);
-        let mut files: Vec<ParsedFile> = Vec::with_capacity(rs_files.len());
-        for f in &rs_files {
-            if let Ok(src) = fs::read_to_string(f) {
-                let path = fs::canonicalize(f).unwrap_or_else(|_| f.clone());
-                match ParsedFile::new(path, src) {
-                    Ok(pf) => files.push(pf),
-                    Err(e) => warnings.push(format!("could not parse {}: {e}", f.display())),
-                }
-            }
-        }
-
+        let files = parse_crate_files(root, warnings);
         let index = match Self::from_parsed(root, &files) {
             Ok(i) => i,
             Err(e) => {
@@ -277,60 +210,64 @@ impl RustCrateIndex {
     }
 }
 
-/// Walk one file's tree once, appending resolved edges to `out`.
-///
-/// `gate_depth` counts enclosing `#[cfg(test)]`-gated items on one
-/// reused cursor; the walk skips chain-head path nodes inside a gate.
+/// Read a crate for visibility before edits or for MOD004 after edits.
+/// Keep partial directory walks and skip unreadable files in both phases.
+pub(crate) fn parse_crate_files(root: &Path, warnings: &mut Vec<String>) -> Vec<ParsedFile> {
+    let dir = root.parent().unwrap_or(Path::new("."));
+    let mut paths = Vec::new();
+    let _ = input::collect_files(dir, &["rs"], &mut paths, true);
+    let mut files = Vec::with_capacity(paths.len());
+    for path in paths {
+        let source = match fs::read_to_string(&path) {
+            Ok(source) => source,
+            Err(_) => continue,
+        };
+
+        // Match the resolved target root even when the input uses a symlink.
+        let key = path.canonicalize().unwrap_or_else(|_| path.clone());
+        match ParsedFile::new(key, source) {
+            Ok(file) => files.push(file),
+            Err(error) => warnings.push(format!("could not parse {}: {error}", path.display())),
+        }
+    }
+
+    files
+}
+
+/// Collect references in source order, skipping entire `#[cfg(test)]` subtrees.
 fn collect_edges(
     pf: &ParsedFile,
     current: &[Box<str>],
-    file_of: &AHashMap<String, PathBuf>,
+    file_of: &AHashMap<String, &Path>,
     out: &mut Vec<ReferenceEdge>,
 ) {
     let source = pf.source.as_str();
     let root = pf.tree.root_node();
     let mut cursor = root.walk();
-    let mut gate_depth = 0usize;
-    'walk: loop {
+    let mut key = String::new();
+    loop {
         let node = cursor.node();
-        if is_test_gated(node, source) {
-            gate_depth += 1;
-        } else if gate_depth == 0
-            && is_chain_head(node)
-            && let Some(target) = node.utf8_text(source.as_bytes()).ok().and_then(|text| {
-                resolve_target(&text.split("::").collect::<Vec<_>>(), current, file_of)
-            })
+        if is_chain_head(node)
+            && let Ok(text) = node.utf8_text(source.as_bytes())
+            && let Some(target) = resolve_target(text, current, file_of, &mut key)
         {
             out.push(ReferenceEdge {
                 from: pf.path.clone(),
-                target,
+                target: target.to_path_buf(),
                 line: node.start_position().row + 1,
             });
         }
-        if cursor.goto_first_child() {
-            continue 'walk;
+
+        if !is_test_gated(node, source) && cursor.goto_first_child() {
+            continue;
         }
-        // Leave the current node exactly once: each climb drops the
-        // gate contribution of the node the cursor exits.
-        loop {
-            let leaving = cursor.node();
-            if is_test_gated(leaving, source) {
-                gate_depth -= 1;
-            }
-            if cursor.goto_next_sibling() {
-                continue 'walk;
-            }
-            if !cursor.goto_parent() || cursor.node() == root {
+
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
                 return;
             }
         }
     }
-}
-
-/// True when `node` is a gate-kind item preceded by a `#[cfg(test)]`
-/// attribute run (attributes are preceding siblings in the grammar).
-fn is_test_gated(node: Node, source: &str) -> bool {
-    is_gate_kind(node.kind()) && has_cfg_test_attribute(node, source)
 }
 
 /// True when `node` is the outermost link of a scoped path chain, so its
@@ -360,55 +297,48 @@ fn is_chain_head(node: Node) -> bool {
 /// - A path staying inside the referencing module.
 /// - An unmatched path: an extern crate or a path matching no module
 ///   prefix.
-fn resolve_target(
-    segments: &[&str],
+fn resolve_target<'a>(
+    path: &str,
     current: &[Box<str>],
-    file_of: &AHashMap<String, PathBuf>,
-) -> Option<PathBuf> {
-    let first = segments.first().copied()?;
-    let (base_len, rest): (usize, &[&str]) = if first == "crate" {
-        (0, &segments[1..])
-    } else if first == "super" || first == "self" {
-        // Unwind one module level per `super`; `self` stays put.
-        let mut depth = current.len();
-        let mut i = 0;
-        while i < segments.len() && (segments[i] == "super" || segments[i] == "self") {
-            if segments[i] == "super" {
-                if depth == 0 {
-                    return None; // `super` overflow past the crate root
-                }
-                depth -= 1;
-            }
-            i += 1;
-        }
-        (depth, &segments[i..])
+    file_of: &AHashMap<String, &'a Path>,
+    key: &mut String,
+) -> Option<&'a Path> {
+    let mut segments = path.split("::").peekable();
+    let mut depth = current.len();
+    if segments.next_if_eq(&"crate").is_some() {
+        depth = 0;
     } else {
-        (current.len(), segments)
-    };
-
-    // Full candidate path: the base module segments plus the rest.
-    let mut full: Vec<&str> = Vec::with_capacity(base_len + rest.len());
-    full.extend(current[..base_len].iter().map(|s| &**s));
-    full.extend(rest.iter().copied());
-    if full.len() <= base_len {
-        return None;
+        while let Some(segment) = segments.next_if(|s| matches!(*s, "super" | "self")) {
+            if segment == "super" {
+                depth = depth.checked_sub(1)?;
+            }
+        }
     }
 
-    // Longest joined prefix present in file_of, reused-key lookup.
-    let mut key = String::new();
+    // In `a::b`, `super::c::f` probes `a::c` and `a::c::f`, never `a` alone.
+    key.clear();
+    for segment in &current[..depth] {
+        key.push_str(segment);
+        key.push_str("::");
+    }
+
     let mut target = None;
-    for (i, seg) in full.iter().enumerate() {
-        if i > 0 {
-            key.push_str("::");
+    for segment in segments {
+        key.push_str(segment);
+        if let Some(&file) = file_of.get(key.as_str()) {
+            target = Some(file);
         }
-        key.push_str(seg);
-        if i + 1 > base_len
-            && let Some(path) = file_of.get(&key)
-        {
-            target = Some(path.clone());
-        }
+
+        key.push_str("::");
     }
+
     target
+}
+
+/// True when `node` is a gate-kind item preceded by a `#[cfg(test)]`
+/// attribute run (attributes are preceding siblings in the grammar).
+fn is_test_gated(node: Node, source: &str) -> bool {
+    is_gate_kind(node.kind()) && has_cfg_test_attribute(node, source)
 }
 
 /// Item kinds whose subtree a preceding `#[cfg(test)]` gate covers.
@@ -631,18 +561,24 @@ mod tests {
 
     #[test]
     fn index_should_skip_references_when_inside_cfg_test_gate() {
+        // Arrange
+        let module =
+            "#[cfg(test)]\n// unit tests below\nmod tests {\n    use crate::xbe::Header;\n}\n";
+
+        // Act
         let idx = index(vec![
             (src("src/lib.rs"), "mod load;\nmod xbe;\n".into()),
             (
                 src("src/load/mod.rs"),
-                "#[cfg(test)]\n// unit tests below\nmod tests {\n    use crate::xbe::Header;\n}\n"
-                    .into(),
+                format!("{module}use crate::xbe::Header;\n"),
             ),
             (src("src/xbe.rs"), "pub struct Header;\n".into()),
         ]);
-        assert!(
-            idx.edges().is_empty(),
-            "cfg(test)-gated subtrees are not production callers"
+
+        // Assert
+        assert_eq!(
+            edge_triples(&idx),
+            [(Path::new("src/load/mod.rs"), Path::new("src/xbe.rs"), 6)]
         );
     }
 
@@ -726,9 +662,9 @@ mod tests {
     /// happy path needs a real (dependency-free) manifest fixture.
     #[test]
     fn build_all_should_index_crate_when_manifest_resolves() {
-        let dir =
-            std::env::temp_dir().join(format!("rust-llm-tidy-crate-build-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        // Arrange
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         fs::create_dir_all(dir.join("src/load")).unwrap();
         fs::write(
             dir.join("Cargo.toml"),
@@ -743,14 +679,14 @@ mod tests {
         .unwrap();
         fs::write(dir.join("src/xbe.rs"), "pub fn f() {}\n").unwrap();
 
+        // Act
         let mut warnings = Vec::new();
         let idx = RustCrateIndex::build_all(&[dir.join("src/lib.rs")], &mut warnings);
 
-        let [index] = idx.as_slice() else {
-            panic!("one index builds; warnings: {warnings:?}")
-        };
-        assert_eq!(index.edges().len(), 1);
-        let edge = &index.edges()[0];
+        // Assert
+        assert_eq!(idx.len(), 1, "{warnings:?}");
+        assert_eq!(idx[0].edges().len(), 1);
+        let edge = &idx[0].edges()[0];
         assert!(
             edge.from.ends_with("load/mod.rs"),
             "{}",
@@ -762,17 +698,15 @@ mod tests {
             edge.target.display()
         );
         assert_eq!(edge.line, 1);
-
-        let _ = fs::remove_dir_all(&dir);
     }
 
     /// Every crate owning an input gets its own index, whatever the
     /// sorted input order.
     #[test]
     fn build_all_should_index_every_crate_when_inputs_span_two_crates() {
-        let dir =
-            std::env::temp_dir().join(format!("rust-llm-tidy-crate-two-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        // Arrange
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         for (crate_name, callee) in [("alpha", "util"), ("beta", "codec")] {
             let root = dir.join(crate_name);
             fs::create_dir_all(root.join("src/caller")).unwrap();
@@ -807,8 +741,10 @@ mod tests {
             dir.join("beta/src/lib.rs"),
             dir.join("beta/src/codec.rs"),
         ];
+        // Act
         let indexes = RustCrateIndex::build_all(&inputs, &mut warnings);
 
+        // Assert
         assert_eq!(
             indexes.len(),
             2,
@@ -816,17 +752,15 @@ mod tests {
         );
         let edge_counts: Vec<usize> = indexes.iter().map(|i| i.edges().len()).collect();
         assert_eq!(edge_counts, [1, 1], "each crate sees its own edge");
-
-        let _ = fs::remove_dir_all(&dir);
     }
 
     /// A package with both library and binary targets gets one index
     /// per target root, so the index covers each target's tree.
     #[test]
     fn build_all_should_index_both_targets_when_package_has_lib_and_bin() {
-        let dir =
-            std::env::temp_dir().join(format!("rust-llm-tidy-crate-libbin-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        // Arrange
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         fs::create_dir_all(dir.join("src")).unwrap();
         fs::write(
             dir.join("Cargo.toml"),
@@ -844,12 +778,14 @@ mod tests {
         .unwrap();
         fs::write(dir.join("src/binutil.rs"), "pub fn g() {}\n").unwrap();
 
+        // Act
         let mut warnings = Vec::new();
         let indexes = RustCrateIndex::build_all(
             &[dir.join("src/lib.rs"), dir.join("src/main.rs")],
             &mut warnings,
         );
 
+        // Assert
         assert_eq!(
             indexes.len(),
             2,
@@ -871,17 +807,15 @@ mod tests {
             edge.target.display()
         );
         assert_eq!(edge.line, 2);
-
-        let _ = fs::remove_dir_all(&dir);
     }
 
     /// A broken crate warns and drops out while the healthy crate
     /// still indexes; the manifest-less input warns once.
     #[test]
     fn build_all_should_skip_broken_crate_and_warn_once_for_manifestless_input() {
-        let dir =
-            std::env::temp_dir().join(format!("rust-llm-tidy-crate-mixed-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        // Arrange
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         fs::create_dir_all(dir.join("good/src")).unwrap();
         fs::create_dir_all(dir.join("bad/src")).unwrap();
         fs::write(
@@ -896,6 +830,7 @@ mod tests {
         fs::create_dir_all(dir.join("loose")).unwrap();
         fs::write(dir.join("loose/stray.rs"), "pub fn h() {}\n").unwrap();
 
+        // Act
         let mut warnings = Vec::new();
         let indexes = RustCrateIndex::build_all(
             &[
@@ -906,6 +841,7 @@ mod tests {
             &mut warnings,
         );
 
+        // Assert
         assert_eq!(indexes.len(), 1, "only the good crate indexes");
         assert_eq!(warnings.len(), 2, "one warning each: {warnings:?}");
         assert!(
@@ -919,7 +855,5 @@ mod tests {
             "{}",
             warnings[1]
         );
-
-        let _ = fs::remove_dir_all(&dir);
     }
 }
