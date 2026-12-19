@@ -1328,9 +1328,7 @@ Each operation's concrete output in both modes is shown in its own doc page.
 ## Library access
 
 Use `rust_llm_tidy::rules::lint`.
-For complete processing and project context, see [library entry points].
 
-[library entry points]: architecture.md#library-entry-points
 [opt-in below]: #mod001-counting-options
 [changed lines]: #reporting-scope
 [symbol rules]: symbol-rules.md

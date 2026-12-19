@@ -76,7 +76,6 @@ See [Change reporting] for the shared format.
 `rust_llm_tidy::rules::transform::fix_tables` is a low-level text engine,
 not a safe arbitrary-source API.
 
-See [text transformation safety] and [library entry points].
+See [text transformation safety].
 
-[library entry points]: architecture.md#library-entry-points
 [text transformation safety]: ../README.MD#text-transformation-safety

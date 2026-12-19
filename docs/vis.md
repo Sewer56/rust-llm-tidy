@@ -70,6 +70,3 @@ See [Change reporting] for the shared format.
 ## Library access
 
 Use `rust_llm_tidy::rules::transform::visibility::rust`.
-For complete processing and project context, see [library entry points].
-
-[library entry points]: architecture.md#library-entry-points

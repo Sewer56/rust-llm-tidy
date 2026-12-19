@@ -108,9 +108,6 @@ See [change reporting] for the shared format.
 Use `rust_llm_tidy::rules::transform::spacing::fix_spacing` for a source
 buffer. It returns the text and one edit per inserted line.
 
-For the full pipeline and project context, see [library entry points].
-
 [reorder]: ./reorder.md
 [vis]: ./vis.md
 [change reporting]: ./lints.md#change-reporting
-[library entry points]: architecture.md#library-entry-points

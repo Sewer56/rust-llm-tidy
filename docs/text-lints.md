@@ -673,8 +673,6 @@ Suggestions:
 ## Library access
 
 Use `rust_llm_tidy::rules::lint::{run_text_checks, run_region_checks}`.
-For complete processing and project context, see [library entry points].
 
-[library entry points]: architecture.md#library-entry-points
 [example configuration]: ../.rust-llm-tidy.example.yml
 [TEXT002 URL policy]: #text002---long-line

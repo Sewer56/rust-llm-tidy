@@ -1,113 +1,61 @@
 # rust-llm-tidy
 
-Lint and transform source with the same library used by the `rust-llm-tidy` CLI.
+Lint and transform source with the same library the `rust-llm-tidy` CLI uses.
 
-> Personal tooling, primarily for correcting LLM output. Review changes before
-applying them to important source.
+> Personal tooling, primarily for correcting LLM output.  
+> Review changes before applying them to important source.
 
-## Installation
+## Usage
 
-```toml
-[dependencies]
-rust-llm-tidy = "0.7.1"
-```
+Add the library to your project with `cargo add rust-llm-tidy`.
 
-## Entry points
+- `tidy_source` processes a string without accessing files or running commands.
+- `run` processes files and directories, including checks across files.
 
-- `tidy_source` processes an in-memory buffer without filesystem or subprocess
-  access
-- `run` processes selected files with configuration, project analysis and
-  explicit execution permissions
-- `rules` exposes lint and transformation operations for lower-level composition
-- `reporting` contains diagnostics, changes and complete run results
+Both return reports so you decide what to print and when to fail.
 
-The library never prints results or exits the process. Its caller controls
-presentation and failure handling.
-
-### Standalone source
+### In-memory source
 
 ```rust
 use rust_llm_tidy::{SourceOptions, tidy_source};
 
-let options = SourceOptions {
-    include: vec!["DOC001".into()],
-    ..SourceOptions::default()
-};
-let result = tidy_source("pub fn load() {}\n", "rs", &options)?;
-assert_eq!(result.diagnostics[0].code, "DOC001");
-# Ok::<(), anyhow::Error>(())
+fn main() {
+    // Check for missing documentation on public items.
+    let options = SourceOptions {
+        include: vec!["DOC001".into()],
+        ..SourceOptions::default()
+    };
+    let report = tidy_source("pub fn load() {}\n", "rs", &options).unwrap();
+    assert_eq!(report.diagnostics[0].code, "DOC001");
+}
 ```
 
-`tidy_source` returns the transformed text and findings against it, using only
-facts available in the buffer. Use `run` when checks need cross-file analysis.
+`tidy_source` skips reminders by default because buffers have no Git diff.  
+Set `SourceOptions::all_lines` to `true` to include them.
 
-Set `SourceOptions::symbol_rules` for custom hints and declaration exclusions.
-Exclusions can suppress selected lints while allowing edits such as reordering.
+### Files and directories
 
-Buffers have no Git diff, so reminders are hidden by default. To include them,
-set `SourceOptions::all_lines` to `true`. This overrides reporting scopes for
-every severity.
+Set `RunOptions::paths` and call `run(&options, None)` to preview changes.  
+For custom rules, pass `Some(&config)` after `config::load_and_compile`.
 
-Hints, warnings, and errors still cover the whole buffer.
+These `RunOptions` settings are off by default:
 
-Enabled DUP001 warns and skips buffer analysis unless `all_lines` is true.
+- `apply` writes changes to disk.
+- `git_changed` selects changed and untracked files when you omit paths.
+- `cargo_discovery` lets the library run Cargo to discover Rust projects.
+- `post_process` allows configured commands to run only when `apply` is on.
 
-`TEXT010` is file-context only: buffer entry points never emit it.
+Check the report for partial results before calling `report.ensure_success()`.
 
-### File processing
+## Documentation
 
-Pass files or directories in `RunOptions::paths` and optional configuration from
-`config::load_and_compile` to `run`.
-
-The defaults preview those inputs without
-discovering configuration, querying Git, or starting subprocesses.
-
-- Set `apply` to permit file writes
-- Set `git_changed` to query changes and untracked files when paths are empty
-- Set `cargo_discovery` to permit Cargo-based Rust project discovery
-- Set `post_process` to permit configured subprocesses during an apply run
-
-`RunOptions::all_lines: true` overrides symbol-entry and `lint_scopes` settings
-for every severity. The default, `false`, respects configured scopes.
-Reminders default to changed lines; hints, warnings, and errors default to all.
-
-`diff_base` permits Git reads against the merge-base of a local reference and
-`HEAD`. With no paths, it also discovers eligible files below the current
-directory. With `git_changed` alone, the baseline is `HEAD` versus working
-content.
-
-Changed-line findings need a usable snapshot. Missing Git permission or
-context produces a warning and skips those findings, not an all-lines
-fallback. An invalid explicit baseline is an error.
-
-Consume the returned results before calling `RunReport::ensure_success` to
-check for errors, including failures that left partial results.
-
-See [symbol policies] for matching and declaration protection, and
-[reporting scope] for scope precedence and baseline comparison.
-
-See the [API documentation] for executable examples and error contracts.
-
-## Organization
-
-All rule implementations live under one source tree:
-
-- `rules/lint/{rust,csharp,text}` contains diagnostic policies
-- `rules/transform/{tables,fences,links,reorder,visibility,spacing}` contains
-  source transformations
-- `rules/registry.rs` owns stable rule codes and titles
-- `languages` owns parsing, language profiles and syntax facts
-- `text` owns comment extraction and documentation measurement
-- `pipeline`, `project`, `input` and `config` implement reusable execution
-
-See [architecture and migration] for the retired crate mappings.
+[API documentation] · [Reporting scope] · [Symbol rules]
 
 ## License
 
 Licensed under [Apache 2.0].
 
 [API documentation]: https://docs.rs/rust-llm-tidy
-[symbol policies]: ../../docs/symbol-rules.md
-[reporting scope]: ../../docs/lints.md#reporting-scope
-[architecture and migration]: ../../docs/architecture.md
-[Apache 2.0]: ../../LICENSE
+[Reporting scope]: https://github.com/Sewer56/rust-llm-tidy/blob/main/docs/lints.md#reporting-scope
+[Symbol rules]: https://github.com/Sewer56/rust-llm-tidy/blob/main/docs/symbol-rules.md
+[Apache 2.0]: https://github.com/Sewer56/rust-llm-tidy/blob/main/LICENSE
