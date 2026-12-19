@@ -23,6 +23,30 @@ use std::path::Path;
 
 mod comment_fixes;
 
+/// Resolve rule selection once, even when a file has many comment runs.
+#[derive(Clone, Copy)]
+pub(super) struct TextFixes {
+    tables: bool,
+    fences: bool,
+    links: bool,
+}
+
+impl TextFixes {
+    /// Select text fixes using the file's language and rule policy.
+    pub(super) fn selected(enabled: impl Fn(&str) -> bool) -> Self {
+        Self {
+            tables: enabled("tables"),
+            fences: enabled("fences"),
+            links: enabled("links"),
+        }
+    }
+
+    /// Whether text fixes need to read or parse the source.
+    pub(super) fn any(self) -> bool {
+        self.tables || self.fences || self.links
+    }
+}
+
 /// Tidy a standalone buffer without reading files, writing files, or running
 /// commands.
 ///
@@ -124,20 +148,18 @@ pub fn tidy_source<'a>(
     }
 
     let profile = registry::profile_for(ext);
+    let op_enabled = |op: &str| profile.op_enabled(op, &enabled, &disabled);
     let ranges = super::lint_context::protected_ranges(source, ext, &rules)?;
-    let (mut output, mut changes) = fix_source_protected(
+    let (mut output, mut changes) = fix_source(
         source,
         ext,
         profile,
-        &enabled,
-        &disabled,
+        TextFixes::selected(op_enabled),
         options.links_min_occurrences,
         &ranges,
     );
-    let ast_enabled = |op| {
-        profile.op_enabled(op, &enabled, &disabled)
-            && backend_for(ext).is_some_and(|backend| backend.ast_ops().contains(&op))
-    };
+    let backend = backend_for(ext);
+    let ast_enabled = |op| op_enabled(op) && backend.is_some_and(|b| b.ast_ops().contains(&op));
 
     if ast_enabled("reorder") {
         let (reordered, records) = reorder_source(&output, ext, &rules)?;
@@ -194,6 +216,81 @@ pub fn tidy_source<'a>(
     })
 }
 
+/// Fix text or standalone comments, skipping runs overlapping protected bytes.
+///
+/// Ranges must refer to the current source. Protection applies only to parser-
+/// owned comment runs; text documents retain the ordinary whole-document path.
+pub(super) fn fix_source<'a>(
+    source: &'a str,
+    ext: &str,
+    profile: &registry::Profile,
+    fixes: TextFixes,
+    links_min_occurrences: usize,
+    ranges: &[Range<usize>],
+) -> (Cow<'a, str>, Vec<Change>) {
+    if !fixes.any() {
+        return (Cow::Borrowed(source), Vec::new());
+    }
+
+    if profile.text_lints == registry::TextLints::Prose {
+        return fix_text(source, profile.prefixes, fixes, links_min_occurrences);
+    }
+
+    let runs = comment_fixes::comment_runs_protected(source, ext, profile.prefixes, ranges);
+    let mut output: Option<String> = None;
+    let mut copied = 0;
+    let mut changes = Vec::new();
+
+    // Fix each verified run independently so links and fences cannot cross code.
+    for run in runs {
+        let (text, mut records) = fix_text(
+            &source[run.bytes.clone()],
+            profile.prefixes,
+            fixes,
+            links_min_occurrences,
+        );
+        let text = match text {
+            Cow::Borrowed(_) => continue,
+            Cow::Owned(text) => text,
+        };
+
+        // Copy untouched source verbatim, then splice in the rewritten comment run.
+        let out = output.get_or_insert_with(|| String::with_capacity(source.len()));
+        out.push_str(&source[copied..run.bytes.start]);
+        out.push_str(&text);
+        copied = run.bytes.end;
+
+        // Translate run-local fence anchors back to original source lines.
+        for record in &mut records {
+            if let Some(line) = record.line {
+                record.line = u32::try_from(run.row)
+                    .ok()
+                    .and_then(|row| line.get().checked_add(row))
+                    .and_then(NonZeroU32::new);
+            }
+        }
+
+        changes.extend(records);
+    }
+
+    // Tables and identical link substitutions report once per file.
+    let mut table_reported = false;
+    let mut links_reported = HashSet::new();
+    changes.retain(|record| match record.kind {
+        ChangeKind::Table => !mem::replace(&mut table_reported, true),
+        ChangeKind::Link => links_reported.insert(record.message.clone()),
+        _ => true,
+    });
+    let output = match output {
+        Some(mut output) => {
+            output.push_str(&source[copied..]);
+            Cow::Owned(output)
+        }
+        None => Cow::Borrowed(source),
+    };
+    (output, changes)
+}
+
 /// Reorder supported source and verify line preservation before returning
 /// changes.
 pub(super) fn reorder_source<'a>(
@@ -220,106 +317,6 @@ pub(super) fn reorder_source<'a>(
         Cow::Owned(output)
     };
     Ok((output, changes))
-}
-
-/// Apply text fixes to text documents or verified standalone comment runs.
-///
-/// Unverified source remains borrowed, regardless of explicit rule selection.
-#[cfg(test)]
-pub(super) fn fix_source<'a>(
-    source: &'a str,
-    ext: &str,
-    profile: &registry::Profile,
-    enabled: &Option<HashSet<String>>,
-    disabled: &HashSet<String>,
-    links_min_occurrences: usize,
-) -> (Cow<'a, str>, Vec<Change>) {
-    fix_source_protected(
-        source,
-        ext,
-        profile,
-        enabled,
-        disabled,
-        links_min_occurrences,
-        &[],
-    )
-}
-
-/// Fix text or standalone comments, skipping runs overlapping protected bytes.
-///
-/// Ranges must refer to the current source. Protection applies only to parser-
-/// owned comment runs; text documents retain the ordinary whole-document path.
-pub(super) fn fix_source_protected<'a>(
-    source: &'a str,
-    ext: &str,
-    profile: &registry::Profile,
-    enabled: &Option<HashSet<String>>,
-    disabled: &HashSet<String>,
-    links_min_occurrences: usize,
-    ranges: &[Range<usize>],
-) -> (Cow<'a, str>, Vec<Change>) {
-    if profile.text_lints == registry::TextLints::Prose {
-        return fix_text(source, profile, enabled, disabled, links_min_occurrences);
-    }
-    if !["tables", "fences", "links"]
-        .iter()
-        .any(|op| profile.op_enabled(op, enabled, disabled))
-    {
-        return (Cow::Borrowed(source), Vec::new());
-    }
-
-    let runs = comment_fixes::comment_runs_protected(source, ext, profile.prefixes, ranges);
-    let mut output: Option<String> = None;
-    let mut copied = 0;
-    let mut changes = Vec::new();
-
-    // Fix each verified run independently so links and fences cannot cross code.
-    for run in runs {
-        let (text, mut records) = fix_text(
-            &source[run.bytes.clone()],
-            profile,
-            enabled,
-            disabled,
-            links_min_occurrences,
-        );
-        if let Cow::Owned(text) = text {
-            // Copy untouched source verbatim, then splice in the rewritten comment run.
-            let out = output.get_or_insert_with(|| String::with_capacity(source.len()));
-            out.push_str(&source[copied..run.bytes.start]);
-            out.push_str(&text);
-            copied = run.bytes.end;
-
-            // Translate run-local fence anchors back to original source lines.
-            for record in &mut records {
-                if let Some(line) = record.line {
-                    record.line = u32::try_from(run.row)
-                        .ok()
-                        .and_then(|row| line.get().checked_add(row))
-                        .and_then(NonZeroU32::new);
-                }
-            }
-            changes.extend(records);
-        }
-    }
-
-    // Tables and identical link substitutions report once per file.
-    let mut table_reported = false;
-    let mut links_reported = HashSet::new();
-    changes.retain(|record| {
-        if record.kind == ChangeKind::Table {
-            !mem::replace(&mut table_reported, true)
-        } else if record.kind == ChangeKind::Link {
-            links_reported.insert(record.message.clone())
-        } else {
-            true
-        }
-    });
-    if let Some(mut output) = output {
-        output.push_str(&source[copied..]);
-        (Cow::Owned(output), changes)
-    } else {
-        (Cow::Borrowed(source), changes)
-    }
 }
 
 /// Lint the transformed buffer, appending run warnings to `warnings`.
@@ -387,35 +384,36 @@ fn lint_buffer(
 /// Run text engines on an already authorized document or comment run.
 fn fix_text<'a>(
     source: &'a str,
-    profile: &registry::Profile,
-    enabled: &Option<HashSet<String>>,
-    disabled: &HashSet<String>,
+    prefixes: &[&str],
+    fixes: TextFixes,
     links_min_occurrences: usize,
 ) -> (Cow<'a, str>, Vec<Change>) {
     let mut output = Cow::Borrowed(source);
     let mut changes = Vec::new();
 
-    if profile.op_enabled("tables", enabled, disabled)
-        && let Cow::Owned(after) = transform::fix_tables(&output, profile.prefixes)
+    if fixes.tables
+        && let Cow::Owned(after) = transform::fix_tables(&output, prefixes)
     {
         changes.push(change::table_changes());
         output = Cow::Owned(after);
     }
-    if profile.op_enabled("fences", enabled, disabled) {
-        let result = transform::fix_fences(&output, profile.prefixes);
+
+    if fixes.fences {
+        let result = transform::fix_fences(&output, prefixes);
         if let Cow::Owned(after) = result.text {
             changes.extend(change::fence_changes(&result.anchors));
             output = Cow::Owned(after);
         }
     }
-    if profile.op_enabled("links", enabled, disabled) {
-        let (result, pairs) =
-            transform::fix_links(&output, profile.prefixes, links_min_occurrences);
+
+    if fixes.links {
+        let (result, pairs) = transform::fix_links(&output, prefixes, links_min_occurrences);
         if let Cow::Owned(after) = result {
             changes.extend(change::link_changes(&pairs));
             output = Cow::Owned(after);
         }
     }
+
     (output, changes)
 }
 
@@ -465,6 +463,7 @@ mod protection_tests {
 
     #[test]
     fn fix_source_should_preserve_owned_comments_and_fix_siblings() {
+        // Arrange
         let source = "/// | A | B |\n/// |---|---|\n/// | long | x |\nfn keep() {}\n/// | A | B |\n/// |---|---|\n/// | long | x |\nfn change() {}\n";
         let parsed = backend_for("rs").unwrap().parse(source).unwrap();
         let protected = crate::source::symbols::declarations(&parsed, "rs")
@@ -473,36 +472,40 @@ mod protection_tests {
             .find(|item| item.path.as_ref() == "keep")
             .unwrap()
             .bytes;
-        let enabled = Some(HashSet::from(["tables".into()]));
-        let disabled = HashSet::new();
+        let fixes = TextFixes::selected(|op| op == "tables");
 
-        let (output, changes) = fix_source_protected(
+        // Act
+        let (output, changes) = fix_source(
             source,
             "rs",
             registry::profile_for("rs"),
-            &enabled,
-            &disabled,
+            fixes,
             2,
             core::slice::from_ref(&protected),
         );
 
+        // Assert
         assert!(output.starts_with(&source[protected]));
         assert_ne!(&*output, source);
         assert_eq!(changes.len(), 1);
     }
 
     #[test]
-    fn fix_source_should_match_original_when_ranges_empty() {
+    fn fix_source_should_align_unprotected_tables() {
+        // Arrange
         let source = "/// | A | B |\n/// |---|---|\n/// | long | x |\nfn change() {}\n";
-        let enabled = Some(HashSet::from(["tables".into()]));
-        let disabled = HashSet::new();
-        let profile = registry::profile_for("rs");
+        let fixes = TextFixes::selected(|op| op == "tables");
 
-        let original = fix_source(source, "rs", profile, &enabled, &disabled, 2);
-        let protected = fix_source_protected(source, "rs", profile, &enabled, &disabled, 2, &[]);
+        // Act
+        let (output, changes) =
+            fix_source(source, "rs", registry::profile_for("rs"), fixes, 2, &[]);
 
-        assert_eq!(protected.0, original.0);
-        assert_eq!(protected.1, original.1);
+        // Assert
+        assert_eq!(
+            output,
+            "/// | A    | B |\n/// | ---- | - |\n/// | long | x |\nfn change() {}\n"
+        );
+        assert_eq!(changes, [change::table_changes()]);
     }
 }
 #[cfg(test)]

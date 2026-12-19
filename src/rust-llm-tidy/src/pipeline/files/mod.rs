@@ -1,6 +1,7 @@
 //! Check and transform individual files.
 
 use self::file_io as io;
+use super::buffer::{TextFixes, fix_source};
 use crate::config::forbidden_character_rule::defaults;
 use crate::config::{CompiledConfig, CompiledSymbolRule, ModuleSizeConfig};
 use crate::languages::backend_for;
@@ -144,37 +145,15 @@ pub(super) fn check_file(
     Ok((diagnostics, warnings))
 }
 
-/// Fix table alignment, nested fence delimiters, and repeated inline links in a
-/// single file.
-///
-/// Reads the source and applies the shared buffer transformation pipeline.
-///
-/// Each pass is gated by the file's [`langs::Profile`] against the active
-/// rule selection. Text fixes process whole Markdown/plaintext documents or
-/// parser-verified standalone line-comment groups, never arbitrary source.
-///
-/// Writes the result back via [`io::atomic_write`] unless `--dry-run` is
-/// given.
-///
-/// Every edit reports a [`Change`] in both dry-run and in-place
-/// modes:
-///
-/// - fences via the transformation module's anchors
-/// - tables as one per-file record ([`super::changes::table_changes`])
-/// - link hoists as one record per before/after pair
-///   ([`super::changes::link_changes`])
-///
-/// A no-op pass borrows its text back and yields no record.
+/// Preview or apply text fixes using the current file's protected ranges.
 ///
 /// # Errors
-/// Returns an error when reading source or atomically writing the result fails,
-/// or applicable exclusions cannot parse a complete declaration tree.
-pub(crate) fn fix_file(
+/// File I/O failed or the parser could not resolve declaration exclusions.
+pub(super) fn fix_file(
     path: &Path,
     dry_run: bool,
     profile: &langs::Profile,
-    enabled: &Option<HashSet<String>>,
-    disabled: &HashSet<String>,
+    fixes: TextFixes,
     links_min_occurrences: usize,
     rules: &[CompiledSymbolRule],
 ) -> anyhow::Result<Vec<Change>> {
@@ -182,19 +161,13 @@ pub(crate) fn fix_file(
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
     let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
     let ranges = super::lint_context::protected_ranges(&source, ext, rules)?;
-    let (out, change_records) = super::buffer::fix_source_protected(
-        &source,
-        ext,
-        profile,
-        enabled,
-        disabled,
-        links_min_occurrences,
-        &ranges,
-    );
+    let (out, change_records) =
+        fix_source(&source, ext, profile, fixes, links_min_occurrences, &ranges);
     if !dry_run && out != source {
         io::atomic_write(path, &out)
             .with_context(|| format!("failed to write {}", path.display()))?;
     }
+
     Ok(change_records)
 }
 

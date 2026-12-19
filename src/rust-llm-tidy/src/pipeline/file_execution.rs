@@ -1,5 +1,6 @@
 //! Apply transformations and lint each file against refreshed project facts.
 
+use super::buffer::TextFixes;
 use super::files::{self, VisContext};
 use super::lint_context::LintContext;
 use crate::config::{CompiledConfig, FilePolicy, SymbolLanguage};
@@ -122,27 +123,21 @@ pub(super) fn mutate(
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     let profile = langs::profile_for(ext);
     let backend = backend_for(ext);
-    let enabled = |op| profile.op_enabled(op, &policy.enabled, &policy.disabled);
+    let enabled = |op: &str| profile.op_enabled(op, &policy.enabled, &policy.disabled);
     let ast_enabled =
         |op| profile.backend && enabled(op) && backend.is_some_and(|b| b.ast_ops().contains(&op));
-    let fix = ["tables", "fences", "links"].into_iter().any(enabled);
+    let fixes = TextFixes::selected(enabled);
     let reorder = ast_enabled("reorder");
     let vis = ast_enabled("vis");
     let spacing = ast_enabled("spacing");
     let rules = context.rules();
 
-    if fix {
+    if fixes.any() {
         let links_min = context
             .config
             .map_or(1, |c| c.links_min_occurrences_for(ext));
         report.changes.extend(files::fix_file(
-            path,
-            dry_run,
-            profile,
-            &policy.enabled,
-            &policy.disabled,
-            links_min,
-            rules,
+            path, dry_run, profile, fixes, links_min, rules,
         )?);
     }
 
@@ -165,6 +160,6 @@ pub(super) fn mutate(
     }
 
     // Even a clean file qualifies for post-processing if a transform ran.
-    report.processed = fix || reorder || vis || spacing;
+    report.processed = fixes.any() || reorder || vis || spacing;
     Ok(())
 }
