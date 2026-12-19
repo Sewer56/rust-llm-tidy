@@ -82,14 +82,7 @@ pub(crate) fn collect_project_files(
     Ok(())
 }
 
-/// ASCII case-insensitive extension membership check.
-///
-/// Returns `true` when `ext` (a path extension without the leading dot) matches
-/// any entry in `exts` ignoring ASCII case. `.RS`/`.MD` variants are
-/// allowed exactly like their lowercase forms.
-///
-/// Non-allocating: compares each candidate byte-wise instead of materializing a
-/// lowercase copy.
+/// Match extensions without a leading dot, ignoring ASCII case.
 #[inline]
 pub(crate) fn ext_in(ext: Option<&str>, exts: &[&str]) -> bool {
     ext.is_some_and(|e| exts.iter().any(|x| e.eq_ignore_ascii_case(x)))

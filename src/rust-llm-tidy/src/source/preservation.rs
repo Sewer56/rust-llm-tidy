@@ -9,42 +9,23 @@ use line_count::count_lines;
 
 mod line_count;
 
-/// Verify that every non-blank line in `original` appears exactly once in `output`.
+/// Verify that reordering preserves nonblank lines and their occurrence counts.
 ///
-/// This is a multiset comparison (order-independent). It catches
-/// byte-slicing bugs that drop, duplicate, or corrupt lines.
-/// Whitespace-only lines are ignored because the reorder pass intentionally
-/// re-normalizes blank lines between item groups.
-///
-/// It also guards the source's dominant line ending: a CRLF -> LF flip (or
-/// vice versa) is rejected even when every line's content survives. This
-/// prevents an in-place transform from silently changing line endings.
-///
-/// # Algorithm
-///
-/// Builds one frequency map of `original`'s non-blank lines, then makes a
-/// single pass over `output` decrementing counts.
-///
-/// Any line absent from `original`, or whose count is already exhausted, is
-/// an error; any residual positive count afterwards is a dropped line.
-///
-/// This is one map and two line scans instead of the prior two maps and four
-/// scans.
+/// Ignore whitespace-only lines because reordering adjusts gaps between groups.
 ///
 /// # Arguments
 ///
-/// - `original`: the reference text whose non-blank line multiset (and
-///   dominant line ending) must be preserved.
-/// - `output`: the transformed text to verify against `original`.
+/// - `original`: source before reordering.
+/// - `output`: reordered source.
+///
+/// # Returns
+///
+/// [`Ok`] when the line counts and dominant line ending match.
 ///
 /// # Errors
 ///
-/// Returns `anyhow::Error` (via `ensure!`/`bail!`) if any of the following
-/// holds:
-/// - [`dominant_line_ending`] of `original` and `output` differ (CRLF vs LF).
-/// - A non-blank line appears in `output` but not in `original`.
-/// - A non-blank line appears more times in `output` than in `original`.
-/// - A non-blank line from `original` is absent from `output` (dropped).
+/// [`anyhow::Error`] if the dominant line ending changes between CRLF and LF,
+/// or if reordering adds, drops, duplicates or edits a nonblank line.
 pub fn verify_line_preservation(original: &str, output: &str) -> Result<()> {
     let orig_le = dominant_line_ending(original);
     let out_le = dominant_line_ending(output);
@@ -58,6 +39,7 @@ pub fn verify_line_preservation(original: &str, output: &str) -> Result<()> {
         if line.trim().is_empty() {
             continue;
         }
+
         match counts.get_mut(line) {
             None => {
                 bail!(
