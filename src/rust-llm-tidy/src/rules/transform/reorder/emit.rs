@@ -672,23 +672,11 @@ mod tests {
         line: usize,
         kind: ItemKind,
         name: Option<&str>,
-    ) -> crate::source::SourceItem {
-        crate::source::SourceItem::new(
-            start,
-            end,
-            line,
-            kind,
-            name.map(String::from),
-            None,
-            false,
-            false,
-            false,
-            None,
-            Vec::new(),
-            false,
-            Vec::new(),
-            false,
-        )
+    ) -> SourceItem {
+        SourceItem {
+            name: name.map(String::from),
+            ..SourceItem::at(kind, start..end, line)
+        }
     }
 
     /// An unnamed moved item reports itself by kind and start line.
@@ -765,23 +753,8 @@ mod tests {
         let member_order = compute_member_order(&members, &edges, &MembersFirstProfile);
         assert_eq!(member_order, vec![1, 0, 2], "field first, then Z before A");
 
-        let item = crate::source::SourceItem::new(
-            0,
-            source.len(),
-            1,
-            ItemKind::Class,
-            Some("C".into()),
-            None,
-            false,
-            false,
-            false,
-            None,
-            Vec::new(),
-            false,
-            Vec::new(),
-            false,
-        )
-        .with_members(members.clone());
+        let item =
+            item(0, source.len(), 1, ItemKind::Class, Some("C")).with_members(members.clone());
         let tree = parsed.syntax_tree().clone();
         let membered = ParseResult::new(vec![item], source.clone(), tree, 0, source.len());
 

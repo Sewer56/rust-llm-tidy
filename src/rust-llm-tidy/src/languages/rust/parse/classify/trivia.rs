@@ -14,7 +14,7 @@
 //! module tree: the parse module re-exports them for the language
 //! module's doc-region producer.
 
-use super::{child_of_kind, first_segment, has_field, text_of};
+use super::{child_of_kind, first_segment, text_of};
 use tree_sitter::Node;
 
 /// A pending run of attachable trivia (outer doc comments + attributes)
@@ -39,42 +39,33 @@ pub(in super::super) struct PendingTrivia<'a> {
 }
 
 impl<'a> PendingTrivia<'a> {
-    /// Creates an empty run: no pending trivia.
-    pub(in super::super) fn new() -> Self {
-        Self {
-            nodes: Vec::new(),
-            first_attr: None,
-            first_attr_comment: None,
-            last_comment: None,
-        }
+    /// Reuse the node buffer between consecutive declarations in this scope.
+    pub(super) fn clear(&mut self) {
+        self.nodes.clear();
+        self.first_attr = None;
+        self.first_attr_comment = None;
+        self.last_comment = None;
     }
 
-    /// Appends one attachable node to the run.
-    ///
-    /// Attribute nodes freeze the summary-comment candidate at the first
-    /// attribute; comment nodes update the most-recent-comment tracking.
-    pub(in super::super) fn push(&mut self, node: Node<'a>) {
-        // Freeze the summary candidate at the first attribute: later comments
-        // sit below the attribute block and cannot qualify.
-        if node.kind() == "attribute_item" && self.first_attr.is_none() {
-            self.first_attr = Some(node);
-            self.first_attr_comment = self.last_comment;
-        }
+    /// Track comments for TEST002, but attach only outer docs and attributes.
+    pub(super) fn record(&mut self, node: Node<'a>) {
+        match node.kind() {
+            "attribute_item" => {
+                // Comments below the first attribute cannot be the test summary.
+                if self.first_attr.is_none() {
+                    self.first_attr = Some(node);
+                    self.first_attr_comment = self.last_comment;
+                }
 
-        if is_comment(node) {
-            self.last_comment = Some(node);
-        }
-
-        self.nodes.push(node);
-    }
-
-    /// Record a transparent comment as the most recent comment in the run.
-    ///
-    /// Plain `//` comments and inner `//!` docs are transparent to
-    /// attachment; a nearer one supersedes any doc above it.
-    pub(in super::super) fn note_comment(&mut self, node: Node<'a>) {
-        if is_comment(node) {
-            self.last_comment = Some(node);
+                self.nodes.push(node);
+            }
+            "line_comment" | "block_comment" => {
+                self.last_comment = Some(node);
+                if is_outer_doc(node) {
+                    self.nodes.push(node);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -87,7 +78,7 @@ impl<'a> PendingTrivia<'a> {
     ///
     /// The last line of a multi-line run counts. A blank line between the
     /// comment and the boundary breaks the run.
-    pub(in super::super) fn has_summary_comment(&self, body: Node<'a>, source: &str) -> bool {
+    pub(super) fn has_summary_comment(&self, body: Node<'a>, source: &str) -> bool {
         let (comment, target) = match self.first_attr {
             Some(attr) => (self.first_attr_comment, attr),
             None => (self.last_comment, body),
@@ -96,25 +87,45 @@ impl<'a> PendingTrivia<'a> {
         comment.is_some_and(|c| comment_adjacent(c, target, source))
     }
 
-    /// Byte offset of the first attachable trivia node, i.e. the item's
-    /// "syn_start" (start of its leading attrs/docs), used for `start_line`.
-    pub(in super::super) fn attached_start(&self) -> Option<usize> {
-        self.nodes.first().map(|n| n.start_byte())
+    /// Tree-sitter puts the attribute path and arguments inside `attribute_item`.
+    fn attributes(&self) -> impl Iterator<Item = Node<'a>> + '_ {
+        self.nodes
+            .iter()
+            .filter(|n| n.kind() == "attribute_item")
+            .filter_map(|&node| child_of_kind(node, "attribute"))
     }
-}
 
-/// Collect the `attribute` nodes from pending `attribute_item` trivia, in
-/// source order. Used for `#[test]` / `#[cfg(test)]` detection.
-///
-/// The `attribute` is a *child* of `attribute_item` (not a named field in
-/// tree-sitter-rust), so it is located by kind.
-pub(super) fn collect_attributes<'a>(trivia: &[Node<'a>]) -> Vec<Node<'a>> {
-    trivia
-        .iter()
-        .copied()
-        .filter(|n| n.kind() == "attribute_item")
-        .filter_map(|n| child_of_kind(n, "attribute"))
-        .collect()
+    /// The last path segment covers bare and framework markers like `#[tokio::test]`.
+    pub(super) fn is_test_fn(&self, source: &str) -> bool {
+        self.attributes().any(|attr| {
+            matches!(
+                attr_last_segment(attr, source),
+                Some("test" | "rstest" | "test_case")
+            )
+        })
+    }
+
+    /// Only a single `test` argument qualifies, not `#[cfg(any(test, ...))]`.
+    pub(in super::super) fn is_test_module(&self, source: &str) -> bool {
+        for attr in self.attributes() {
+            if attr_first_segment(attr, source) != Some("cfg") {
+                continue;
+            }
+
+            let args = match attr.child_by_field_name("arguments") {
+                Some(args) if args.kind() == "token_tree" && args.named_child_count() == 1 => args,
+                _ => continue,
+            };
+            if let Some(arg) = args.named_child(0)
+                && arg.kind() == "identifier"
+                && text_of(arg, source) == Some("test")
+            {
+                return true;
+            }
+        }
+
+        false
+    }
 }
 
 /// Extract the text of each outer doc comment from the pending trivia nodes,
@@ -132,8 +143,7 @@ pub(super) fn collect_attributes<'a>(trivia: &[Node<'a>]) -> Vec<Node<'a>> {
 ///   form.
 ///
 /// List-form `#[doc(...)]` (e.g. `#[doc(hidden)]`) and non-`doc` attributes
-/// are not doc-comment lines; they are still collected by `collect_attributes`
-/// for `#[test]`/`#[cfg(test)]` detection but contribute no doc text here.
+/// contribute no doc text.
 pub(super) fn extract_doc_comments(trivia: &[Node], source: &str) -> Vec<String> {
     let mut docs = Vec::new();
     for node in trivia {
@@ -162,6 +172,19 @@ pub(super) fn extract_doc_comments(trivia: &[Node], source: &str) -> Vec<String>
         }
     }
     docs
+}
+
+/// True when a `line_comment`/`block_comment` node is an OUTER doc comment
+/// (`///` or `/** */`), i.e. it has an `outer` field.
+///
+/// Shared by attachment classification here and the language module's Rust
+/// doc-region producer.
+///
+/// # Arguments
+///
+/// - `node` - the `line_comment` or `block_comment` node to test.
+pub(crate) fn is_outer_doc(node: Node) -> bool {
+    node.child_by_field_name("outer").is_some()
 }
 
 /// Extract the `string_content` node of a `#[doc = "..."]` attribute
@@ -201,86 +224,9 @@ pub(crate) fn doc_attribute_content<'a>(item: Node<'a>, source: &str) -> Option<
     child_of_kind(value, "string_content")
 }
 
-/// True when `node` is attachable leading trivia: an outer doc comment
-/// (`///`) or an attribute item (`#[...]`).
-///
-/// Inner docs (`//!`) and plain comments (`//`) are NOT attachable; they are
-/// transparent to attachment.
-pub(in super::super) fn is_attachable(node: Node) -> bool {
-    match node.kind() {
-        "attribute_item" => true,
-        "line_comment" | "block_comment" => is_outer_doc(node),
-        _ => false,
-    }
-}
-
-/// True when the attrs carry a test-marker attribute.
-///
-/// Matching the last path segment covers both the bare attribute and its
-/// framework-scoped spelling: `#[test]`/`#[tokio::test]`, `#[rstest]`/
-/// `#[path::rstest]`, and `#[test_case]`/`#[path::test_case]`.
-pub(super) fn is_test_fn(attrs: &[Node<'_>], source: &str) -> bool {
-    attrs.iter().any(|a| {
-        attr_last_segment(*a, source).is_some_and(|s| matches!(s, "test" | "rstest" | "test_case"))
-    })
-}
-
-/// True when the attrs contain a `#[cfg(test)]` attribute (exactly `cfg(test)`).
-///
-/// Mirrors syn's strict `tokens == "test"` check: the `cfg` attribute with a
-/// `token_tree` argument containing exactly one `test` identifier and nothing
-/// else.
-pub(super) fn is_test_module(attrs: &[Node<'_>], source: &str) -> bool {
-    attrs.iter().any(|a| {
-        // Path must be exactly `cfg`.
-        if attr_first_segment(*a, source) != Some("cfg") {
-            return false;
-        }
-        // The argument `token_tree` must contain exactly one identifier `test`.
-        let Some(args) = a.child_by_field_name("arguments") else {
-            return false;
-        };
-        if args.kind() != "token_tree" {
-            return false;
-        }
-        let count = args.named_child_count() as u32;
-        if count != 1 {
-            return false;
-        }
-        args.named_child(0)
-            .is_some_and(|c| c.kind() == "identifier" && text_of(c, source) == Some("test"))
-    })
-}
-
-/// True when `node` is a non-attachable comment: a plain `//`/`/* */` or an
-/// inner doc `//!`/`/** ! */`.
-///
-/// These are transparent to attachment (neither
-/// attach to an item nor break the pending run of attachable trivia).
-pub(in super::super) fn is_transparent_comment(node: Node) -> bool {
-    if matches!(node.kind(), "line_comment" | "block_comment") {
-        !is_outer_doc(node)
-    } else {
-        // `empty_statement` and `shebang` nodes are transparent (ignored):
-        // they neither attach nor break attachment.
-        //
-        // Stray top-level statements are handled by `collect_item_entries`
-        // instead.
-        matches!(node.kind(), "empty_statement" | "shebang")
-    }
-}
-
-/// True when a `line_comment`/`block_comment` node is an OUTER doc comment
-/// (`///` or `/** */`), i.e. it has an `outer` field.
-///
-/// Shared by attachment classification here and the language module's Rust
-/// doc-region producer.
-///
-/// # Arguments
-///
-/// - `node` - the `line_comment` or `block_comment` node to test.
-pub(crate) fn is_outer_doc(node: Node) -> bool {
-    has_field(node, "outer")
+/// First path segment of an `attribute` node's path (e.g. `cfg` in `#[cfg(...)]`).
+fn attr_first_segment<'a>(attr: Node<'a>, source: &'a str) -> Option<&'a str> {
+    attr_path(attr).and_then(|p| first_segment(p, source))
 }
 
 /// Last path segment of an `attribute` node's path (e.g. `test` in
@@ -294,11 +240,6 @@ fn attr_last_segment<'a>(attr: Node<'a>, source: &'a str) -> Option<&'a str> {
             .and_then(|n| n.utf8_text(source.as_bytes()).ok()),
         _ => None,
     }
-}
-
-/// First path segment of an `attribute` node's path (e.g. `cfg` in `#[cfg(...)]`).
-fn attr_first_segment<'a>(attr: Node<'a>, source: &'a str) -> Option<&'a str> {
-    attr_path(attr).and_then(|p| first_segment(p, source))
 }
 
 /// The attribute's path child (identifier/scoped_identifier/etc.).
@@ -319,9 +260,4 @@ fn comment_adjacent(comment: Node<'_>, target: Node<'_>, source: &str) -> bool {
     let ends_with_newline = end > 0 && source.as_bytes()[end - 1] == b'\n';
 
     comment.end_position().row - usize::from(ends_with_newline) + 1 == target.start_position().row
-}
-
-/// True for a comment node of either spelling.
-fn is_comment(node: Node<'_>) -> bool {
-    matches!(node.kind(), "line_comment" | "block_comment")
 }

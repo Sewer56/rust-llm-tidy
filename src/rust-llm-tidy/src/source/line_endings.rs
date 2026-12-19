@@ -5,6 +5,8 @@
 //! passes keep the source's line endings on in-place writes instead of
 //! hardcoding `"\n"`.
 
+use memchr::memchr;
+
 /// Return the dominant line ending of `source`.
 ///
 /// - CRLF: CRLF breaks are at least as common as bare LF, with at least one CRLF.
@@ -23,6 +25,15 @@ pub fn dominant_line_ending(source: &str) -> &'static str {
     let crlf = source.matches("\r\n").count();
     let lf = source.matches('\n').count().saturating_sub(crlf);
     if crlf > 0 && crlf >= lf { "\r\n" } else { "\n" }
+}
+
+/// Extend a declaration's exclusive end through its trailing comment and newline.
+/// Both Rust and C# move complete lines, including the `\r` in a CRLF pair.
+pub(crate) fn end_past_newline(source: &str, end: usize) -> usize {
+    match memchr(b'\n', &source.as_bytes()[end..]) {
+        Some(offset) => end + offset + 1,
+        None => source.len(),
+    }
 }
 
 #[cfg(test)]

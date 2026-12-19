@@ -1,18 +1,14 @@
-//! The item-kind classification shared by every language backend.
-//!
-//! [`ItemKind`] names what a parsed item is; the Rust parse produces the
-//! Rust variants. C-family backends produce the C-family variants in
-//! addition to the kind-agnostic ones (`Fn`, `Enum`, `Const`, ...).
+//! Item kinds shared by the language backends and diagnostic reports.
 
 use std::fmt;
 
-/// Kind of a parsed source item.
+/// Classifies a top-level item or a member inside a type.
 ///
-/// Each variant is shown with the minimal syntax that produces it: Rust
-/// syntax for the Rust variants, C# syntax for the C-family variants.
+/// Rust and C# share kinds where the declarations play the same role.
+/// For example, a Rust function and a C# method both use [`ItemKind::Fn`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemKind {
-    /// A free function (a method, at member level).
+    /// A free function or method.
     ///
     /// ```rust,ignore
     /// fn main() {}
@@ -47,7 +43,7 @@ pub enum ItemKind {
     /// ```
     Union,
 
-    /// An inherent or trait impl block.
+    /// An inherent or trait `impl` block.
     ///
     /// ```rust,ignore
     /// impl Foo {}
@@ -62,7 +58,7 @@ pub enum ItemKind {
     /// ```
     Use,
 
-    /// A `const` item or constant field.
+    /// A Rust constant or a C# field, including mutable fields such as `int count;`.
     ///
     /// ```rust,ignore
     /// const MAX: u32 = 100;
@@ -76,7 +72,7 @@ pub enum ItemKind {
     /// ```
     Static,
 
-    /// A module declaration or inline module.
+    /// A file-backed or inline module.
     ///
     /// ```rust,ignore
     /// mod foo;
@@ -105,96 +101,94 @@ pub enum ItemKind {
     /// ```
     Macro,
 
-    /// A top-level macro invocation (e.g. `foo!();`) that is not a
-    /// `macro_rules!` definition.
-    ///
-    /// Named after the last path segment so the
-    /// graph stage can pair it with its local `macro_rules!` definition.
+    /// A top-level invocation, named by its final path segment so reordering
+    /// can pair it with a local `macro_rules!` definition.
     ///
     /// ```rust,ignore
     /// println!("x");
     /// ```
     MacroInvocation,
 
-    /// A namespace declaration (C-family).
+    /// A block or file-scoped C# namespace.
     ///
     /// ```csharp
     /// namespace App.Models;
     /// ```
     Namespace,
 
-    /// A class declaration (C-family).
+    /// A class declaration.
     ///
     /// ```csharp
     /// class Service { }
     /// ```
     Class,
 
-    /// An interface declaration (C-family).
+    /// An interface declaration.
     ///
     /// ```csharp
     /// interface IRepository { }
     /// ```
     Interface,
 
-    /// A using directive (C-family).
+    /// A `using` directive.
     ///
     /// ```csharp
     /// using System.IO;
     /// ```
     Using,
 
-    /// A property or indexer declaration (C-family).
+    /// A property or indexer.
     ///
     /// ```csharp
     /// int Count { get; set; }
+    /// string this[int index] => names[index];
     /// ```
     Property,
 
-    /// An event declaration (C-family).
+    /// An event declaration.
     ///
     /// ```csharp
     /// event EventHandler Changed;
     /// ```
     Event,
 
-    /// A constructor declaration (C-family).
+    /// A constructor.
     ///
     /// ```csharp
     /// Service(int count) { }
     /// ```
     Constructor,
 
-    /// A finalizer declaration (C-family).
+    /// A finalizer.
     ///
     /// ```csharp
     /// ~Service() { }
     /// ```
     Destructor,
 
-    /// A delegate type declaration (C-family).
+    /// A delegate type.
     ///
     /// ```csharp
     /// public delegate void Handler(object sender);
     /// ```
     Delegate,
 
-    /// An operator or conversion operator member (C-family).
+    /// An operator or conversion operator.
     ///
     /// ```csharp
     /// public static Service operator +(Service a, Service b) => a;
     /// ```
     Operator,
 
-    /// A record declaration (C-family).
+    /// A record declaration.
     ///
     /// ```csharp
     /// public record Point(int X, int Y);
     /// ```
     Record,
 
-    /// Any other top-level item not covered above (foreign modules, trait
-    /// aliases, verbatim items).
+    /// Items without a more specific kind, such as a foreign function block.
+    /// Unlike [`ItemKind::Extern`], this does not import a crate.
     ///
     /// ```rust,ignore
     /// extern "C" { fn f(); }
@@ -203,17 +197,11 @@ pub enum ItemKind {
 }
 
 impl ItemKind {
-    /// The stable `&'static str` form of this kind (e.g. `"fn"`), shared by
-    /// [`Display`] and structured change/diagnostic reporting.
-    ///
-    /// This lets records hold the kind without an owned allocation.
+    /// Gets the kind name used in reports.
     ///
     /// # Returns
     ///
-    /// The stable kind name (e.g. `"fn"`), same string [`Display`]
-    /// renders.
-    ///
-    /// [`Display`]: std::fmt::Display
+    /// The same stable label as [`fmt::Display`], such as `"fn"`.
     pub fn as_str(&self) -> &'static str {
         match self {
             ItemKind::Fn => "fn",

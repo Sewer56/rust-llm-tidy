@@ -50,12 +50,11 @@
 //!   the call-target reads, shared with the DOC002 analysis.
 
 use super::regions::Regions;
+use crate::source::line_endings::end_past_newline;
 use crate::source::{ItemKind, ParseResult, SourceItem, TypeMember, VisibilityTier};
 pub(crate) use call_targets::{call_target_name, qualified_call_target, receiver_value_names};
-use lines::{end_past_newline, line_of, line_start_offsets, skip_one_line_ending};
 
 mod call_targets;
-mod lines;
 
 /// Attribute names marking a test method, per the accepted marker set; the
 /// customary `Attribute` suffix is stripped before matching.
@@ -115,21 +114,7 @@ pub(crate) fn declared_return_type<'a>(
 /// Each entry keeps the text after `///` (so `/// Summary.` yields
 /// `" Summary."`).
 pub(crate) fn doc_comment_texts(node: tree_sitter::Node<'_>, source: &str) -> Vec<String> {
-    let Some(mut current) = doc_run_node(node, source) else {
-        return Vec::new();
-    };
-    let mut docs = Vec::new();
-    loop {
-        let text = current.utf8_text(source.as_bytes()).unwrap_or("");
-        if let Some(rest) = text.strip_prefix("///") {
-            docs.push(rest.to_string());
-        }
-        match current.next_named_sibling() {
-            Some(next) if next.kind() == "comment" => current = next,
-            _ => break,
-        }
-    }
-    docs
+    doc_lines(doc_run_node(node, source), source)
 }
 
 /// 1-based line of `node`'s `///` doc run start, if it has one.
@@ -242,34 +227,18 @@ pub(crate) fn parse(source: &str) -> anyhow::Result<ParseResult> {
         .parse(source, None)
         .ok_or_else(|| anyhow::anyhow!("tree-sitter parse returned no tree"))?;
 
-    let line_starts = line_start_offsets(source);
     let regions = Regions::scan(source);
-    // Collect the declaration nodes before moving the tree into the parse
-    // result; the cursor borrows the tree it walks.
-    let mut nodes = Vec::new();
+    let mut items = Vec::with_capacity(tree.root_node().named_child_count().min(64));
     {
         let mut cursor = tree.root_node().walk();
-        for node in tree.root_node().children(&mut cursor) {
-            if node.is_named() && node.kind() != "comment" {
-                nodes.push(node);
+        for node in tree.root_node().named_children(&mut cursor) {
+            if node.kind() != "comment" {
+                build_item(node, source, regions.as_ref()).push_top_level(source, &mut items);
             }
         }
     }
-    let mut items = Vec::new();
-    for node in nodes {
-        build_item(node, source, &line_starts, regions.as_ref(), &mut items);
-    }
 
-    let preamble_end = items.first().map(|it| it.start).unwrap_or(0);
-    let trailer_start = items.last().map_or(source.len(), |last| last.end);
-
-    Ok(ParseResult::new(
-        items,
-        source.to_string(),
-        tree,
-        preamble_end,
-        trailer_start,
-    ))
+    Ok(ParseResult::from_items(source, tree, items))
 }
 
 /// The visibility tier of `node` from its `modifier` children.
@@ -304,54 +273,46 @@ pub(crate) fn visibility_of(node: tree_sitter::Node<'_>, source: &str) -> Option
     })
 }
 
-/// Build one top-level item for `node` and push it to `items`.
-///
-/// The item's span starts at the previous item's end (gap-anchored), except
-/// the first item, which starts at its own `///` doc-comment run.
-fn build_item(
-    node: tree_sitter::Node<'_>,
-    source: &str,
-    line_starts: &[usize],
-    regions: Option<&Regions>,
-    items: &mut Vec<SourceItem>,
-) {
-    let decl_start = node.start_byte();
-    let end = end_past_newline(node.end_byte(), line_starts, source.len());
-    let attached = doc_run_start(node, source).unwrap_or(decl_start);
-    let start = items.last().map_or(attached, |prev| prev.end);
-
+/// Start the item at its XML docs but use the declaration line for its region.
+fn build_item(node: tree_sitter::Node<'_>, source: &str, regions: Option<&Regions>) -> SourceItem {
+    let docs = doc_run_node(node, source);
+    let first = docs.unwrap_or(node);
+    let span = first.start_byte()..node.end_byte();
     let kind = top_level_kind(node.kind());
-    let body = body_list(node);
-    let members = body
+    let members = body_list(node)
         .filter(|list| !has_preproc_child(*list))
-        .map(|list| build_members(list, source, line_starts, regions))
+        .map(|list| build_members(list, source, regions))
         .unwrap_or_default();
 
-    items.push(
-        SourceItem::new(
-            start,
-            end,
-            line_of(line_starts, attached),
-            kind,
-            declaration_name(node, source),
-            None,
-            false,
-            false,
-            false,
-            visibility_of(node, source),
-            doc_comment_texts(node, source),
-            false,
-            parameter_names(node, source),
-            has_test_marker(node, source),
-        )
-        .with_region(region_of(regions, node))
-        .with_members(members),
-    );
+    SourceItem {
+        name: declaration_name(node, source),
+        visibility: visibility_of(node, source),
+        doc_comments: doc_lines(docs, source),
+        params: parameter_names(node, source),
+        is_test_fn: has_test_marker(node, source),
+        region: region_of(regions, node),
+        members,
+        ..SourceItem::at(kind, span, first.start_position().row + 1)
+    }
 }
 
-/// Byte offset where `node`'s `///` doc run starts, if it has one.
-fn doc_run_start(node: tree_sitter::Node<'_>, source: &str) -> Option<usize> {
-    doc_run_node(node, source).map(|run| run.start_byte())
+fn doc_lines(first: Option<tree_sitter::Node<'_>>, source: &str) -> Vec<String> {
+    let mut current = match first {
+        Some(comment) => comment,
+        None => return Vec::new(),
+    };
+    let mut docs = Vec::new();
+    loop {
+        let text = current.utf8_text(source.as_bytes()).unwrap_or("");
+        if let Some(rest) = text.strip_prefix("///") {
+            docs.push(rest.to_string());
+        }
+        match current.next_named_sibling() {
+            Some(next) if next.kind() == "comment" => current = next,
+            _ => break,
+        }
+    }
+    docs
 }
 
 /// The first `///` comment node of `node`'s doc run, if it has one.
@@ -435,59 +396,40 @@ fn has_preproc_child(list: tree_sitter::Node<'_>) -> bool {
 fn build_members(
     list: tree_sitter::Node<'_>,
     source: &str,
-    line_starts: &[usize],
     regions: Option<&Regions>,
 ) -> Vec<TypeMember> {
-    let mut decls = Vec::new();
+    let open = list.child(0).filter(|b| b.kind() == "{");
+    let closing_row = list
+        .child(list.child_count().saturating_sub(1))
+        .map(|brace| brace.start_position().row);
+    let brace_end = open.map_or(list.start_byte(), |b| b.end_byte());
+    let mut start = skip_one_line_ending(brace_end, source);
+    let mut previous_row = open.map(|b| b.end_position().row);
+    let mut members = Vec::with_capacity(list.named_child_count().min(64));
     let mut cursor = list.walk();
-    for node in list.children(&mut cursor) {
-        if !node.is_named() || node.kind() == "comment" {
+    for node in list.named_children(&mut cursor) {
+        if node.kind() == "comment" {
             continue;
         }
-        decls.push(node);
-    }
-    let shares_a_line = decls
-        .windows(2)
-        .any(|pair| pair[0].end_position().row >= pair[1].start_position().row)
-        || decls.last().is_some_and(|last| {
-            list.child(list.child_count().saturating_sub(1))
-                .is_some_and(|brace| brace.start_position().row <= last.end_position().row)
-        })
-        || decls.first().is_some_and(|first| {
-            list.child(0)
-                .filter(|b| b.kind() == "{")
-                .is_some_and(|brace| {
-                    // Blank lines and indent after the brace's line
-                    // ending tile fine (they travel with the first
-                    // member). Any bytes on the brace's own row do
-                    // not.
-                    let gap = &source[brace.end_byte()..first.start_byte()];
-                    let trivia_before_newline = gap
-                        .split_once('\n')
-                        .is_some_and(|(before, _)| !before.chars().all(|c| c == '\r'));
-                    brace.end_position().row >= first.start_position().row || trivia_before_newline
-                })
-        });
-    if shares_a_line {
-        return Vec::new();
-    }
 
-    let mut members = Vec::with_capacity(decls.len());
-    for node in decls {
-        let end = end_past_newline(node.end_byte(), line_starts, source.len());
-        // The body's opening `{` is the list's first child; the first
-        // member starts after its newline (or immediately when the body
-        // opens mid-line).
-        let start = members.last().map_or_else(
-            || {
-                let brace_end = list
-                    .child(0)
-                    .filter(|b| b.kind() == "{")
-                    .map_or(list.start_byte(), |b| b.end_byte());
-                skip_one_line_ending(brace_end, source)
-            },
-            |prev: &TypeMember| prev.end,
-        );
+        // A shared line would move part of a neighboring declaration or brace.
+        if previous_row.is_some_and(|row| row >= node.start_position().row)
+            || closing_row.is_some_and(|row| row <= node.end_position().row)
+        {
+            return Vec::new();
+        }
+
+        if members.is_empty() && open.is_some() {
+            let gap = &source[brace_end..node.start_byte()];
+            if gap
+                .split_once('\n')
+                .is_some_and(|(before, _)| !before.trim_matches('\r').is_empty())
+            {
+                return Vec::new();
+            }
+        }
+
+        let end = end_past_newline(source, node.end_byte());
         members.push(TypeMember::new(
             start,
             end,
@@ -495,7 +437,10 @@ fn build_members(
             member_kind(node.kind()),
             declaration_name(node, source),
         ));
+        start = end;
+        previous_row = Some(node.end_position().row);
     }
+
     members
 }
 
@@ -513,4 +458,13 @@ fn is_adjacent_line(gap: &str) -> bool {
         return false;
     };
     before.chars().all(|c| c == '\r') && after.chars().all(|c| c == ' ' || c == '\t')
+}
+
+/// Leave the opening brace's newline outside the first member's span.
+fn skip_one_line_ending(pos: usize, source: &str) -> usize {
+    match &source.as_bytes()[pos..] {
+        [b'\r', b'\n', ..] => pos + 2,
+        [b'\n', ..] => pos + 1,
+        _ => pos,
+    }
 }

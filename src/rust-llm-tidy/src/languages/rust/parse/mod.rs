@@ -1,53 +1,14 @@
 //! Parses Rust items with spans, attached comments, and preamble/trailer offsets.
 //!
-//! This module orchestrates parsing. It splits source text into top-level
-//! items with byte spans (comment-pinning prefix comments/attributes to each
-//! item), classifies them, and exposes the data model.
-//!
-//! Shared item types live in [`crate::source`].
-//!
-//! Parsing is performed with tree-sitter (the `tree-sitter-rust` grammar),
-//! which yields byte offsets directly - no line/column conversion is needed.
-//!
-//! # Children
-//!
-//! - `classify`: node classification feeding this orchestration; its own
-//!   child map splits trivia handling from signature facts.
-//!
-//! # Re-exports
-//!
-//! - `doc_attribute_content`, `is_outer_doc`: doc reads shared with the
-//!   language module's doc-region producer.
+//! - [`parse_source`] finds the top-level items that move together.
+//! - [`impl_member_items`] finds individual associated items for diagnostics.
 
-use self::classify::classify_item;
-use self::classify::result_error_type;
-use self::classify::{PendingTrivia, is_attachable, is_transparent_comment};
 pub(crate) use self::classify::{doc_attribute_content, is_outer_doc};
-use crate::source::{ParseResult, SourceItem};
-use core::mem;
+use self::classify::{for_each_item, source_item};
+use crate::source::{ItemKind, ParseResult, SourceItem};
+use tree_sitter::Node;
 
 mod classify;
-
-/// Kinds of `impl` members the DOC rules can check: methods, associated
-/// consts, and associated types.
-///
-/// Other members, such as `use` inside an impl, are not documentable items.
-const IMPL_MEMBER_KINDS: [&str; 3] = ["function_item", "const_item", "type_item"];
-
-/// A raw top-level item entry: body node plus pending attachable trivia.
-///
-/// Details:
-/// - Trivia is attributes plus outer doc comments.
-/// - The body node is the wrapping `expression_statement` for a top-level
-///   macro invocation.
-struct RawEntry<'a> {
-    /// Node whose byte range covers the item body (incl. trailing `;` for
-    /// macro invocations wrapped in `expression_statement`).
-    body: tree_sitter::Node<'a>,
-
-    /// Attachable trivia immediately preceding the item.
-    pending: PendingTrivia<'a>,
-}
 
 /// The items declared inside `impl` blocks: methods, associated consts,
 /// and types.
@@ -58,15 +19,12 @@ struct RawEntry<'a> {
 ///
 /// Each item's `start`/`end` byte offsets run from the member's leading
 /// docs to its body end. They exist for diagnostics, not reordering.
-/// Recomputes line starts from `source`; [`ParseResult`] retains none.
 ///
-/// Skips function bodies and test modules. `#[cfg(test)]` impl members
-/// stay checked, like `#[cfg(test)]` free fns; visibility-less members
-/// (trait impls) come out private, which the rules skip.
+/// Skip function bodies, trait impls and test modules.
+/// A `#[cfg(test)]` on a method itself does not exempt it.
 pub(crate) fn impl_member_items(source: &str, tree: &tree_sitter::Tree) -> Vec<SourceItem> {
-    let line_starts = line_start_offsets(source);
     let mut out = Vec::new();
-    collect_impl_members(tree.root_node(), false, source, &line_starts, &mut out);
+    collect_impl_members(tree.root_node(), false, source, &mut out);
     out
 }
 
@@ -104,44 +62,8 @@ pub(crate) fn parse_source(source: &str) -> anyhow::Result<ParseResult> {
         .parse(source, None)
         .ok_or_else(|| anyhow::anyhow!("tree-sitter parse returned no tree"))?;
 
-    let line_starts = line_start_offsets(source);
-    let raw = collect_item_entries(tree.root_node());
-    let items = build_items(&raw, source, &line_starts);
-
-    let preamble_end = items.first().map(|it| it.start).unwrap_or(0);
-    let trailer_start = items.last().map_or(source.len(), |last| last.end);
-
-    Ok(ParseResult::new(
-        items,
-        source.to_string(),
-        tree,
-        preamble_end,
-        trailer_start,
-    ))
-}
-
-/// Byte offset of the start of every line in `source`.
-///
-/// `starts[0]` is always `0` (line 1 starts at offset 0). Each subsequent
-/// entry is the byte offset immediately following a `'\n'`, i.e. the first
-/// byte of the next line.
-///
-/// Built with a single SIMD-accelerated `memchr` scan.
-fn line_start_offsets(source: &str) -> Vec<usize> {
-    let bytes = source.as_bytes();
-    // Heuristic preallocation: capacity = bytes/D; no regrowth when the file's
-    // average bytes/line >= D. Measured across 3820 Rust files (~1.25M lines):
-    //
-    //   D=24 -> ~93% no regrow, D=21 -> ~96%, D=20 -> ~97%.
-    // D=21 chosen for >95% target with margin (median file = ~33 bytes/line).
-    let mut starts: Vec<usize> = Vec::with_capacity(bytes.len() / 21 + 1);
-    starts.push(0);
-    let mut from = 0;
-    while let Some(pos) = memchr::memchr(b'\n', &bytes[from..]) {
-        from += pos + 1;
-        starts.push(from);
-    }
-    starts
+    let items = build_items(tree.root_node(), source);
+    Ok(ParseResult::from_items(source, tree, items))
 }
 
 /// Descend `impl` bodies and non-test modules, collecting members into
@@ -151,111 +73,28 @@ fn line_start_offsets(source: &str) -> Vec<usize> {
 /// same kinds are top-level items the lint pass already checks, so
 /// collecting them would duplicate diagnostics.
 ///
-/// Trivia attachment mirrors [`collect_item_entries`]: attrs/outer docs
-/// attach to the following member, and unrecognized nodes (e.g. `ERROR`
-/// recovery) stay transparent.
+/// Only inspect the trait field or test attributes when deciding whether
+/// to descend. The enclosing declaration does not need another copy.
 fn collect_impl_members(
-    container: tree_sitter::Node<'_>,
+    container: Node<'_>,
     in_impl_body: bool,
     source: &str,
-    line_starts: &[usize],
     out: &mut Vec<SourceItem>,
 ) {
-    let mut pending = PendingTrivia::new();
-    let mut cursor = container.walk();
-    for child in container.named_children(&mut cursor) {
-        if is_attachable(child) {
-            pending.push(child);
-            continue;
-        }
-        if is_transparent_comment(child) {
-            pending.note_comment(child);
-            continue;
-        }
-        let is_member = in_impl_body && impl_member_entry_for(child).is_some();
-        if is_member {
-            // `start` is the first attached doc/attr so diagnostics point at
-            // the real leading docs; `end` is the member body end.
-            let body = child;
-            let attached_start = pending.attached_start().unwrap_or(body.start_byte());
-            out.push(item_from_class(
-                body,
-                &pending,
-                attached_start,
-                body.end_byte(),
-                attached_start,
-                line_starts,
-                source,
-            ));
-        } else {
-            match child.kind() {
-                "impl_item" => {
-                    // Trait-impl methods carry no visibility of their own;
-                    // skip them so test-marked members are never collected.
-                    if !classify_item(child, source, &pending).is_trait_impl
-                        && let Some(body) = child.child_by_field_name("body")
-                    {
-                        collect_impl_members(body, true, source, line_starts, out);
-                    }
-                }
-                "mod_item" => {
-                    // Skip test modules entirely; their helpers are exempt.
-                    if !classify_item(child, source, &pending).is_test_module
-                        && let Some(body) = child.child_by_field_name("body")
-                    {
-                        collect_impl_members(body, false, source, line_starts, out);
-                    }
-                }
-                _ => {}
+    for_each_item(container, |node, kind, pending| {
+        let inside_impl = match kind {
+            ItemKind::Fn | ItemKind::Const | ItemKind::Type if in_impl_body => {
+                out.push(source_item(node, kind, pending, source));
+                return;
             }
-        }
-        // Only recognized items consume the pending run, exactly like
-        // `collect_item_entries`; unrecognized nodes stay transparent.
-        //
-        // `item_entry_for` covers the member kinds as well, so the gate is
-        // the same at file and impl-body level.
-        if item_entry_for(child).is_some() {
-            pending = PendingTrivia::new();
-        }
-    }
-}
-
-/// [`RawEntry`] per recognized top-level item.
-///
-/// Each entry carries the contiguous run of preceding attributes and outer
-/// doc comments.
-///
-/// Non-attachable nodes (plain `//` comments, inner `//!` docs, empty
-/// statements) are transparent. They neither attach to an item nor break a
-/// pending run of attachable trivia.
-fn collect_item_entries(root: tree_sitter::Node<'_>) -> Vec<RawEntry<'_>> {
-    let mut entries = Vec::new();
-    let mut pending = PendingTrivia::new();
-    let count = root.named_child_count() as u32;
-    for i in 0..count {
-        let Some(child) = root.named_child(i) else {
-            continue;
+            ItemKind::Impl if node.child_by_field_name("trait").is_none() => true,
+            ItemKind::Mod if !pending.is_test_module(source) => false,
+            _ => return,
         };
-        if is_attachable(child) {
-            pending.push(child);
-        } else if is_transparent_comment(child) {
-            // Transparent: ignored for attachment, but a comment directly
-            // above the item's attributes is its summary comment.
-            pending.note_comment(child);
-        } else if let Some(entry) = item_entry_for(child) {
-            entries.push(RawEntry {
-                body: entry,
-                pending: mem::take(&mut pending),
-            });
-        } else {
-            // Unrecognized non-item top-level node (e.g. a stray
-            // `expression_statement` that is not a macro invocation).
-            //
-            // Treated as transparent so it does not break attachment of
-            // surrounding trivia.
+        if let Some(body) = node.child_by_field_name("body") {
+            collect_impl_members(body, inside_impl, source, out);
         }
-    }
-    entries
+    });
 }
 
 /// Assign each item a span that carries the blank lines and `//` comments
@@ -282,149 +121,14 @@ fn collect_item_entries(root: tree_sitter::Node<'_>) -> Vec<RawEntry<'_>> {
 /// `#[...]` attribute or `///` doc comment) so diagnostic line numbers point at
 /// the real leading docs/attrs. With no attached trivia, it falls back to
 /// the item body start.
-fn build_items(raw: &[RawEntry<'_>], source: &str, line_starts: &[usize]) -> Vec<SourceItem> {
-    let source_len = source.len();
-    let mut out = Vec::with_capacity(raw.len());
-    let mut prev_end: usize = 0;
-    let mut first = true;
-
-    for entry in raw {
-        let body = entry.body;
-        let body_start = body.start_byte();
-        let body_end = body.end_byte();
-
-        // attached_start = start of first preceding attr/outer-doc, else body.
-        let attached_start = entry.pending.attached_start().unwrap_or(body_start);
-
-        // Gap-anchored start: the first item seeds with its attached_start
-        // (= preamble_end).
-        //
-        // Later items chain from the previous item's end so the inter-item
-        // gap falls inside this item's span.
-        let start = if first {
-            first = false;
-            attached_start
-        } else {
-            prev_end
-        };
-
-        // `end` extends body_end to the byte after its terminating newline:
-        // the first line-start strictly greater than body_end.
-        let end = next_line_start(line_starts, body_end).unwrap_or(source_len);
-
-        out.push(item_from_class(
-            body,
-            &entry.pending,
-            start,
-            end,
-            attached_start,
-            line_starts,
-            source,
-        ));
-        prev_end = end;
-    }
-    out
-}
-
-/// If `node` is an impl member the DOC rules check, return the body node to
-/// classify.
-fn impl_member_entry_for(node: tree_sitter::Node) -> Option<tree_sitter::Node> {
-    IMPL_MEMBER_KINDS.contains(&node.kind()).then_some(node)
-}
-
-/// Classify `body` (reading `pending`) and build one [`SourceItem`] from
-/// the result and its span facts.
-///
-/// Shared by the two walkers (`build_items` for top-level items,
-/// `collect_impl_members` for impl members) so their construction cannot
-/// drift apart.
-///
-/// `start`/`end` are the item span and differ per walker: gap-anchored
-/// reorder spans at top level, diagnostic-only member spans inside impls.
-///
-/// `attached_start` (the first preceding attr/outer doc) anchors
-/// `start_line`, and `pending` supplies the docs, the attributes behind
-/// test-fn/test-module classification, and the summary-comment flag.
-fn item_from_class(
-    body: tree_sitter::Node<'_>,
-    pending: &PendingTrivia<'_>,
-    start: usize,
-    end: usize,
-    attached_start: usize,
-    line_starts: &[usize],
-    source: &str,
-) -> SourceItem {
-    let class = classify_item(body, source, pending);
-    SourceItem::new(
-        start,
-        end,
-        line_of(line_starts, attached_start),
-        class.kind,
-        class.name,
-        class.impl_target,
-        class.is_test_module,
-        class.is_inline,
-        class.is_trait_impl,
-        class.visibility,
-        class.doc_comments,
-        class.returns_result,
-        class.params,
-        class.is_test_fn,
-    )
-    .with_return_kind(class.return_kind)
-    .with_result_error_type(result_error_type(body, source))
-    .with_summary_comment(pending.has_summary_comment(body, source))
-}
-
-/// If `node` is a recognized top-level item, return the body node to classify.
-///
-/// Top-level macro invocations are wrapped in `expression_statement`. The
-/// body node returned is the `expression_statement` (so its byte range covers
-/// the trailing `;`), with classification reading the inner `macro_invocation`.
-fn item_entry_for(node: tree_sitter::Node) -> Option<tree_sitter::Node> {
-    match node.kind() {
-        "function_item"
-        | "struct_item"
-        | "enum_item"
-        | "union_item"
-        | "type_item"
-        | "impl_item"
-        | "mod_item"
-        | "trait_item"
-        | "const_item"
-        | "static_item"
-        | "use_declaration"
-        | "extern_crate_declaration"
-        | "macro_definition"
-        | "foreign_mod_item"
-        | "macro_invocation" => Some(node),
-        // A top-level `foo!();` parses as `expression_statement` wrapping a
-        // `macro_invocation`.
-        "expression_statement" => is_macro_invocation_stmt(node).then_some(node),
-        _ => None,
-    }
-}
-
-/// The first line-start strictly greater than `byte`, or `None` if none.
-fn next_line_start(line_starts: &[usize], byte: usize) -> Option<usize> {
-    // partition_point returns the count of starts <= byte, i.e. the index of
-    // the first start strictly greater than byte.
-    let idx = line_starts.partition_point(|&s| s <= byte);
-    line_starts.get(idx).copied()
-}
-
-/// 1-based line number of `byte` (count of line-starts at or before `byte`).
-fn line_of(line_starts: &[usize], byte: usize) -> usize {
-    line_starts.partition_point(|&s| s <= byte)
-}
-
-/// True when an `expression_statement`'s single named child is a
-/// `macro_invocation`.
-fn is_macro_invocation_stmt(stmt: tree_sitter::Node) -> bool {
-    stmt.named_child_count() == 1
-        && stmt
-            .named_child(0)
-            .is_some_and(|c| c.kind() == "macro_invocation")
+fn build_items(root: Node<'_>, source: &str) -> Vec<SourceItem> {
+    // Child count also includes every doc line and attribute. Avoid reserving
+    // a full SourceItem per comment in a heavily documented module.
+    let mut items = Vec::with_capacity(root.named_child_count().min(64));
+    for_each_item(root, |body, kind, pending| {
+        source_item(body, kind, pending, source).push_top_level(source, &mut items);
+    });
+    items
 }
 
 #[cfg(test)]
@@ -437,8 +141,8 @@ mod tests {
     /// Gap-anchored spans: each non-first item's `start` is the previous
     /// item's `end`, `end` includes the trailing newline.
     ///
-    /// `start_line` tracks the attached-trivia start (the SYN body start
-    /// when no attached attrs/docs precede it).
+    /// `start_line` points to the first attached attribute or doc comment,
+    /// falling back to the declaration line.
     #[test]
     fn gap_anchored_spans_and_start_lines() {
         // Line map (1-based):
@@ -514,6 +218,29 @@ fn a() {}\n";
         );
         // Trailer is empty.
         assert_eq!(parsed.trailer_start, source.len());
+    }
+
+    /// Only the first declaration owns its docs, attributes and trailing comment.
+    #[test]
+    fn parse_should_keep_adjacent_items_independent() {
+        // Arrange
+        let source =
+            "//! File.\r\n/// First.\r\n#[test]\r\nfn first() {} // tail\r\n\r\nfn second() {}";
+
+        // Act
+        let parsed = parse_source(source).unwrap();
+
+        // Assert
+        let first = &parsed.items[0];
+        let second = &parsed.items[1];
+        assert_eq!(first.start_line(), 2);
+        assert!(first.has_summary_comment() && first.is_test_fn());
+        assert_eq!(first.doc_comments(), &[" First."]);
+        assert_eq!(first.end, second.start);
+        assert_eq!(&source[second.start..second.end], "\r\nfn second() {}");
+        assert_eq!(second.start_line(), 6);
+        assert!(second.doc_comments().is_empty());
+        assert!(!second.is_test_fn() && !second.has_summary_comment());
     }
 
     /// Single item: start == preamble_end, end extends through trailing newline.

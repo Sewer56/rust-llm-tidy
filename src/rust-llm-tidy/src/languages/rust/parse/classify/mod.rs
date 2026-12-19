@@ -1,187 +1,116 @@
-//! Classification of tree-sitter nodes into reordering categories.
+//! Match Rust declarations to their leading comments and attributes.
 //!
-//! Maps each top-level item node to an [`ItemKind`], extracts its name and
-//! impl target, derives the visibility tier, captures its leading doc comments,
-//! and (for functions) whether it returns `Result`. These classifications feed
-//! the parse orchestration that builds source items.
-//!
-//! # Children
-//!
-//! - `trivia`: pending attachable trivia, doc-comment extraction, and the
-//!   attribute reads behind `#[test]`/`#[cfg(test)]` detection.
-//! - `signature`: visibility tiers, parameter names, `Result` return-type
-//!   facts, and the type-path/identifier predicates they reduce to.
-//!
-//! # Re-exports
-//!
-//! Consumers import every entry point from this module, never from the
-//! child paths: [`classify_item`], [`PendingTrivia`], and the
-//! trivia/signature reads.
-//!
-//! The shared node-reading primitives (`child_of_kind`, `text_of`, ...)
-//! also live here and stay private to this module tree.
+//! The file and impl walkers share the same attachment rules. Each walker
+//! decides which declarations to keep and how much surrounding text to include.
 
-pub(super) use self::signature::result_error_type;
 use self::signature::{
     classify_visibility, extract_param_names, field_ident_text, find_macro_invocation,
-    first_ident_of_type, last_path_segment, return_kind, returns_result,
+    first_ident_of_type, last_path_segment, result_error_type, return_kind, returns_result,
 };
-pub(super) use self::trivia::{PendingTrivia, is_attachable, is_transparent_comment};
-use self::trivia::{collect_attributes, extract_doc_comments, is_test_fn, is_test_module};
+use self::trivia::{PendingTrivia, extract_doc_comments};
 pub(crate) use self::trivia::{doc_attribute_content, is_outer_doc};
-use crate::source::{ItemKind, ReturnKind, VisibilityTier};
+use crate::source::{ItemKind, SourceItem};
 use tree_sitter::Node;
 
 mod signature;
 mod trivia;
 
-/// Result of classifying a single top-level item.
-pub(super) struct Classification {
-    pub(super) kind: ItemKind,
-    pub(super) name: Option<String>,
-    pub(super) impl_target: Option<String>,
-    pub(super) is_test_module: bool,
-    pub(super) is_inline: bool,
-    pub(super) is_trait_impl: bool,
-    pub(super) visibility: Option<VisibilityTier>,
-    pub(super) doc_comments: Vec<String>,
-    pub(super) returns_result: bool,
-
-    /// Classification of a fn's declared return type
-    /// (see [`ReturnKind`]). [`ReturnKind::NoValue`] for non-fn items.
-    pub(super) return_kind: ReturnKind,
-
-    /// Named parameter idents of a fn, excluding `self`/`&self`/`&mut self`.
-    /// Empty for non-fn items.
-    pub(super) params: Vec<String>,
-
-    /// True for fn items carrying a `#[test]` or `#[...::test]` attribute.
-    pub(super) is_test_fn: bool,
-}
-
-/// Classify a top-level item node into a [`Classification`].
-///
-/// `body` is the item node itself (e.g. `function_item`).
-///
-/// `pending` holds the attachable trivia (attrs + outer docs) immediately
-/// preceding it, used for doc-comment extraction and `#[test]`/`#[cfg(test)]`
-/// detection. `source` is the full source text for text extraction.
-pub(super) fn classify_item<'a>(
-    body: Node<'a>,
-    source: &str,
-    pending: &PendingTrivia<'a>,
-) -> Classification {
-    let doc_comments = extract_doc_comments(&pending.nodes, source);
-    let attrs = collect_attributes(&pending.nodes);
-    match body.kind() {
-        "function_item" => Classification {
-            name: field_ident_text(body, "name", source),
-            visibility: classify_visibility(body),
-            returns_result: returns_result(body, source),
-            return_kind: return_kind(body, source),
-            params: extract_param_names(body, source),
-            is_test_fn: is_test_fn(&attrs, source),
-            ..base(ItemKind::Fn, doc_comments)
-        },
-        "struct_item" => Classification {
-            name: field_ident_text(body, "name", source),
-            visibility: classify_visibility(body),
-            ..base(ItemKind::Struct, doc_comments)
-        },
-        "enum_item" => Classification {
-            name: field_ident_text(body, "name", source),
-            visibility: classify_visibility(body),
-            ..base(ItemKind::Enum, doc_comments)
-        },
-        "union_item" => Classification {
-            name: field_ident_text(body, "name", source),
-            visibility: classify_visibility(body),
-            ..base(ItemKind::Union, doc_comments)
-        },
-        "type_item" => Classification {
-            name: field_ident_text(body, "name", source),
-            visibility: classify_visibility(body),
-            ..base(ItemKind::Type, doc_comments)
-        },
-        "impl_item" => Classification {
-            impl_target: body
-                .child_by_field_name("type")
-                .and_then(|t| first_ident_of_type(t, source)),
-            is_trait_impl: body.child_by_field_name("trait").is_some(),
-            ..base(ItemKind::Impl, doc_comments)
-        },
-        "use_declaration" => Classification {
-            visibility: classify_visibility(body),
-            ..base(ItemKind::Use, doc_comments)
-        },
-        "const_item" => Classification {
-            name: field_ident_text(body, "name", source),
-            visibility: classify_visibility(body),
-            ..base(ItemKind::Const, doc_comments)
-        },
-        "static_item" => Classification {
-            name: field_ident_text(body, "name", source),
-            visibility: classify_visibility(body),
-            ..base(ItemKind::Static, doc_comments)
-        },
-        "mod_item" => Classification {
-            name: field_ident_text(body, "name", source),
-            is_test_module: is_test_module(&attrs, source),
-            // True only when the mod has an inline `{ ... }` body (a
-            // `declaration_list` `body` child); file-based `mod x;` has no body.
-            is_inline: body.child_by_field_name("body").is_some(),
-            visibility: classify_visibility(body),
-            ..base(ItemKind::Mod, doc_comments)
-        },
-        "extern_crate_declaration" => Classification {
-            visibility: classify_visibility(body),
-            ..base(ItemKind::Extern, doc_comments)
-        },
-        "trait_item" => Classification {
-            name: field_ident_text(body, "name", source),
-            visibility: classify_visibility(body),
-            ..base(ItemKind::Trait, doc_comments)
-        },
-        "macro_definition" => Classification {
-            name: field_ident_text(body, "name", source),
-            ..base(ItemKind::Macro, doc_comments)
-        },
-        // A top-level macro invocation may appear as a bare `macro_invocation`
-        // node or wrapped in an `expression_statement` (`foo!();`).
-        //
-        // The body node passed in is whichever covers the full byte range;
-        // locate the inner `macro_invocation` for the macro path.
-        "macro_invocation" | "expression_statement" => {
-            let mac = find_macro_invocation(body);
-            Classification {
-                name: mac.and_then(|m| {
-                    m.child_by_field_name("macro")
-                        .and_then(|p| last_path_segment(p, source))
-                }),
-                ..base(ItemKind::MacroInvocation, doc_comments)
+/// Only recognized items consume pending docs. An error-recovery node between
+/// `///` and the declaration must not cause the walker to lose that comment.
+pub(super) fn for_each_item<'tree>(
+    container: Node<'tree>,
+    mut visit: impl FnMut(Node<'tree>, ItemKind, &PendingTrivia<'tree>),
+) {
+    let mut pending = PendingTrivia::default();
+    let mut cursor = container.walk();
+    for node in container.named_children(&mut cursor) {
+        let kind = match node.kind() {
+            "function_item" => ItemKind::Fn,
+            "struct_item" => ItemKind::Struct,
+            "enum_item" => ItemKind::Enum,
+            "union_item" => ItemKind::Union,
+            "type_item" => ItemKind::Type,
+            "impl_item" => ItemKind::Impl,
+            "mod_item" => ItemKind::Mod,
+            "trait_item" => ItemKind::Trait,
+            "const_item" => ItemKind::Const,
+            "static_item" => ItemKind::Static,
+            "use_declaration" => ItemKind::Use,
+            "extern_crate_declaration" => ItemKind::Extern,
+            "macro_definition" => ItemKind::Macro,
+            "foreign_mod_item" => ItemKind::Other,
+            "macro_invocation" => ItemKind::MacroInvocation,
+            // Keep the statement wrapper so the span includes the `;` in `foo!();`.
+            "expression_statement"
+                if node.named_child_count() == 1 && find_macro_invocation(node).is_some() =>
+            {
+                ItemKind::MacroInvocation
             }
-        }
-        _ => base(ItemKind::Other, doc_comments),
+            _ => {
+                pending.record(node);
+                continue;
+            }
+        };
+        visit(node, kind, &pending);
+        pending.clear();
     }
 }
 
-/// Classification carrying only `kind` and `doc_comments`, with every other
-/// field at the value most item kinds use; classify arms override the rest.
-fn base(kind: ItemKind, doc_comments: Vec<String>) -> Classification {
-    Classification {
-        kind,
-        doc_comments,
-        name: None,
-        impl_target: None,
-        is_test_module: false,
-        is_inline: false,
-        is_trait_impl: false,
-        visibility: None,
-        returns_result: false,
-        return_kind: ReturnKind::NoValue,
-        params: Vec::new(),
-        is_test_fn: false,
+/// Build the diagnostic span first. The file walker extends it to whole lines
+/// for reordering, without changing the line reported by lints.
+pub(super) fn source_item<'tree>(
+    body: Node<'tree>,
+    kind: ItemKind,
+    pending: &PendingTrivia<'tree>,
+    source: &str,
+) -> SourceItem {
+    let first = pending.nodes.first().copied().unwrap_or(body);
+    let span = first.start_byte()..body.end_byte();
+    let mut item = SourceItem {
+        doc_comments: extract_doc_comments(&pending.nodes, source),
+        has_summary_comment: pending.has_summary_comment(body, source),
+        ..SourceItem::at(kind, span, first.start_position().row + 1)
+    };
+
+    // Most declarations share a name and visibility. An impl has a target
+    // instead of a name, and a macro invocation takes its name from its path.
+    match kind {
+        ItemKind::Impl => {
+            item.impl_target = body
+                .child_by_field_name("type")
+                .and_then(|ty| first_ident_of_type(ty, source));
+            item.is_trait_impl = body.child_by_field_name("trait").is_some();
+        }
+        ItemKind::MacroInvocation => {
+            item.name = find_macro_invocation(body)
+                .and_then(|node| node.child_by_field_name("macro"))
+                .and_then(|path| last_path_segment(path, source));
+        }
+        ItemKind::Macro => item.name = field_ident_text(body, "name", source),
+        ItemKind::Use | ItemKind::Extern => item.visibility = classify_visibility(body),
+        ItemKind::Other => {}
+        _ => {
+            item.name = field_ident_text(body, "name", source);
+            item.visibility = classify_visibility(body);
+        }
     }
+
+    match kind {
+        ItemKind::Fn => {
+            item.params = extract_param_names(body, source);
+            item.is_test_fn = pending.is_test_fn(source);
+            item.returns_result = returns_result(body, source);
+            item.result_error_type = result_error_type(body, source);
+            item.return_kind = return_kind(body, source);
+        }
+        ItemKind::Mod => {
+            item.is_test_module = pending.is_test_module(source);
+            item.is_inline = body.child_by_field_name("body").is_some();
+        }
+        _ => {}
+    }
+
+    item
 }
 
 /// First named child of `node` whose kind equals `kind`.
@@ -205,11 +134,6 @@ fn first_segment<'a>(node: Node<'a>, source: &'a str) -> Option<&'a str> {
             .and_then(|t| first_segment(t, source)),
         _ => None,
     }
-}
-
-/// True when `node` has a child with field name `field`.
-fn has_field(node: Node, field: &str) -> bool {
-    node.child_by_field_name(field).is_some()
 }
 
 /// True when `node` has any named child whose kind satisfies `pred`.

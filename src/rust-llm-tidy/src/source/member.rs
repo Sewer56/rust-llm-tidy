@@ -1,42 +1,41 @@
-//! In-type member entries for member reordering.
-//!
-//! [`TypeMember`] positions one member inside a type body by byte span so
-//! the reorder engine can permute members without re-parsing the body.
+//! Locate declarations that can move inside a C# namespace or type.
 
 use crate::source::kind::ItemKind;
 
-/// One member inside a type body (e.g. a C# class member), positioned by
-/// byte span for in-type member reordering.
+/// One declaration inside the body of a [`crate::source::SourceItem`].
 ///
-/// Language backends whose reorder profiles enable member reordering emit
-/// members alongside the enclosing type item. The Rust parse emits none
-/// because Rust reorders top-level items only.
+/// The C# parser records members only when it can move them as whole lines.
+/// It keeps the body intact if a directive intervenes or two members share a line.
 ///
-/// Spans follow the top-level item rules: they tile the type body
-/// back-to-back (each member's `end` is the next member's `start`).
+/// Rust reorders whole `impl` blocks, so it leaves the member list empty.
 ///
-/// A member's span carries the blank lines and comments preceding it, so
-/// member reordering preserves that whitespace.
+/// ```csharp
+/// class Counter
+/// {
+///     int count;
+///
+///     // Reset the counter.
+///     void Reset() { count = 0; }
+/// }
+/// ```
+///
+/// `Reset` starts just after the newline following `int count;`.
+/// The blank line and comment move with `Reset`, while both braces stay in place.
 #[derive(Debug, Clone)]
 pub struct TypeMember {
-    /// Byte offset of the start of this member (including pinned comments).
+    /// Start byte in the full source, including leading comments and blank lines.
     pub start: usize,
 
-    /// Byte offset of the end of this member, including its trailing
-    /// newline.
+    /// Exclusive end byte after the trailing newline, where the next span starts.
     pub end: usize,
 
-    /// Preprocessor region id: member reordering permutes only within one
-    /// region id.
-    ///
-    /// No member crosses a conditional boundary as a result. `0` for
-    /// languages without preprocessor conditionals.
+    /// Members can only trade places within the same preprocessor region.
     region: u32,
 
-    /// The kind of this member.
+    /// The declaration kind, such as [`ItemKind::Fn`] for `Reset` above.
     kind: ItemKind,
 
-    /// The name of this member (if it has one).
+    /// The first variable names a multi-field declaration: `x` in `int x, y;`.
     name: Option<String>,
 }
 
@@ -45,11 +44,9 @@ impl TypeMember {
     ///
     /// # Arguments
     ///
-    /// - `start` / `end`: byte span of the member, including pinned
-    ///   comments and the trailing newline.
-    /// - `region`: preprocessor region id of the member's first line.
-    /// - `kind` / `name`: classification and name, mirroring the top-level
-    ///   item fields.
+    /// - `start` / `end`: byte span including comments and the trailing newline.
+    /// - `region`: preprocessor region id at the declaration line.
+    /// - `kind` / `name`: declaration kind and optional name.
     pub fn new(
         start: usize,
         end: usize,
@@ -66,31 +63,31 @@ impl TypeMember {
         }
     }
 
-    /// The kind of this member.
+    /// Classify this declaration for reordering.
     ///
     /// # Returns
     ///
-    /// The member's [`ItemKind`], borrowed.
+    /// The parser's [`ItemKind`], e.g. [`ItemKind::Property`] for an indexer.
     #[inline]
     pub fn kind(&self) -> &ItemKind {
         &self.kind
     }
 
-    /// The name of this member, if any.
+    /// Get the declared name.
     ///
     /// # Returns
     ///
-    /// The member's name, or `None` when it has none.
+    /// The member name or operator token, or [`None`] for unnamed members.
     #[inline]
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
     }
 
-    /// The preprocessor region id of this member.
+    /// Identify which members can move together.
     ///
     /// # Returns
     ///
-    /// The region id the member's first line belongs to.
+    /// Region id at the declaration, or `0` without preprocessor conditionals.
     #[inline]
     pub fn region(&self) -> u32 {
         self.region

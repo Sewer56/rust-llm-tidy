@@ -1,154 +1,112 @@
-//! Data model for parsed source items.
+//! Parsed declarations and their positions in the original source.
 //!
-//! Holds the value types produced by parsing a source file: the kind,
-//! name, visibility, doc comments, and span of each top-level item.
-//! It also holds the container that bundles them with the original source
-//! text and preamble/trailer offsets.
-//!
-//! Items also carry the preprocessor region id and in-type members a
-//! language backend fills for reordering.
+//! - [`ParseResult`] keeps the source, syntax tree and top-level items together.
+//! - [`SourceItem`] describes one declaration for reordering and linting.
+//! - [`ReturnKind`] and [`VisibilityTier`] group signatures by documentation needs.
 
 use crate::source::kind::ItemKind;
+use crate::source::line_endings::end_past_newline;
 use crate::source::member::TypeMember;
+use core::ops::Range;
 use std::fmt;
 
-/// The result of parsing a source file.
+/// A source file and the declarations a language backend can reorder.
+///
+/// The syntax tree can contain more than the item list.
+/// For example, Python checks use the tree directly and leave `items` empty.
 pub struct ParseResult {
-    /// The parsed items in file order.
+    /// Top-level items in file order, with spans into [`Self::source`].
     pub items: Vec<SourceItem>,
 
     /// The original source text.
     pub source: String,
 
-    /// The parsed tree-sitter syntax tree, retained for reuse by downstream
-    /// passes.
-    ///
-    /// Downstream passes (e.g. the reorder reference-graph walk) can reuse
-    /// it instead of re-parsing `source`.
-    /// `pub(crate)`: read it through [`ParseResult::syntax_tree`].
+    /// Reuse this tree for reference analysis and linting via [`Self::syntax_tree`].
     pub(crate) tree: tree_sitter::Tree,
 
-    /// Byte offset where the preamble ends.
+    /// First item's start byte, or `0` without a preamble.
     ///
-    /// The preamble is everything before the first top-level item. It may
-    /// include:
-    ///
-    /// - leading comments,
-    /// - `//!` module docs,
-    /// - license headers,
-    /// - inner attributes (`#![...]`).
-    ///
-    /// Emitted verbatim before any reordered items. `0` when an item starts
-    /// at offset 0 (no preamble).
+    /// A license, `//!` module docs and `#![...]` attributes can precede that item.
+    /// Reordering preserves `source[..preamble_end]` verbatim.
     pub preamble_end: usize,
 
-    /// Byte offset where the trailer begins.
+    /// Start of trailing comments or whitespace, or `source.len()` without a trailer.
     ///
-    /// The trailer is everything after the last top-level item's trailing
-    /// newline. It may include:
-    ///
-    /// - trailing comments,
-    /// - the final newline,
-    /// - trailing whitespace.
-    ///
-    /// Emitted verbatim after the reordered items. Equal to `source.len()`
-    /// when the file has no trailing content.
+    /// Reordering preserves `source[trailer_start..]` verbatim.
     pub trailer_start: usize,
 }
 
-/// A single top-level item in the parsed source file.
+/// A declaration with its source span and the facts needed by lint rules.
+///
+/// For reordering, `start..end` includes the gap after the previous item.
+/// Diagnostics use [`Self::start_line`] instead, so a blank line before a
+/// declaration moves with it but never becomes its reported line.
+///
+/// Rust keeps an entire `impl` together when reordering.
+/// Its documentation checks also use this type for individual associated items.
+/// C# uses [`TypeMember`] for declarations that can move inside a type.
 #[derive(Debug, Clone)]
 pub struct SourceItem {
-    /// Byte offset of the start of this item (including prefix comments/attrs).
+    /// First byte to move, including leading comments and attributes.
     pub start: usize,
 
-    /// Byte offset of the end of this item.
+    /// Exclusive end byte, including the trailing newline for top-level items.
     pub end: usize,
 
-    /// 1-based source line where this item starts (including prefix
-    /// comments/attrs).
-    ///
-    /// Precomputed at parse time so lint checks need not rescan the
-    /// source for each diagnostic.
-    start_line: usize,
+    /// One-based line of the first attached doc or attribute, else the declaration.
+    pub(crate) start_line: usize,
 
-    /// The kind of this item.
-    kind: ItemKind,
+    /// Syntax category shared by the language backends.
+    pub(crate) kind: ItemKind,
 
-    /// The name of this item (if it has one).
-    name: Option<String>,
+    /// Declared name, or the last path segment for a macro invocation.
+    pub(crate) name: Option<String>,
 
-    /// For impl blocks, the target type name.
-    impl_target: Option<String>,
+    /// `Cache` in `impl<T> Cache<T>`; the impl itself has no declared name.
+    pub(crate) impl_target: Option<String>,
 
-    /// True if this is a `mod` item gated by `#[cfg(test)]`.
-    is_test_module: bool,
+    /// `#[cfg(test)] mod tests` excludes its contents from production checks.
+    pub(crate) is_test_module: bool,
 
-    /// True only for inline `mod x { ... }` definitions (body present); false
-    /// for file-based `mod x;` declarations and every non-mod item.
-    is_inline: bool,
+    /// `mod cache { ... }` has a body here; `mod cache;` refers to another file.
+    pub(crate) is_inline: bool,
 
-    /// True for `impl Trait for Type` (trait impl), false for `impl Type` (inherent).
-    is_trait_impl: bool,
+    /// `impl Read for Cache` implements a trait; `impl Cache` is inherent.
+    pub(crate) is_trait_impl: bool,
 
-    /// Visibility tier used for ordering and doc-coverage checks. `Some` for
-    /// every item kind that has a visibility modifier (fn, struct, enum, etc.).
-    visibility: Option<VisibilityTier>,
+    /// `None` for items such as Rust impls, distinct from a private declaration.
+    pub(crate) visibility: Option<VisibilityTier>,
 
-    /// Text of each leading `///` (or `#[doc = "..."]`) line for this item.
-    ///
-    /// - Entries follow source order.
-    /// - Each entry preserves syn's value (so a `/// foo` line yields `" foo"`).
-    /// - Empty when the item has no doc comment.
-    doc_comments: Vec<String>,
+    /// Leading doc text in source order, including Rust `#[doc = "..."]` values.
+    pub(crate) doc_comments: Vec<String>,
 
-    /// True for fn items whose return type path ends in `Result` (i.e. a
-    /// `-> Result<...>` signature). `false` for non-fn items and fns that do
-    /// not return `Result`.
-    returns_result: bool,
+    /// A Rust return path ending in `Result`, including aliases like `io::Result`.
+    pub(crate) returns_result: bool,
 
-    /// Final path segment of the `Result` error type (the `E` in
-    /// `Result<T, E>`), owned. Used by DOC008 to resolve the documented
-    /// enum in the same file.
-    ///
-    /// `None` for non-fn items, non-`Result` fns, and error types that are
-    /// not a plain path.
-    result_error_type: Option<String>,
+    /// Candidate enum name for DOC008, e.g. `Error` in `Result<T, crate::Error>`.
+    pub(crate) result_error_type: Option<String>,
 
-    /// Named parameter idents of a fn, excluding `self`/`&self`/`&mut self`.
-    /// Empty for non-fn items.
-    params: Vec<String>,
+    /// Parameter names in order, excluding Rust receivers and destructuring.
+    pub(crate) params: Vec<String>,
 
-    /// The fn's [`ReturnKind`]; [`ReturnKind::NoValue`] for non-fn items.
-    return_kind: ReturnKind,
+    /// DOC011's return classification, [`ReturnKind::NoValue`] for non-functions.
+    pub(crate) return_kind: ReturnKind,
 
-    /// True for fn items carrying a test marker: `#[test]`, `#[...::test]`,
-    /// `#[rstest]`, `#[...::rstest]`, `#[test_case]`, or `#[...::test_case]`.
-    is_test_fn: bool,
+    /// A test marker such as `#[test]` or `#[tokio::test]` on the function itself.
+    pub(crate) is_test_fn: bool,
 
-    /// True when a comment sits directly above this item's leading attributes
-    /// (or its body, when it carries no attributes).
-    ///
-    /// Accepts any line or block comment on the immediately preceding line:
-    /// outer docs (`///`/`/** */`), inner docs (`//!`/`/*! */`), and plain
-    /// `//`/`/* */` comments. A blank line between the comment and the
-    /// attributes breaks the run.
-    has_summary_comment: bool,
+    /// A comment directly above the first attribute or the declaration itself.
+    /// Plain comments count here even though they do not enter `doc_comments`.
+    pub(crate) has_summary_comment: bool,
 
-    /// Preprocessor region id this item belongs to.
-    ///
-    /// Reordering permutes items only within one region id, so no item
-    /// crosses a preprocessor conditional boundary. `0` for languages
-    /// without preprocessor conditionals (Rust).
-    region: u32,
+    /// Reordering cannot cross a preprocessor boundary. Rust uses region `0`.
+    pub(crate) region: u32,
 
-    /// In-type members of this item, for member reordering. Empty unless a
-    /// language backend's parse produced them; the Rust parse emits none.
-    members: Vec<TypeMember>,
+    /// Movable declarations inside a C# namespace or type, in source order.
+    pub(crate) members: Vec<TypeMember>,
 }
 
-/// Classification of a fn's declared return type by documentation
-/// value, precomputed at parse time for DOC011.
+/// How DOC011 treats a Rust function's return type when checking `# Returns`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReturnKind {
     /// No declared return type, `()`, or `!`: nothing to document.
@@ -167,30 +125,43 @@ pub enum ReturnKind {
     /// contract, so DOC011 stays silent.
     ResultUnit,
 
-    /// Any other declared return type: a value readers may need described.
+    /// Other values, such as `String` or `Result<Cache, Error>`.
+    /// The latter can need both `# Returns` and `# Errors`.
     Value,
 }
 
-/// Visibility classification for ordering items.
+/// Visibility for item ordering and documentation checks, most public first.
+/// This describes the declaration, without resolving visibility through parents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum VisibilityTier {
-    /// `pub` - fully public
+    /// Rust `pub` or C# `public`.
     Pub,
 
-    /// `pub(crate)`, `pub(super)`, `pub(in path)` - restricted
+    /// Rust `pub(crate)`, `pub(super)` or `pub(in path)`.
+    /// C# `internal` and `protected` modifiers also use this tier.
     PubRestricted,
 
-    /// No visibility modifier (private / inherited)
+    /// No explicit modifier, e.g. `fn helper() {}`, or C# `private`.
     Private,
 }
 
 impl ParseResult {
-    /// The parsed [`tree_sitter::Tree`], reused from parsing so downstream
-    /// passes avoid a second parse of [`ParseResult::source`].
+    /// Infer the fixed header and trailer from the movable items in file order.
+    pub(crate) fn from_items(
+        source: &str,
+        tree: tree_sitter::Tree,
+        items: Vec<SourceItem>,
+    ) -> Self {
+        let preamble_end = items.first().map_or(0, |item| item.start);
+        let trailer_start = items.last().map_or(source.len(), |item| item.end);
+        Self::new(items, source.to_owned(), tree, preamble_end, trailer_start)
+    }
+
+    /// Reuse the original parse for syntax-aware checks and reordering.
     ///
     /// # Returns
     ///
-    /// The tree parsed from [`ParseResult::source`], borrowed.
+    /// The syntax tree for [`Self::source`].
     pub fn syntax_tree(&self) -> &tree_sitter::Tree {
         &self.tree
     }
@@ -227,21 +198,67 @@ impl ParseResult {
 }
 
 impl SourceItem {
-    /// The kind of this item.
+    /// Attach the gap before this top-level item and the rest of its final line.
+    /// The first item leaves the file header alone.
+    ///
+    /// For `fn a() {} fn b() {}`, `a` already owns the whole line.
+    /// Give `b` an empty span without scanning the same line again.
+    pub(crate) fn push_top_level(mut self, source: &str, items: &mut Vec<Self>) {
+        if let Some(previous) = items.last() {
+            self.start = previous.end;
+        }
+
+        if self.end < self.start {
+            self.end = self.start;
+        } else {
+            self.end = end_past_newline(source, self.end);
+        }
+
+        items.push(self);
+    }
+
+    /// Start with the span and kind every declaration needs.
+    /// Parsers fill in only the facts their language and declaration support.
+    pub(crate) fn at(kind: ItemKind, span: Range<usize>, start_line: usize) -> Self {
+        Self {
+            start: span.start,
+            end: span.end,
+            start_line,
+            kind,
+            name: None,
+            impl_target: None,
+            is_test_module: false,
+            is_inline: false,
+            is_trait_impl: false,
+            visibility: None,
+            doc_comments: Vec::new(),
+            returns_result: false,
+            result_error_type: None,
+            params: Vec::new(),
+            return_kind: ReturnKind::NoValue,
+            is_test_fn: false,
+            has_summary_comment: false,
+            region: 0,
+            members: Vec::new(),
+        }
+    }
+
+    /// Get the declaration kind used for ordering and diagnostics.
     ///
     /// # Returns
     ///
-    /// This item's [`ItemKind`], borrowed.
+    /// The [`ItemKind`] assigned by the parser.
     #[inline]
     pub fn kind(&self) -> &ItemKind {
         &self.kind
     }
 
-    /// The name of this item, if any.
+    /// Get the declared name.
     ///
     /// # Returns
     ///
-    /// The item's name, or `None` when the item has none.
+    /// The declared name, or [`None`] for unnamed items such as Rust impls.
+    /// Use [`Self::impl_target_name`] for the type an impl belongs to.
     #[inline]
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
@@ -282,31 +299,23 @@ impl SourceItem {
         self.is_trait_impl
     }
 
-    /// Visibility tier for this item.
-    ///
-    /// Returns `Some` for every item kind that carries a visibility modifier
-    /// (fn, struct, enum, union, type, const, static, mod, trait, use, extern
-    /// crate). Returns `None` for kinds without one (impl, macro, macro
-    /// invocation, other).
+    /// Get the visibility used for ordering and documentation checks.
     ///
     /// # Returns
     ///
-    /// `Some` tier when the item's kind carries a visibility modifier, else
-    /// `None`.
+    /// An unmarked Rust function has `Some(VisibilityTier::Private)`.
+    /// An `impl` block has [`None`] because it cannot carry a visibility modifier.
     #[inline]
     pub fn visibility(&self) -> Option<VisibilityTier> {
         self.visibility
     }
 
-    /// The leading doc-comment lines for this item, in source order.
-    ///
-    /// Each entry is the raw value of a `#[doc = "..."]` attribute (so a
-    /// `/// foo` line yields `" foo"`). Empty when the item has no doc
-    /// comment.
+    /// Read leading documentation in source order.
     ///
     /// # Returns
     ///
-    /// The doc-comment lines as a borrowed slice; empty when there are none.
+    /// Both `/// foo` and `#[doc = " foo"]` yield `" foo"`, including the space.
+    /// Undocumented items have an empty slice.
     pub fn doc_comments(&self) -> &[String] {
         &self.doc_comments
     }
@@ -326,20 +335,19 @@ impl SourceItem {
     ///
     /// # Returns
     ///
-    /// The final path segment as a borrowed name, or `None` when absent.
+    /// `Some("Error")` for `Result<T, crate::Error>`.
+    /// A qualified foreign path such as `std::io::Error` yields [`None`].
     #[inline]
     pub fn result_error_type(&self) -> Option<&str> {
         self.result_error_type.as_deref()
     }
 
-    /// Named parameter idents of a fn, excluding `self`/`&self`/`&mut self`.
-    ///
-    /// Empty for non-fn items. For fns with destructuring parameter patterns,
-    /// only simple `Pat::Ident` names are reported.
+    /// Get named parameters, excluding `self` and destructuring patterns.
     ///
     /// # Returns
     ///
-    /// The parameter names as a borrowed slice; empty for non-fn items.
+    /// `fn put(&mut self, key: K, value: V)` yields `["key", "value"]`.
+    /// Items without named parameters have an empty slice.
     #[inline]
     pub fn params(&self) -> &[String] {
         &self.params
@@ -363,22 +371,22 @@ impl SourceItem {
         self.is_test_fn
     }
 
-    /// True when a comment sits directly above this item's attributes.
+    /// Check for a summary above the item or its first attribute.
     ///
-    /// Accepts any line or block comment on the immediately preceding line:
-    /// outer docs (`///`/`/** */`), inner docs (`//!`/`/*! */`), and plain
-    /// `//`/`/* */` comments. See the field docs for the exact contract.
+    /// # Returns
+    ///
+    /// `true` for a line or block comment with no intervening blank line.
     #[inline]
     pub fn has_summary_comment(&self) -> bool {
         self.has_summary_comment
     }
 
-    /// 1-based source line where this item starts (including prefix
-    /// comments/attrs).
+    /// Locate the first line a diagnostic should point to.
     ///
     /// # Returns
     ///
-    /// The 1-based line number recorded at parse time.
+    /// One-based line of the first doc comment, attribute or declaration.
+    /// Leading blank lines in [`Self::start`] do not affect this choice.
     #[inline]
     pub fn start_line(&self) -> usize {
         self.start_line
@@ -398,14 +406,14 @@ impl SourceItem {
         self.region
     }
 
-    /// The in-type members of this item, for member reordering.
-    ///
-    /// Empty unless a language backend's parse produced them; the Rust
-    /// parse emits none (Rust reorders top-level items only).
+    /// Get the members available for reordering inside this declaration.
     ///
     /// # Returns
     ///
-    /// The attached members as a borrowed slice; empty when there are none.
+    /// [`TypeMember`] entries in source order.
+    ///
+    /// An empty slice can mean the body must stay intact, as with a C# `#if`.
+    /// Rust reorders top-level items only and always leaves this slice empty.
     pub fn members(&self) -> &[TypeMember] {
         &self.members
     }
@@ -466,9 +474,8 @@ impl SourceItem {
     }
 
     #[allow(clippy::too_many_arguments)]
-    /// Creates a new `SourceItem`.
-    ///
-    /// See the [`SourceItem`] struct field docs for further parameter detail.
+    /// Create a parsed item in region `0` with no attached members.
+    /// Use [`Self::with_region`] and [`Self::with_members`] for C# declarations.
     ///
     /// # Arguments
     ///
@@ -499,10 +506,6 @@ impl SourceItem {
         is_test_fn: bool,
     ) -> Self {
         Self {
-            start,
-            end,
-            start_line,
-            kind,
             name,
             impl_target,
             is_test_module,
@@ -511,13 +514,9 @@ impl SourceItem {
             visibility,
             doc_comments,
             returns_result,
-            result_error_type: None,
             params,
-            return_kind: ReturnKind::NoValue,
             is_test_fn,
-            has_summary_comment: false,
-            region: 0,
-            members: Vec::new(),
+            ..Self::at(kind, start..end, start_line)
         }
     }
 }
