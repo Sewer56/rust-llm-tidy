@@ -18,7 +18,7 @@ pub(crate) use spacing::spacing_file;
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 pub(crate) use vis::{VisContext, resolve_vis_context, vis_file};
 
 pub mod file_io;
@@ -173,15 +173,16 @@ pub(super) fn fix_file(
 
 /// Withhold files with matching post-processing opt-outs; fail closed on reads
 /// or declaration parsing required by applicable opt-outs.
-pub(super) fn post_process_inputs(
-    report: &mut RunReport,
+pub(super) fn post_process_inputs<'a>(
+    report: &'a mut RunReport,
     rules: &[CompiledSymbolRule],
-) -> Vec<PathBuf> {
+) -> Vec<&'a Path> {
     let mut processed = Vec::with_capacity(report.files.len());
     for file in &mut report.files {
         if !file.processed {
             continue;
         }
+
         let ext = file
             .path
             .extension()
@@ -192,7 +193,7 @@ pub(super) fn post_process_inputs(
             .filter(|rule| rule.exclude_post_process && rule.applies_to_extension(ext))
             .collect();
         if exclusions.is_empty() {
-            processed.push(file.path.clone());
+            processed.push(file.path.as_path());
             continue;
         }
 
@@ -205,7 +206,7 @@ pub(super) fn post_process_inputs(
             });
 
         match protection {
-            Ok(false) => processed.push(file.path.clone()),
+            Ok(false) => processed.push(file.path.as_path()),
             Ok(true) => report.warnings.push(format!(
                 "post-processing skipped for {}: matching declaration sets exclude_post_process",
                 file.path.display()
@@ -213,6 +214,7 @@ pub(super) fn post_process_inputs(
             Err(error) => file.fail(&error),
         }
     }
+
     processed
 }
 

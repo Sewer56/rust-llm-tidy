@@ -368,11 +368,11 @@ fn collect_file_warnings(report: &mut RunReport) {
 
 /// Execute configured commands only for eligible files, without invoking a
 /// shell.
-fn run_post_process(steps: &[PostProcessStep], files: &[PathBuf]) -> Vec<PostProcessFailure> {
+fn run_post_process(steps: &[PostProcessStep], files: &[&Path]) -> Vec<PostProcessFailure> {
     let mut failures = Vec::new();
     for step in steps {
         let exts: Vec<_> = step.extensions.iter().map(String::as_str).collect();
-        for file in files {
+        for &file in files {
             if !exts.is_empty()
                 && !paths::ext_in(file.extension().and_then(|ext| ext.to_str()), &exts)
             {
@@ -392,13 +392,14 @@ fn run_post_process(steps: &[PostProcessStep], files: &[PathBuf]) -> Vec<PostPro
                 Err(error) => (true, error.to_string()),
             };
             failures.push(PostProcessFailure {
-                path: file.clone(),
+                path: file.to_owned(),
                 command: step.command.clone(),
                 spawn_failed,
                 message,
             });
         }
     }
+
     failures
 }
 
