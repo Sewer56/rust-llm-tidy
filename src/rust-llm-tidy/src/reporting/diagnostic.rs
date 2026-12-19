@@ -94,34 +94,14 @@ impl fmt::Display for Diagnostic {
             Severity::Reminder => "reminder",
             Severity::AiReminder => "ai_reminder",
         };
-        let title = self
-            .title
-            .as_deref()
-            .filter(|_| matches!(self.code, CODE_SYM | CODE_FORBIDDEN_CHARACTERS));
-        let separator = if title.is_some() { ": " } else { "" };
-        let title = title.unwrap_or_default();
-
-        match &self.item_name {
-            Some(name) => write!(
-                f,
-                "{line}: {sev}[{code}]: {title}{separator}{msg} ({kind} `{name}`)",
-                line = self.line,
-                sev = sev,
-                code = self.code,
-                msg = self.message,
-                kind = self.item_kind,
-                name = name,
-            ),
-            None => write!(
-                f,
-                "{line}: {sev}[{code}]: {title}{separator}{msg} ({kind})",
-                line = self.line,
-                sev = sev,
-                code = self.code,
-                msg = self.message,
-                kind = self.item_kind,
-            ),
+        write!(f, "{}: {sev}[{}]: ", self.line, self.code)?;
+        if matches!(self.code, CODE_SYM | CODE_FORBIDDEN_CHARACTERS)
+            && let Some(title) = &self.title
+        {
+            write!(f, "{title}: ")?;
         }
+
+        super::write_message(f, &self.message, &self.item_kind, self.item_name.as_deref())
     }
 }
 

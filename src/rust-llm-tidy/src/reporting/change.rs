@@ -67,23 +67,9 @@ impl fmt::Display for Change {
         if let Some(line) = self.line {
             write!(f, "{line}: ")?;
         }
-        match &self.name {
-            Some(name) => write!(
-                f,
-                "success[{}]: {} ({} `{}`)",
-                self.code,
-                self.message,
-                self.kind.as_str(),
-                name
-            ),
-            None => write!(
-                f,
-                "success[{}]: {} ({})",
-                self.code,
-                self.message,
-                self.kind.as_str()
-            ),
-        }
+
+        write!(f, "success[{}]: ", self.code)?;
+        super::write_message(f, &self.message, self.kind.as_str(), self.name.as_deref())
     }
 }
 
