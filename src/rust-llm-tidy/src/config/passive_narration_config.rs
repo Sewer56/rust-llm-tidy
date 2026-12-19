@@ -5,7 +5,7 @@ use serde::Deserialize;
 /// Settings under the top-level `passive_narration` key for the
 /// TEXT007 passive-narration lint.
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(deny_unknown_fields)] // Reject hallucinated sub-keys at parse time.
+#[serde(default, deny_unknown_fields)]
 pub struct PassiveNarrationConfig {
     /// Run the TEXT007 passive-narration lint.
     ///
@@ -14,7 +14,6 @@ pub struct PassiveNarrationConfig {
     /// - Findings use Reminder severity and default to changed lines
     /// - `--include TEXT007` runs it regardless of this setting
     /// - Pathless library text checks: unaffected
-    #[serde(default = "default_true")]
     pub enable: bool,
 
     /// Suppress TEXT007 narration markers in release and migration notes.
@@ -23,24 +22,16 @@ pub struct PassiveNarrationConfig {
     /// - Paths: `CHANGELOG*` or `MIGRATION*` basenames at any depth, or files
     ///   under a `releases` directory (case-insensitive)
     /// - Passive-voice findings: unaffected
-    #[serde(default = "default_true")]
     pub suppress_in_release_notes: bool,
 }
 
 impl Default for PassiveNarrationConfig {
-    /// An absent section enables the lint and suppression, matching a
-    /// present section that omits both keys.
     fn default() -> Self {
         Self {
-            enable: default_true(),
-            suppress_in_release_notes: default_true(),
+            enable: true,
+            suppress_in_release_notes: true,
         }
     }
-}
-
-/// `serde` default helper: an absent key keeps its default `true` value.
-fn default_true() -> bool {
-    true
 }
 
 #[cfg(test)]

@@ -32,8 +32,8 @@ fn default_one() -> usize {
 
 #[cfg(test)]
 mod tests {
-    use crate::config::compiled::load::compile;
-    use crate::config::load_and_compile;
+    use crate::config::compiled::load::{compile, load_error};
+    use rstest::rstest;
 
     // ── links.min_occurrences + links.by_extension ──
 
@@ -94,46 +94,18 @@ mod tests {
         assert_eq!(cc.links_min_occurrences_for("rs"), 1, "unlisted falls back");
     }
 
-    #[test]
-    fn min_occurrences_zero_is_rejected() {
-        let dir = std::env::temp_dir().join(format!("rlt-cfg-min0-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cfg_path = dir.join(".rust-llm-tidy.yml");
-        std::fs::write(&cfg_path, "links:\n  min_occurrences: 0\n").unwrap();
-        let err = load_and_compile(&cfg_path).unwrap_err();
-        assert!(
-            format!("{err:#}").contains("links.min_occurrences must be >= 1"),
-            "zero threshold must be rejected: {err:#}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+    #[rstest]
+    #[case::global("min_occurrences: 0", "links.min_occurrences must be >= 1")] // <- zero
+    #[case::extension("by_extension: {rs: 0}", "links.by_extension.rs must be >= 1")] // <- zero
+    #[case::non_integer("min_occurrences: many", "failed to parse YAML config")] // <- not a number
+    fn load_should_reject_invalid_thresholds(#[case] settings: &str, #[case] expected: &str) {
+        // Arrange
+        let yaml = format!("links: {{{settings}}}"); // <- invalid threshold
 
-    #[test]
-    fn by_extension_zero_is_rejected() {
-        let dir = std::env::temp_dir().join(format!("rlt-cfg-bext0-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cfg_path = dir.join(".rust-llm-tidy.yml");
-        std::fs::write(&cfg_path, "links:\n  by_extension:\n    rs: 0\n").unwrap();
-        let err = load_and_compile(&cfg_path).unwrap_err();
-        assert!(
-            format!("{err:#}").contains("links.by_extension.rs must be >= 1"),
-            "zero per-extension threshold must be rejected: {err:#}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+        // Act
+        let error = load_error(&yaml); // <- rejected on load
 
-    #[test]
-    fn non_integer_links_value_is_rejected() {
-        // A non-integer value fails YAML deserialization before the >= 1 check.
-        let dir = std::env::temp_dir().join(format!("rlt-cfg-nonint-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cfg_path = dir.join(".rust-llm-tidy.yml");
-        std::fs::write(&cfg_path, "links:\n  min_occurrences: many\n").unwrap();
-        let err = load_and_compile(&cfg_path).unwrap_err();
-        assert!(
-            format!("{err:#}").contains("failed to parse YAML config"),
-            "non-integer threshold must fail at parse: {err:#}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
+        // Assert
+        assert!(error.contains(expected), "{error}"); // <- specific cause
     }
 }

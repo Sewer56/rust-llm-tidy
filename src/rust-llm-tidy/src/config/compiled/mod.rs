@@ -43,11 +43,9 @@ pub struct CompiledConfig {
     /// Link-hoist threshold settings (`None` = always hoist at threshold 1).
     links: Option<LinkConfig>,
 
-    /// Module-size threshold settings (`None` = default threshold 500).
-    module_size: Option<ModuleSizeConfig>,
+    module_size: ModuleSizeConfig,
 
-    /// Method-length threshold settings (`None` = default threshold 100).
-    method_length: Option<MethodLengthConfig>,
+    method_length: MethodLengthConfig,
 
     /// Validated run-wide DUP001 settings.
     duplication: DuplicationConfig,
@@ -179,26 +177,23 @@ impl CompiledConfig {
         }
     }
 
-    /// Effective MOD001 line budget.
-    ///
-    /// Lookup order: `module_size.max_lines`, else the default 500.
+    /// Gets the MOD001 line budget.
     ///
     /// # Returns
     ///
-    /// The effective MOD001 line budget for a file.
+    /// The configured `module_size.max_lines` or 500 by default.
     pub fn module_size_max_lines(&self) -> usize {
-        self.module_size().max_lines
+        self.module_size.max_lines
     }
 
-    /// Resolve the file-size policy, retaining defaults for an absent section.
+    /// MOD001 line budget and file exclusions.
     pub(crate) fn module_size(&self) -> ModuleSizeConfig {
-        self.module_size.unwrap_or_default()
+        self.module_size
     }
 
-    /// Resolve the method-length policy, retaining defaults for an absent
-    /// section.
+    /// LEN001 budget for function bodies.
     pub(crate) fn method_length(&self) -> MethodLengthConfig {
-        self.method_length.unwrap_or_default()
+        self.method_length
     }
 
     /// Match the resolved file path against config-relative globs.

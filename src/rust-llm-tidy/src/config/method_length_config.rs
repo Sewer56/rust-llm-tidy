@@ -11,13 +11,12 @@ pub(crate) const DEFAULT_METHOD_LENGTH_MAX_LINES: usize = 100;
 /// The effective threshold is `max_lines`; an absent section or key keeps
 /// the default 100. `max_lines` must be `>= 1`.
 #[derive(Debug, Deserialize, Clone, Copy)]
-#[serde(deny_unknown_fields)] // Reject hallucinated `method_length` sub-keys at parse time.
+#[serde(default, deny_unknown_fields)]
 pub struct MethodLengthConfig {
     /// Maximum counted body lines per function before LEN001 emits a hint.
     ///
     /// Counted lines are the non-blank, non-comment-only lines strictly
     /// between the body braces; the signature line never counts.
-    #[serde(default = "default_method_length_max_lines")]
     pub max_lines: usize,
 }
 
@@ -29,17 +28,10 @@ impl Default for MethodLengthConfig {
     }
 }
 
-/// `serde` default helper: an absent `max_lines` keeps the default
-/// method-length threshold.
-fn default_method_length_max_lines() -> usize {
-    DEFAULT_METHOD_LENGTH_MAX_LINES
-}
-
 #[cfg(test)]
 mod tests {
     use super::{DEFAULT_METHOD_LENGTH_MAX_LINES, MethodLengthConfig};
-    use crate::config::compiled::load::compile;
-    use crate::config::load_and_compile;
+    use crate::config::compiled::load::{compile, load_error};
     use rstest::rstest;
 
     /// The public default sets the 100-line budget.
@@ -59,33 +51,17 @@ mod tests {
         assert_eq!(compiled.method_length().max_lines, expected);
     }
 
-    /// A literal 0 reaches the compile-time validation and is rejected.
-    #[test]
-    fn method_length_max_lines_zero_should_be_rejected() {
-        let dir = std::env::temp_dir().join(format!("rlt-cfg-mlen0-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cfg_path = dir.join(".rust-llm-tidy.yml");
-        std::fs::write(&cfg_path, "method_length:\n  max_lines: 0\n").unwrap();
-        let err = load_and_compile(&cfg_path).unwrap_err();
-        assert!(
-            format!("{err:#}").contains("method_length.max_lines must be >= 1"),
-            "zero threshold must be rejected: {err:#}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+    #[rstest]
+    #[case::zero("max_lines: 0", "method_length.max_lines must be >= 1")] // <- zero budget
+    #[case::unknown_key("max_lines: 10, budget: 5", "failed to parse YAML config")] // <- budget
+    fn load_should_reject_invalid_budgets(#[case] settings: &str, #[case] expected: &str) {
+        // Arrange
+        let yaml = format!("method_length: {{{settings}}}"); // <- invalid budget
 
-    /// `deny_unknown_fields` rejects hallucinated sub-keys at parse time.
-    #[test]
-    fn method_length_unknown_subkey_should_be_rejected() {
-        let dir = std::env::temp_dir().join(format!("rlt-cfg-mlenkey-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cfg_path = dir.join(".rust-llm-tidy.yml");
-        std::fs::write(&cfg_path, "method_length:\n  max_lines: 10\n  budget: 5\n").unwrap();
-        let err = load_and_compile(&cfg_path).unwrap_err();
-        assert!(
-            format!("{err:#}").contains("failed to parse YAML config"),
-            "unknown sub-key must fail at parse: {err:#}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
+        // Act
+        let error = load_error(&yaml); // <- rejected on load
+
+        // Assert
+        assert!(error.contains(expected), "{error}"); // <- specific cause
     }
 }

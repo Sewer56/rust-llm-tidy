@@ -14,31 +14,17 @@ use std::path::{Path, PathBuf};
 
 /// Read, parse, validate, and compile the config at `path`.
 ///
-/// Steps:
-/// 1. Read the file and `serde_yml::from_str` it (YAML error -> `Err`).
-/// 2. Canonicalize the config directory (patterns resolve relative to it).
-/// 3. Reject `include` + `exclude` co-presence (xor).
-/// 4. Validate every `extensions` and `extra_extensions` entry shape via
-///    the language registry's extension validation.
-/// 5. Validate every rule name against `known_rules()`; compile each group's
-///    patterns into a `GlobSet` with `literal_separator(true)`. An
-///    empty/missing `paths` in a group is treated as `["**"]`.
-/// 6. Compile the `exclude_files` patterns into one `GlobSet`.
-/// 7. Semantic check: expand each pattern via `glob::glob()` joined with
-///    `config_dir`; a pattern yielding zero results is stale -> `Err`.
-///
 /// # Arguments
 ///
-/// - `path`: the path to the `.rust-llm-tidy.yml` config file to load and
-///   compile.
+/// - `path`: YAML file whose directory anchors relative globs.
 ///
 /// # Returns
 ///
-/// The parsed, validated, and compiled [`CompiledConfig`] for `path`.
+/// A [`CompiledConfig`] ready for [`CompiledConfig::policy_for`].
 ///
 /// # Errors
 ///
-/// Returns `anyhow::Error` if:
+/// [`anyhow::Error`] if:
 /// - The file cannot be read or parsed as YAML.
 /// - The config path has no parent directory or cannot be canonicalized.
 /// - `include` and `exclude` are both non-empty.
@@ -73,18 +59,13 @@ use std::path::{Path, PathBuf};
 ///
 /// - Any glob pattern has invalid syntax.
 /// - Any pattern matches zero files under the config directory.
-///
-/// On success, returns a [`CompiledConfig`] ready for `policy_for`.
 pub fn load_and_compile(path: &Path) -> anyhow::Result<CompiledConfig> {
     let (config, config_dir) = read_config_and_canonical_dir(path)?;
 
-    // XOR: include + exclude both present -> error.
     if !config.include.is_empty() && !config.exclude.is_empty() {
         bail!("cannot use `include` (whitelist) and `exclude` (blacklist) together; pick one");
     }
 
-    // Extension-list entries must be shaped like real path extensions; a
-    // malformed entry fails the run instead of being silently ignored.
     for ext in config.extensions.iter().chain(&config.extra_extensions) {
         registry::validate_extension(ext)?;
     }
@@ -96,6 +77,7 @@ pub fn load_and_compile(path: &Path) -> anyhow::Result<CompiledConfig> {
             bail!("unknown lint code `{code}` in lint_scopes; use a registered lint code");
         }
     }
+
     let symbol_rules = compile_symbol_rules(&config.symbol_rules)?;
 
     let valid = known_rules();
@@ -132,8 +114,8 @@ pub fn load_and_compile(path: &Path) -> anyhow::Result<CompiledConfig> {
         exclude_groups,
         post_process: config.post_process,
         links: config.links,
-        module_size: config.module_size,
-        method_length: config.method_length,
+        module_size: config.module_size.unwrap_or_default(),
+        method_length: config.method_length.unwrap_or_default(),
         duplication: config.duplication,
         extensions: config.extensions,
         extra_extensions: config.extra_extensions,
@@ -169,6 +151,16 @@ pub(super) fn compile_fixture(
         load_and_compile(&config).expect("config should compile"),
         dir,
     )
+}
+
+/// Compile invalid YAML settings and capture the full error chain for assertions.
+#[cfg(test)]
+pub(in crate::config) fn load_error(yaml: &str) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(".rust-llm-tidy.yml");
+    fs::write(&path, yaml).unwrap();
+    let error = load_and_compile(&path).expect_err("config should not compile");
+    format!("{error:#}")
 }
 
 /// Read and parse the YAML config at `path`, returning it with the
@@ -321,7 +313,7 @@ fn check_pattern_matches(config_dir: &Path, pattern: &str) -> anyhow::Result<()>
 
 #[cfg(test)]
 mod tests {
-    use super::{compile, compile_fixture, load_and_compile};
+    use super::{compile, compile_fixture, load_error};
     use crate::config::PerfCode;
     use rstest::rstest;
 
@@ -339,75 +331,24 @@ mod tests {
         assert_eq!(policy.enabled, None);
     }
 
-    #[test]
-    fn bad_glob_syntax_is_rejected() {
-        // `[` opens an unclosed character class across both `globset` and
-        // `glob`, so this fails at compile time.
-        let dir = std::env::temp_dir().join(format!("rlt-cfg-bad-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        // The pattern must be invalid regardless of matching files.
-        std::fs::write(dir.join("a.rs"), "pub fn x() {}\n").unwrap();
-        let cfg_path = dir.join(".rust-llm-tidy.yml");
-        std::fs::write(&cfg_path, "exclude_files:\n  - \"[unclosed\"\n").unwrap();
-        let err = load_and_compile(&cfg_path).unwrap_err();
-        let msg = format!("{err:#}");
-        assert!(
-            msg.contains("invalid glob pattern") || msg.contains("glob"),
-            "bad glob syntax should surface as an error: {msg}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+    #[rstest]
+    #[case::unclosed_glob("exclude_files", "['[unclosed']", "invalid glob pattern")] // <- missing ]
+    #[case::no_match("exclude_files", "['nope/**']", "matched no files")] // <- missing folder
+    #[case::removed_key("qualified_paths", "{repeat_threshold: 2}", "qualified_paths")] // <- obsolete
+    #[case::unknown_rule("exclude", "[{rules: [BOGUS]}]", "unknown rule `BOGUS`")] // <- unknown rule
+    fn load_should_explain_invalid_settings(
+        #[case] key: &str,
+        #[case] value: &str,
+        #[case] expected: &str,
+    ) {
+        // Arrange
+        let yaml = format!("{key}: {value}"); // <- invalid setting
 
-    #[test]
-    fn unknown_rule_is_rejected() {
-        let dir = std::env::temp_dir().join(format!("rlt-cfg-rule-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("lib.rs"), "pub fn x() {}\n").unwrap();
-        let cfg_path = dir.join(".rust-llm-tidy.yml");
-        std::fs::write(
-            &cfg_path,
-            "exclude:\n  - paths: [\"lib.rs\"]\n    rules: [\"BOGUS\"]\n",
-        )
-        .unwrap();
-        let err = load_and_compile(&cfg_path).unwrap_err();
-        let msg = format!("{err:#}");
-        assert!(
-            msg.contains("unknown rule") && msg.contains("BOGUS"),
-            "unknown rule should be reported: {msg}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+        // Act
+        let error = load_error(&yaml); // <- rejected on load
 
-    /// The removed MOD003 threshold key must fail as unknown, not load
-    /// as a silent no-op.
-    #[test]
-    fn removed_qualified_paths_key_is_rejected() {
-        let dir = std::env::temp_dir().join(format!("rlt-cfg-qp-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cfg_path = dir.join(".rust-llm-tidy.yml");
-        std::fs::write(&cfg_path, "qualified_paths:\n  repeat_threshold: 2\n").unwrap();
-        let err = load_and_compile(&cfg_path).unwrap_err();
-        let msg = format!("{err:#}");
-        assert!(
-            msg.contains("qualified_paths"),
-            "the removed key should be reported as unknown: {msg}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn non_matching_pattern_is_rejected() {
-        let dir = std::env::temp_dir().join(format!("rlt-cfg-nomatch-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cfg_path = dir.join(".rust-llm-tidy.yml");
-        std::fs::write(&cfg_path, "exclude_files:\n  - \"nope/**\"\n").unwrap();
-        let err = load_and_compile(&cfg_path).unwrap_err();
-        let msg = format!("{err:#}");
-        assert!(
-            msg.contains("matched no files"),
-            "non-matching pattern should be reported: {msg}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
+        // Assert
+        assert!(error.contains(expected), "{error}"); // <- specific cause
     }
 
     #[test]
@@ -446,16 +387,6 @@ mod tests {
         let config = compile(yaml, &[]);
 
         assert_eq!(config.perf_hints(), expected);
-    }
-
-    /// Load a YAML config from a fresh temp dir and return the rendered
-    /// error, if any.
-    fn load_error(yaml: &str) -> String {
-        let dir = tempfile::tempdir().unwrap();
-        let cfg_path = dir.path().join(".rust-llm-tidy.yml");
-        std::fs::write(&cfg_path, yaml).unwrap();
-        let err = load_and_compile(&cfg_path).expect_err("config should not compile");
-        format!("{err:#}")
     }
 
     #[rstest]
