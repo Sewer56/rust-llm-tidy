@@ -161,18 +161,17 @@ pub(super) fn vis_changes(source: &str, output: &str) -> Vec<Change> {
     if output == source {
         return Vec::new();
     }
-    let src_lines: Vec<&str> = source.lines().collect();
-    let out_lines: Vec<&str> = output.lines().collect();
-    let count = out_lines.len().max(src_lines.len());
+
+    let mut original = source.lines();
     let mut changes = Vec::new();
-    for i in 0..count {
-        if src_lines.get(i) == out_lines.get(i) {
+    for (i, rewritten) in output.lines().enumerate() {
+        if original.next() == Some(rewritten) {
             continue;
         }
-        // Parsing never fails on a rewritten item line; guard defensively so a
-        // surprising rewrite is skipped rather than panicking mid-report.
-        let Some((kind, name)) = line_kind_name(out_lines.get(i).copied().unwrap_or("")) else {
-            continue;
+
+        let (kind, name) = match line_kind_name(rewritten) {
+            Some(item) => item,
+            None => continue,
         };
         let line = (i + 1) as u32;
         changes.push(Change {
@@ -395,6 +394,21 @@ mod tests {
     #[test]
     fn vis_changes_is_empty_when_tidy() {
         assert!(vis_changes("same", "same").is_empty());
+    }
+
+    #[test]
+    fn vis_changes_should_anchor_only_rewritten_output_lines() {
+        // Arrange
+        let original = "pub(crate) fn f() {}\r\n";
+        let extended = "pub(crate) fn f() {}\npub(crate) fn g() {}\n";
+
+        // Act
+        let changes = vis_changes(original, extended);
+
+        // Assert
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].line.unwrap().get(), 2);
+        assert!(vis_changes(extended, original).is_empty());
     }
 
     #[test]

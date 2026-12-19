@@ -1,8 +1,8 @@
 //! Compile run-wide hints and filter final findings against original eligibility.
 
-use super::{RunOptions, effective_policy, file_execution};
+use super::{RunOptions, file_execution};
 use crate::config::{
-    CompiledConfig, CompiledSymbolRule, DuplicationConfig, PerfCode, ReportingScope, SymbolAction,
+    CompiledConfig, CompiledSymbolRule, FilePolicy, PerfCode, ReportingScope, SymbolAction,
     SymbolLanguage,
 };
 use crate::input::changed_lines::{self, ChangedLineCollection, ChangedLines};
@@ -33,7 +33,7 @@ pub(super) struct LintContext<'a> {
     csharp_hints: Vec<CompiledSymbolRule>,
 
     /// Explicit CLI source extensions; configuration additions remain borrowed.
-    extra_source_extensions: Vec<String>,
+    extra_source_extensions: &'a [String],
 }
 
 impl<'a> LintContext<'a> {
@@ -44,19 +44,16 @@ impl<'a> LintContext<'a> {
     pub(super) fn capture(
         &mut self,
         paths: &[PathBuf],
-        options: &RunOptions,
-        included: Option<&HashSet<String>>,
-        disabled: &HashSet<String>,
+        options: &'a RunOptions,
+        policy_for: &impl Fn(&Path) -> FilePolicy,
     ) -> anyhow::Result<Vec<String>> {
-        // CLI extension declarations for `duplication_source`; the filter below
-        // reads them, so seed before it.
-        self.extra_source_extensions.clone_from(&options.extensions);
-        let scoped: Vec<_> = paths
-            .iter()
-            .filter(|path| {
-                let policy = effective_policy(path, self.config, included, disabled);
+        self.extra_source_extensions = &options.extensions;
+        let mut scoped = Vec::new();
+        if !self.all_lines {
+            for path in paths {
+                let policy = policy_for(path);
                 if !file_execution::lints_enabled(path, self, &policy) {
-                    return false;
+                    continue;
                 }
 
                 let disabled = file_execution::lint_disabled_set(
@@ -65,10 +62,11 @@ impl<'a> LintContext<'a> {
                     self.config,
                 );
                 let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
-                self.needs_snapshot(ext, &disabled)
-            })
-            .cloned()
-            .collect();
+                if self.needs_snapshot(ext, &disabled) {
+                    scoped.push(path.clone());
+                }
+            }
+        }
 
         if scoped.is_empty() {
             if let Some(reference) = options.diff_base.as_deref() {
@@ -79,8 +77,10 @@ impl<'a> LintContext<'a> {
                     .unwrap_or(Path::new("."));
                 changed_lines::validate_baseline(directory, reference)?;
             }
+
             return Ok(Vec::new());
         }
+
         if !options.git_changed && options.diff_base.is_none() {
             return Ok(vec!["changed-line reporting skipped: Git reads were not granted; enable git_changed or supply diff_base".into()]);
         }
@@ -114,7 +114,7 @@ impl<'a> LintContext<'a> {
             documentation: DocumentationContext::default(),
             rust_hints: compile(SymbolLanguage::Rust),
             csharp_hints: compile(SymbolLanguage::Csharp),
-            extra_source_extensions: Vec::new(),
+            extra_source_extensions: &[],
         }
     }
 
@@ -160,26 +160,28 @@ impl<'a> LintContext<'a> {
             && self.duplication_source(ext)
     }
 
-    /// Match only final-source runs admitted by the effective DUP001 scope.
-    /// Missing snapshots have already produced a capture warning and never widen scope.
-    pub(super) fn duplication(&self, path: &Path, source: &str) -> Vec<Diagnostic> {
-        let eligible = if self.scope_for(lint::CODE_DUPLICATION, Severity::Reminder, None)
-            == ReportingScope::All
-        {
-            ChangedLines::all(source)
-        } else {
-            let Some(snapshot) = self.snapshots.snapshots.get(path).and_then(Option::as_ref) else {
-                return Vec::new();
-            };
-            snapshot.remap(source)
-        };
+    /// Missing snapshots never widen a changed-line scope.
+    pub(super) fn changed_lines(&self, path: &Path, source: &str) -> ChangedLines {
+        match self.snapshots.snapshots.get(path) {
+            Some(Some(snapshot)) => snapshot.remap(source),
+            _ => ChangedLines::empty(),
+        }
+    }
 
-        lint::dup001_duplication::check(
-            source,
-            &eligible,
-            self.config
-                .map_or_else(DuplicationConfig::default, CompiledConfig::duplication),
-        )
+    /// DUP001 needs the eligible lines before it starts matching runs.
+    pub(super) fn duplication(&self, source: &str, changed: &ChangedLines) -> Vec<Diagnostic> {
+        let config = self
+            .config
+            .map(CompiledConfig::duplication)
+            .unwrap_or_default();
+        match self.scope_for(lint::CODE_DUPLICATION, Severity::Reminder, None) {
+            ReportingScope::All => {
+                lint::dup001_duplication::check(source, &ChangedLines::all(source), config)
+            }
+            ReportingScope::ChangedLines => {
+                lint::dup001_duplication::check(source, changed, config)
+            }
+        }
     }
 
     /// Override all severities, then resolve per-rule, per-code, and severity scopes.
@@ -256,16 +258,11 @@ impl<'a> LintContext<'a> {
         &self,
         path: &Path,
         source: &str,
+        changed: &ChangedLines,
         observations: symbols::SymbolObservations,
         diagnostics: &mut Vec<Diagnostic>,
         disabled: &HashSet<String>,
     ) {
-        let changed = self
-            .snapshots
-            .snapshots
-            .get(path)
-            .and_then(Option::as_ref)
-            .map_or_else(ChangedLines::empty, |snapshot| snapshot.remap(source));
         let excluded = excluded_lines(source, &observations.lint_exclusions);
         let suppressed = |diagnostic: &Diagnostic| {
             !matches!(
@@ -279,13 +276,13 @@ impl<'a> LintContext<'a> {
 
         // File-context reminder: at most one per detected file, anchored to
         // the first eligible line so ordinary scope filtering cannot hide it.
-        if let Some(reminder) = self.documentation_reminder(path, source, disabled, &changed) {
+        if let Some(reminder) = self.documentation_reminder(path, source, disabled, changed) {
             diagnostics.push(reminder);
         }
 
         diagnostics.retain(|diagnostic| {
             self.scope_for(diagnostic.code, diagnostic.severity, None)
-                .admits(diagnostic, &changed)
+                .admits(diagnostic, changed)
                 && !suppressed(diagnostic)
         });
         diagnostics.extend(
@@ -296,7 +293,7 @@ impl<'a> LintContext<'a> {
                     !disabled.contains(hint.diagnostic.code)
                         && self
                             .scope_for(hint.diagnostic.code, hint.diagnostic.severity, hint.scope)
-                            .admits(&hint.diagnostic, &changed)
+                            .admits(&hint.diagnostic, changed)
                         && !suppressed(&hint.diagnostic)
                 })
                 .map(|hint| hint.diagnostic),

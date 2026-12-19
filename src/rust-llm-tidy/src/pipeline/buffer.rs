@@ -4,6 +4,7 @@ use super::changes as change;
 use crate::SourceOptions;
 use crate::config::forbidden_character_rule::defaults;
 use crate::config::{CompiledSymbolRule, compile_symbol_rules};
+use crate::input::changed_lines::ChangedLines;
 use crate::languages::{backend_for, registry};
 use crate::reporting::{Change, ChangeKind, Diagnostic, SourceReport};
 use crate::rules::transform::visibility::rust::{
@@ -124,7 +125,7 @@ pub fn tidy_source<'a>(
 
     let profile = registry::profile_for(ext);
     let ranges = super::lint_context::protected_ranges(source, ext, &rules)?;
-    let (mut text, mut changes) = fix_source_protected(
+    let (mut output, mut changes) = fix_source_protected(
         source,
         ext,
         profile,
@@ -133,7 +134,6 @@ pub fn tidy_source<'a>(
         options.links_min_occurrences,
         &ranges,
     );
-    let mut output = Cow::Borrowed(text.as_ref());
     let ast_enabled = |op| {
         profile.op_enabled(op, &enabled, &disabled)
             && backend_for(ext).is_some_and(|backend| backend.ast_ops().contains(&op))
@@ -144,8 +144,10 @@ pub fn tidy_source<'a>(
         if let Cow::Owned(reordered) = reordered {
             output = Cow::Owned(reordered);
         }
+
         changes.extend(records);
     }
+
     if ast_enabled("vis") {
         let parsed = ParsedFile::new("buffer.rs".into(), output.to_string())?;
         let reexports = collect_crate_reexports(iter::once(&parsed));
@@ -156,6 +158,7 @@ pub fn tidy_source<'a>(
             output = Cow::Owned(narrowed);
         }
     }
+
     if ast_enabled("spacing") {
         let ranges = super::lint_context::protected_ranges(&output, ext, &rules)?;
         let (spaced, edits) = transform::spacing::fix_spacing(&output, ext, &ranges)?;
@@ -179,15 +182,13 @@ pub fn tidy_source<'a>(
     } else {
         Vec::new()
     };
-    if let Cow::Owned(output) = output {
-        text = Cow::Owned(output);
+    if output.as_ref() == source {
+        output = Cow::Borrowed(source);
     }
-    if text.as_ref() == source {
-        text = Cow::Borrowed(source);
-    }
+
     Ok(SourceReport {
         warnings,
-        source: text,
+        source: output,
         changes,
         diagnostics,
     })
@@ -343,9 +344,11 @@ fn lint_buffer(
     // whole buffer rather than the syntax tree.
     let (mut diagnostics, mut observations) =
         lint_source(source, ext, rules, &context, hints_enabled)?;
+    let changed = ChangedLines::empty();
     if context.duplication_enabled(ext, enabled, disabled) {
-        diagnostics.extend(context.duplication(Path::new("buffer"), source));
-        if !all_lines {
+        if all_lines {
+            diagnostics.extend(context.duplication(source, &changed));
+        } else {
             warnings.push("DUP001 analysis skipped: a standalone buffer has no input diff; set all_lines to audit it".into());
         }
     }
@@ -370,10 +373,10 @@ fn lint_buffer(
             .is_none_or(|set| set.contains("lints") || set.contains(hint.diagnostic.code))
     });
 
-    // Apply diff-scope filtering from the (bufferless) context.
     context.filter(
         Path::new("buffer"),
         source,
+        &changed,
         observations,
         &mut diagnostics,
         disabled,
@@ -504,13 +507,12 @@ mod protection_tests {
 }
 #[cfg(test)]
 mod spacing_tests {
+    use super::Cow;
     use crate::SourceOptions;
     use crate::pipeline::tidy_source;
     use indoc::indoc;
 
-    /// The packed documented pair fixture shared by both cases.
-    fn packed() -> String {
-        indoc! {"
+    const PACKED: &str = indoc! {"
             //! Module docs.
 
             /// An item.
@@ -520,16 +522,13 @@ mod spacing_tests {
                 /// d b.
                 b: u32,
             }
-        "}
-        .to_string()
-    }
+        "};
 
     /// A documented packed pair gains one blank line and one change
     /// record on a default buffer run.
     #[test]
     fn tidy_source_should_space_documented_members_by_default() {
-        let source = packed();
-        let report = tidy_source(&source, "rs", &SourceOptions::default()).unwrap();
+        let report = tidy_source(PACKED, "rs", &SourceOptions::default()).unwrap();
 
         assert!(
             report.source.contains("a: u32,\n\n    /// d b."),
@@ -551,10 +550,9 @@ mod spacing_tests {
             ..SourceOptions::default()
         };
 
-        let source = packed();
-        let report = tidy_source(&source, "rs", &options).unwrap();
+        let report = tidy_source(PACKED, "rs", &options).unwrap();
 
-        assert_eq!(report.source, source.as_str());
+        assert!(matches!(report.source, Cow::Borrowed(PACKED)));
         assert!(
             report.changes.is_empty(),
             "excluded spacing must report no records"

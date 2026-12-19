@@ -72,15 +72,7 @@ fn documentation_reminder_should_follow_remapped_eligibility(
         snapshot_source,
         ChangedLines::new(once(changed)),
     );
-    let mut diagnostics = Vec::new();
-
-    context.filter(
-        &path,
-        transformed,
-        SymbolObservations::default(),
-        &mut diagnostics,
-        &HashSet::new(),
-    );
+    let diagnostics = filtered_diagnostics(&context, &path, transformed, &HashSet::new());
 
     assert_eq!(
         diagnostics.len(),
@@ -90,17 +82,6 @@ fn documentation_reminder_should_follow_remapped_eligibility(
     if expected != 0 {
         assert_eq!(diagnostics[0].line, expected);
     }
-}
-
-/// Store `changed` eligibility for `path` against `source`.
-fn snapshot(context: &mut LintContext<'_>, path: &Path, source: &str, changed: ChangedLines) {
-    context.snapshots.snapshots.insert(
-        path.into(),
-        Some(ChangedLineSnapshot {
-            source: source.into(),
-            changed,
-        }),
-    );
 }
 
 /// Whole-file scopes report the reminder without any snapshot, and disabling
@@ -165,6 +146,7 @@ fn filtered_diagnostics(
     context.filter(
         path,
         source,
+        &context.changed_lines(path, source),
         SymbolObservations::default(),
         &mut diagnostics,
         disabled,
@@ -188,17 +170,23 @@ fn duplication_should_use_remapped_authority_without_admitting_new_copies(
     let source = "a();\nb();\nc();\nd();\ne();\n".repeat(3);
     let path = Path::new("input.js");
     let mut context = LintContext::new(None, false);
+    snapshot(&mut context, path, &source, ChangedLines::all(&source));
+
+    let changed = context.changed_lines(path, transformed);
+    let findings = context.duplication(transformed, &changed);
+
+    assert_eq!(findings.first().map_or(0, |finding| finding.line), anchor);
+}
+
+/// Store `changed` eligibility for `path` against `source`.
+fn snapshot(context: &mut LintContext<'_>, path: &Path, source: &str, changed: ChangedLines) {
     context.snapshots.snapshots.insert(
         path.into(),
         Some(ChangedLineSnapshot {
-            changed: ChangedLines::all(&source),
             source: source.into(),
+            changed,
         }),
     );
-
-    let findings = context.duplication(path, transformed);
-
-    assert_eq!(findings.first().map_or(0, |finding| finding.line), anchor);
 }
 
 #[rstest]
@@ -215,20 +203,21 @@ fn filter_should_admit_only_the_reported_api_line(
         "perf_hints: []\nsymbol_rules: [{symbol: 'Vec::new', title: Capacity, message: reminder}]",
         &[],
     );
-    let mut context = LintContext::new(Some(&config), false);
-    context.snapshots.snapshots.insert(
-        path.into(),
-        Some(ChangedLineSnapshot {
-            source: source.into(),
-            changed: ChangedLines::new(once(changed_line..=changed_line)),
-        }),
-    );
+    let context = LintContext::new(Some(&config), false);
+    let changed = ChangedLines::new(once(changed_line..=changed_line));
     let parsed = backend_for("rs").unwrap().parse(source).unwrap();
     let disabled = HashSet::new();
     let observations = context.observe(&parsed, "rs", &disabled).unwrap();
     let mut diagnostics = Vec::new();
 
-    context.filter(path, source, observations, &mut diagnostics, &disabled);
+    context.filter(
+        path,
+        source,
+        &changed,
+        observations,
+        &mut diagnostics,
+        &disabled,
+    );
 
     assert_eq!(diagnostics.len(), usize::from(reported));
     if reported {
@@ -260,6 +249,7 @@ fn filter_should_apply_severity_defaults_without_a_snapshot(
     context.filter(
         Path::new("input.rs"),
         "fn f() {}",
+        &ChangedLines::empty(),
         SymbolObservations::default(),
         &mut diagnostics,
         &HashSet::new(),

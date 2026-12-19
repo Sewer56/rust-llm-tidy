@@ -11,6 +11,7 @@ use quick_xml::reader::Reader;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// Run-owned C# parses, shared throw answers, and analysis scopes.
 #[derive(Default)]
@@ -18,7 +19,7 @@ pub(crate) struct CSharpIndex {
     parses: HashMap<PathBuf, ParseResult>,
 
     /// Qualified throw answers for the current cached source versions.
-    pub(crate) index: CanThrowIndex,
+    pub(crate) throws: CanThrowIndex,
 
     /// Per-project scopes and file ownership for indexed linting.
     scopes: CSharpScopes,
@@ -27,8 +28,8 @@ pub(crate) struct CSharpIndex {
 /// Files collected under project directories, keyed by project path.
 type ProjectFiles = HashMap<PathBuf, Vec<PathBuf>>;
 
-/// Project-backed inputs paired with their nearest projects.
-type RoutedInputs = Vec<(PathBuf, Vec<PathBuf>)>;
+/// Inputs in one directory share an ordered list of nearest projects.
+type RoutedInputs = Vec<(PathBuf, Rc<[PathBuf]>)>;
 
 /// Per-project analysis scopes plus file ownership for indexed linting.
 ///
@@ -67,24 +68,23 @@ impl CSharpIndex {
         let scopes = project_scope(inputs)?;
         let files = scopes.flat_files();
 
-        let parse = |path: &PathBuf| {
-            let source = std::fs::read_to_string(path).ok()?;
+        let parse = |path: PathBuf| {
+            let source = std::fs::read_to_string(&path).ok()?;
             let parsed = backend_for("cs")?.parse(&source).ok()?;
-            Some((path.clone(), parsed))
+            Some((path, parsed))
         };
-        let parses = if pipeline::should_parallelize(&files) {
-            files.par_iter().filter_map(parse).collect()
+        let parses: HashMap<_, _> = if pipeline::should_parallelize(&files) {
+            files.into_par_iter().filter_map(parse).collect()
         } else {
-            files.iter().filter_map(parse).collect()
+            files.into_iter().filter_map(parse).collect()
         };
 
-        let mut cache = Self {
+        let throws = CanThrowIndex::from_parses(parses.values());
+        Ok(Self {
             parses,
-            index: CanThrowIndex::default(),
+            throws,
             scopes,
-        };
-        cache.index = CanThrowIndex::from_parses(cache.parses.values());
-        Ok(cache)
+        })
     }
 
     /// Refresh changed `inputs` after mutations, then rebuild affected throw answers.
@@ -95,6 +95,7 @@ impl CSharpIndex {
             if !paths::ext_in(path.extension().and_then(|e| e.to_str()), &["cs"]) {
                 continue;
             }
+
             // Deleted sources keep their resolved cache key so refresh drops the stale parse.
             let key = path
                 .canonicalize()
@@ -113,8 +114,9 @@ impl CSharpIndex {
                 self.parses.insert(key, parsed);
             }
         }
+
         if changed {
-            self.index = CanThrowIndex::from_parses(self.parses.values());
+            self.throws = CanThrowIndex::from_parses(self.parses.values());
         }
     }
 
@@ -126,6 +128,7 @@ impl CSharpIndex {
         if let Some(parsed) = self.parses.get(path) {
             return Some(parsed);
         }
+
         self.parses.get(&path.canonicalize().ok()?)
     }
 
@@ -154,12 +157,10 @@ impl CSharpScopes {
 
     /// The sorted union of every scope's files; the run's parse set.
     fn flat_files(&self) -> Vec<PathBuf> {
-        let mut files: Vec<PathBuf> = self
-            .scopes
-            .iter()
-            .flat_map(|scope| scope.files.iter().cloned())
-            .collect();
-        files.sort();
+        // Each successfully scanned project is reachable from a root. Its files
+        // already occur once in `owners`, even if many scopes reference it.
+        let mut files: Vec<_> = self.owners.keys().chain(&self.loose).cloned().collect();
+        files.sort_unstable();
         files.dedup();
         files
     }
@@ -203,6 +204,7 @@ fn missing_source_key(path: &Path) -> PathBuf {
 fn project_scope(inputs: &[PathBuf]) -> anyhow::Result<CSharpScopes> {
     let (roots, routed, mut loose) = nearest_roots(inputs);
     let (mut own_files, references) = scan_projects(&roots)?;
+
     // Explicit inputs survive ignore rules: each joins its first
     // scanned project's files, or goes loose when no scan collected it.
     for (input, projects) in routed {
@@ -216,6 +218,7 @@ fn project_scope(inputs: &[PathBuf]) -> anyhow::Result<CSharpScopes> {
             loose.push(input);
         }
     }
+
     Ok(build_scopes(roots, own_files, references, loose))
 }
 
@@ -225,66 +228,33 @@ fn project_scope(inputs: &[PathBuf]) -> anyhow::Result<CSharpScopes> {
 /// one `(input, projects)` pair per project-backed input, and the
 /// project-less inputs.
 fn nearest_roots(inputs: &[PathBuf]) -> (Vec<PathBuf>, RoutedInputs, Vec<PathBuf>) {
-    let mut roots: Vec<PathBuf> = Vec::new();
-    let mut routed: RoutedInputs = Vec::new();
-    let mut loose: Vec<PathBuf> = Vec::new();
-    let mut root_seen: HashSet<PathBuf> = HashSet::new();
-    // Memoized per-directory nearest projects, in raw read_dir spelling.
-    let mut nearest: HashMap<PathBuf, Vec<PathBuf>> = HashMap::new();
+    let mut roots = Vec::new();
+    let mut routed = Vec::new();
+    let mut loose = Vec::new();
+    let mut root_seen = HashSet::new();
+    let mut nearest = HashMap::new();
     for path in inputs {
         if !paths::ext_in(path.extension().and_then(|e| e.to_str()), &["cs"]) {
             continue;
         }
+
         let path = path.canonicalize().unwrap_or_else(|_| path.clone());
-        let mut found: Vec<PathBuf> = Vec::new();
-        if let Some(parent) = path.parent() {
-            if let Some(projects) = nearest.get(parent) {
-                found = projects.clone();
-            } else {
-                let mut searched = Vec::new();
-                for dir in parent.ancestors() {
-                    if let Some(projects) = nearest.get(dir) {
-                        found = projects.clone();
-                        break;
-                    }
-                    searched.push(dir.to_path_buf());
-                    let mut projects: Vec<_> = std::fs::read_dir(dir)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Result::ok)
-                        .map(|entry| entry.path())
-                        .filter(|p| p.extension().is_some_and(|e| e == "csproj") && p.is_file())
-                        .collect();
-                    if !projects.is_empty() {
-                        projects.sort();
-                        found = projects;
-                        break;
-                    }
-                    if dir.join(".git").exists() {
-                        break;
-                    }
-                }
-                for dir in searched {
-                    nearest.insert(dir, found.clone());
-                }
-            }
-        }
-        // Unresolvable projects drop out here, as they would in the scan.
-        let found: Vec<PathBuf> = found
-            .iter()
-            .filter_map(|project| project.canonicalize().ok())
-            .collect();
+        let found = nearest_projects(&path, &mut nearest);
         if found.is_empty() {
             loose.push(path);
-        } else {
-            for project in &found {
-                if root_seen.insert(project.clone()) {
-                    roots.push(project.clone());
-                }
-            }
-            routed.push((path, found));
+            continue;
         }
+
+        for project in found.iter() {
+            if !root_seen.contains(project) {
+                root_seen.insert(project.clone());
+                roots.push(project.clone());
+            }
+        }
+
+        routed.push((path, found));
     }
+
     (roots, routed, loose)
 }
 
@@ -304,11 +274,14 @@ fn scan_projects(roots: &[PathBuf]) -> anyhow::Result<(ProjectFiles, ProjectFile
         if !visited.insert(project.clone()) {
             continue;
         }
-        let Some(dir) = project.parent() else {
-            continue;
+
+        let dir = match project.parent() {
+            Some(dir) => dir,
+            None => continue,
         };
-        let Ok(source) = std::fs::read_to_string(&project) else {
-            continue;
+        let source = match std::fs::read_to_string(&project) {
+            Ok(source) => source,
+            Err(_) => continue,
         };
         let mut sources = Vec::new();
         paths::collect_project_files(dir, &["cs"], &mut sources, true, true)?;
@@ -328,12 +301,13 @@ fn scan_projects(roots: &[PathBuf]) -> anyhow::Result<(ProjectFiles, ProjectFile
         queue.extend(found.iter().cloned());
         references.insert(project, found);
     }
+
     Ok((own_files, references))
 }
 
 /// Phase 3: one scope per root (sorted), plus the loose scope.
 fn build_scopes(
-    roots: Vec<PathBuf>,
+    mut roots: Vec<PathBuf>,
     own_files: ProjectFiles,
     references: ProjectFiles,
     mut loose: Vec<PathBuf>,
@@ -357,38 +331,41 @@ fn build_scopes(
         }
     }
 
-    let mut sorted_roots = roots;
-    sorted_roots.sort();
+    roots.sort_unstable();
     let mut scopes: Vec<CSharpScope> =
-        Vec::with_capacity(sorted_roots.len() + usize::from(!loose.is_empty()));
-    for root in &sorted_roots {
+        Vec::with_capacity(roots.len() + usize::from(!loose.is_empty()));
+    for root in roots {
         // Closure membership: every project reachable from this root.
-        let mut seen: HashSet<PathBuf> = HashSet::new();
-        let mut stack = vec![root.clone()];
+        let mut seen = HashSet::new();
+        let mut stack = vec![&root];
         let mut files: Vec<PathBuf> = Vec::new();
         while let Some(project) = stack.pop() {
-            if !seen.insert(project.clone()) {
+            if !seen.insert(project) {
                 continue;
             }
-            if let Some(own) = own_files.get(&project) {
-                files.extend(own.iter().cloned());
+
+            if let Some(own) = own_files.get(project) {
+                files.extend_from_slice(own);
             }
-            if let Some(found) = references.get(&project) {
-                stack.extend(found.iter().cloned());
+
+            if let Some(found) = references.get(project) {
+                stack.extend(found);
             }
         }
-        files.sort();
+
+        files.sort_unstable();
         files.dedup();
         scopes.push(CSharpScope {
-            project: Some(root.clone()),
+            project: Some(root),
             files,
         });
     }
+
     let mut loose_set: AHashSet<PathBuf> = AHashSet::new();
     if !loose.is_empty() {
-        loose_set.extend(loose.iter().cloned());
-        loose.sort();
+        loose.sort_unstable();
         loose.dedup();
+        loose_set.extend(loose.iter().cloned());
         scopes.push(CSharpScope {
             project: None,
             files: loose,
@@ -400,6 +377,55 @@ fn build_scopes(
         owners,
         loose: loose_set,
     }
+}
+
+/// Walk up to the first directory with a project, stopping at the repository root.
+/// Cache misses too, so a directory of loose files needs only one walk.
+fn nearest_projects(path: &Path, cache: &mut HashMap<PathBuf, Rc<[PathBuf]>>) -> Rc<[PathBuf]> {
+    if let Some(projects) = path.parent().and_then(|dir| cache.get(dir)) {
+        return Rc::clone(projects);
+    }
+
+    let mut searched = Vec::new();
+    let mut found = Rc::default();
+    for dir in path.ancestors().skip(1) {
+        if let Some(projects) = cache.get(dir) {
+            found = Rc::clone(projects);
+            break;
+        }
+
+        searched.push(dir);
+        let mut projects = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let project = entry.path();
+                if project.extension().is_some_and(|ext| ext == "csproj") && project.is_file() {
+                    projects.push(project);
+                }
+            }
+        }
+
+        if !projects.is_empty() {
+            // Sort before resolving symlinks: the first scanned project receives
+            // explicitly named files hidden by .gitignore.
+            projects.sort_unstable();
+            found = projects
+                .iter()
+                .filter_map(|p| p.canonicalize().ok())
+                .collect();
+            break;
+        }
+
+        if dir.join(".git").exists() {
+            break;
+        }
+    }
+
+    for dir in searched {
+        cache.insert(dir.to_path_buf(), Rc::clone(&found));
+    }
+
+    found
 }
 
 /// Extract the literal `Include` targets of `<ProjectReference>` elements
@@ -451,6 +477,8 @@ fn dir_depth(project: &Path) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use tempfile::tempdir;
 
     /// The sorted files of one project's scope (`None` = loose).
     fn scope_files<'a>(scopes: &'a CSharpScopes, project: Option<&Path>) -> &'a [PathBuf] {
@@ -466,8 +494,9 @@ mod tests {
     /// or nested repository boundaries.
     #[test]
     fn scope_should_follow_reference_cycles_and_skip_unresolvable_targets() {
-        let root = std::env::temp_dir().join(format!("rlt-csharp-scope-{}", std::process::id()));
-        let _guard = Directory(root.clone());
+        // Arrange
+        let dir = tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
         for dir in [
             ".git",
             "a/src",
@@ -477,11 +506,9 @@ mod tests {
             "c",
             "loose",
         ] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
+            fs::create_dir_all(root.join(dir)).unwrap();
         }
-        // project_scope canonicalizes its results; align expectations when the
-        // platform temp dir is a symlink (macOS /var -> /private/var).
-        let root = root.canonicalize().unwrap();
+
         for path in [
             "a/src/A.cs",
             "a/nested/Hidden.cs",
@@ -490,26 +517,33 @@ mod tests {
             "c/C.cs",
             "loose/L.cs",
         ] {
-            std::fs::write(root.join(path), "class C {}").unwrap();
+            fs::write(root.join(path), "class C {}").unwrap();
         }
-        std::fs::write(root.join(".gitignore"), "a/ignored/\n").unwrap();
-        std::fs::write(root.join("a/a.csproj"), "<ProjectReference Include=\"../b/b.csproj\"/><ProjectReference Include=\"missing.csproj\"/>").unwrap();
-        std::fs::write(
+
+        fs::write(root.join(".gitignore"), "a/ignored/\n").unwrap();
+        fs::write(
+            root.join("a/a.csproj"),
+            r#"<ProjectReference Include="../b/b.csproj"/><ProjectReference Include="missing.csproj"/>"#,
+        )
+        .unwrap();
+        fs::write(
             root.join("b/b.csproj"),
             "<ProjectReference Include=\"../c/c.csproj\"/>",
         )
         .unwrap();
-        std::fs::write(
+        fs::write(
             root.join("c/c.csproj"),
             "<ProjectReference Include=\"../a/a.csproj\"/>",
         )
         .unwrap();
 
+        // Act
         let loose = project_scope(&[root.join("loose/L.cs")]).unwrap();
-        std::fs::write(root.join("outer.csproj"), "<Project />").unwrap();
-        std::fs::write(root.join("Outer.cs"), "class Outer {}").unwrap();
+        fs::write(root.join("outer.csproj"), "<Project />").unwrap();
+        fs::write(root.join("Outer.cs"), "class Outer {}").unwrap();
         let scopes = project_scope(&[root.join("a/src/A.cs")]).unwrap();
 
+        // Assert
         // a's closure follows the reference cycle a -> b -> c -> a once.
         assert_eq!(
             scope_files(&scopes, Some(&root.join("a/a.csproj"))),
@@ -535,14 +569,13 @@ mod tests {
     /// Commented-out references and MSBuild-variable includes stay out of scope.
     #[test]
     fn scope_should_read_xml_includes_and_skip_commented_or_variable_references() {
-        let root = std::env::temp_dir().join(format!("rlt-csharp-xml-{}", std::process::id()));
-        let _guard = Directory(root.clone());
+        // Arrange
+        let dir = tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
         for dir in ["a", "b", "c", "commented", "vars"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
+            fs::create_dir_all(root.join(dir)).unwrap();
         }
-        // project_scope canonicalizes its results; align expectations when the
-        // platform temp dir is a symlink (macOS /var -> /private/var).
-        let root = root.canonicalize().unwrap();
+
         for path in [
             "a/A.cs",
             "b/B.cs",
@@ -550,15 +583,16 @@ mod tests {
             "commented/Commented.cs",
             "vars/V.cs",
         ] {
-            std::fs::write(root.join(path), "class C {}").unwrap();
+            fs::write(root.join(path), "class C {}").unwrap();
         }
+
         // The commented and $(V) projects exist on disk so skipping their
         // references is observable in the asserted scope.
-        std::fs::write(root.join("b/b.csproj"), "<Project />").unwrap();
-        std::fs::write(root.join("c/c.csproj"), "<Project />").unwrap();
-        std::fs::write(root.join("commented/commented.csproj"), "<Project />").unwrap();
-        std::fs::write(root.join("vars/$(V).csproj"), "<Project />").unwrap();
-        std::fs::write(
+        fs::write(root.join("b/b.csproj"), "<Project />").unwrap();
+        fs::write(root.join("c/c.csproj"), "<Project />").unwrap();
+        fs::write(root.join("commented/commented.csproj"), "<Project />").unwrap();
+        fs::write(root.join("vars/$(V).csproj"), "<Project />").unwrap();
+        fs::write(
             root.join("a/a.csproj"),
             r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003"
               xmlns:msb="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -573,8 +607,10 @@ mod tests {
         )
         .unwrap();
 
+        // Act
         let scopes = project_scope(&[root.join("a/A.cs")]).unwrap();
 
+        // Assert
         assert_eq!(
             scope_files(&scopes, Some(&root.join("a/a.csproj"))),
             ["a/A.cs", "b/B.cs", "c/C.cs"].map(|p| root.join(p))
@@ -586,26 +622,27 @@ mod tests {
     /// double-report.
     #[test]
     fn scope_should_emit_one_scope_per_input_project_and_route_shared_files_to_their_owner() {
-        let root = std::env::temp_dir().join(format!("rlt-csharp-two-{}", std::process::id()));
-        let _guard = Directory(root.clone());
+        // Arrange
+        let dir = tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
         for dir in ["x", "y"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
+            fs::create_dir_all(root.join(dir)).unwrap();
         }
-        // project_scope canonicalizes its results; align expectations when the
-        // platform temp dir is a symlink (macOS /var -> /private/var).
-        let root = root.canonicalize().unwrap();
-        std::fs::write(root.join("x/X.cs"), "class X { }").unwrap();
-        std::fs::write(root.join("y/Y.cs"), "class Y { }").unwrap();
-        std::fs::write(root.join("x/x.csproj"), "<Project />").unwrap();
-        std::fs::write(
+
+        fs::write(root.join("x/X.cs"), "class X { }").unwrap();
+        fs::write(root.join("y/Y.cs"), "class Y { }").unwrap();
+        fs::write(root.join("x/x.csproj"), "<Project />").unwrap();
+        fs::write(
             root.join("y/y.csproj"),
             "<ProjectReference Include=\"../x/x.csproj\"/>",
         )
         .unwrap();
 
+        // Act
         // Input order must not matter: scopes sort by project path.
         let scopes = project_scope(&[root.join("y/Y.cs"), root.join("x/X.cs")]).unwrap();
 
+        // Assert
         assert_eq!(scopes.list().len(), 2, "one scope per input project");
         assert_eq!(
             scopes.list()[0].project.as_deref(),
@@ -629,21 +666,20 @@ mod tests {
     /// it from the scan.
     #[test]
     fn scope_should_keep_explicit_input_when_gitignore_hides_it_from_the_scan() {
-        let root = std::env::temp_dir().join(format!("rlt-csharp-ignored-{}", std::process::id()));
-        let _guard = Directory(root.clone());
-        for dir in [".git", "p/hidden"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-        }
-        let root = root.canonicalize().unwrap();
-        std::fs::write(root.join(".gitignore"), "p/hidden/\n").unwrap();
-        std::fs::write(root.join("p/p.csproj"), "<Project />").unwrap();
-        std::fs::write(root.join("p/V.cs"), "class V { }").unwrap();
-        std::fs::write(root.join("p/hidden/H.cs"), "class H { }").unwrap();
+        // Arrange
+        let dir = tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        fs::create_dir(root.join(".git")).unwrap();
+        fs::create_dir_all(root.join("p/hidden")).unwrap();
+        fs::write(root.join(".gitignore"), "p/hidden/\n").unwrap();
+        fs::write(root.join("p/p.csproj"), "<Project />").unwrap();
+        fs::write(root.join("p/V.cs"), "class V { }").unwrap();
+        fs::write(root.join("p/hidden/H.cs"), "class H { }").unwrap();
 
+        // Act
         let scopes = project_scope(&[root.join("p/hidden/H.cs"), root.join("p/V.cs")]).unwrap();
 
-        // The explicit hidden input stays in its project's scope,
-        // anchored to the owning project.
+        // Assert
         assert_eq!(
             scope_files(&scopes, Some(&root.join("p/p.csproj"))),
             [root.join("p/V.cs"), root.join("p/hidden/H.cs")]
@@ -656,20 +692,20 @@ mod tests {
     /// project's recursive scan.
     #[test]
     fn scope_should_pick_deepest_project_when_nested_project_shares_a_directory() {
-        let root = std::env::temp_dir().join(format!("rlt-csharp-nested-{}", std::process::id()));
-        let _guard = Directory(root.clone());
-        for dir in ["outer", "outer/inner"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-        }
-        let root = root.canonicalize().unwrap();
-        std::fs::write(root.join("outer/outer.csproj"), "<Project />").unwrap();
-        std::fs::write(root.join("outer/inner/inner.csproj"), "<Project />").unwrap();
-        std::fs::write(root.join("outer/O.cs"), "class O { }").unwrap();
-        std::fs::write(root.join("outer/inner/I.cs"), "class I { }").unwrap();
+        // Arrange
+        let dir = tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("outer/inner")).unwrap();
+        fs::write(root.join("outer/outer.csproj"), "<Project />").unwrap();
+        fs::write(root.join("outer/inner/inner.csproj"), "<Project />").unwrap();
+        fs::write(root.join("outer/O.cs"), "class O { }").unwrap();
+        fs::write(root.join("outer/inner/I.cs"), "class I { }").unwrap();
 
+        // Act
         let scopes =
             project_scope(&[root.join("outer/O.cs"), root.join("outer/inner/I.cs")]).unwrap();
 
+        // Assert
         // Both scans see the nested file; the nested project owns it.
         assert!(scopes.owned_by(
             &root.join("outer/inner/I.cs"),
@@ -690,16 +726,18 @@ mod tests {
     /// lexicographically smaller project path owns the shared files.
     #[test]
     fn scope_should_pick_smaller_project_when_two_projects_share_a_directory() {
-        let root = std::env::temp_dir().join(format!("rlt-csharp-tie-{}", std::process::id()));
-        let _guard = Directory(root.clone());
-        std::fs::create_dir_all(root.join("p")).unwrap();
-        let root = root.canonicalize().unwrap();
-        std::fs::write(root.join("p/a.csproj"), "<Project />").unwrap();
-        std::fs::write(root.join("p/b.csproj"), "<Project />").unwrap();
-        std::fs::write(root.join("p/F.cs"), "class F { }").unwrap();
+        // Arrange
+        let dir = tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        fs::create_dir(root.join("p")).unwrap();
+        fs::write(root.join("p/a.csproj"), "<Project />").unwrap();
+        fs::write(root.join("p/b.csproj"), "<Project />").unwrap();
+        fs::write(root.join("p/F.cs"), "class F { }").unwrap();
 
+        // Act
         let scopes = project_scope(&[root.join("p/F.cs")]).unwrap();
 
+        // Assert
         // Both projects scan the shared directory; `a` wins the tie.
         assert!(scopes.owned_by(&root.join("p/F.cs"), Some(&root.join("p/a.csproj"))));
         assert!(!scopes.owned_by(&root.join("p/F.cs"), Some(&root.join("p/b.csproj"))));
@@ -711,29 +749,31 @@ mod tests {
     /// their cached syntax tree.
     #[test]
     fn refresh_should_replace_changed_facts_and_reuse_unchanged_parses() {
-        let root = std::env::temp_dir().join(format!("rlt-csharp-refresh-{}", std::process::id()));
-        let _guard = Directory(root.clone());
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(root.join(".git"), "").unwrap();
+        // Arrange
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join(".git"), "").unwrap();
         let caller = root.join("A.cs");
         let helper = root.join("T.cs");
-        std::fs::write(&caller, "class A { public void Caller() { T.Helper(); } }").unwrap();
-        std::fs::write(&helper, "class T { void Helper() { throw new E(); } }").unwrap();
+        fs::write(&caller, "class A { public void Caller() { T.Helper(); } }").unwrap();
+        fs::write(&helper, "class T { void Helper() { throw new E(); } }").unwrap();
         let paths = [caller.clone(), helper.clone()];
         let mut cache = CSharpIndex::build(&paths).unwrap();
         let backend = crate::languages::backend_for("cs").unwrap();
-        let initial = backend.lint_indexed(cache.parsed(&caller).unwrap(), &cache.index);
+        let initial = backend.lint_indexed(cache.parsed(&caller).unwrap(), &cache.throws);
         let tree = cache
             .parsed(&caller)
             .unwrap()
             .syntax_tree()
             .root_node()
             .id();
-        std::fs::write(&helper, "class T { void Helper() {} }").unwrap();
 
+        // Act
+        fs::write(&helper, "class T { void Helper() {} }").unwrap();
         cache.refresh(&paths);
-        let refreshed = backend.lint_indexed(cache.parsed(&caller).unwrap(), &cache.index);
+        let refreshed = backend.lint_indexed(cache.parsed(&caller).unwrap(), &cache.throws);
 
+        // Assert
         assert!(initial.iter().any(|d| d.code == "DOC002"));
         assert!(!refreshed.iter().any(|d| d.code == "DOC002"));
         assert_eq!(
@@ -751,25 +791,27 @@ mod tests {
     /// even when the supplied inputs are relative paths.
     #[test]
     fn refresh_should_drop_deleted_source_facts_for_relative_inputs() {
-        let root = std::env::temp_dir().join(format!("rlt-csharp-relative-{}", std::process::id()));
-        let _guard = Directory(root.clone());
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(root.join(".git"), "").unwrap();
+        // Arrange
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join(".git"), "").unwrap();
         let caller = root.join("A.cs");
         let helper = root.join("T.cs");
-        std::fs::write(&caller, "class A { public void Caller() { T.Helper(); } }").unwrap();
-        std::fs::write(&helper, "class T { void Helper() { throw new E(); } }").unwrap();
+        fs::write(&caller, "class A { public void Caller() { T.Helper(); } }").unwrap();
+        fs::write(&helper, "class T { void Helper() { throw new E(); } }").unwrap();
 
         // Explicit CLI inputs arrive as given: relative to the cwd.
         let inputs = [path_from_cwd(&caller), path_from_cwd(&helper)];
         let mut cache = CSharpIndex::build(&inputs).unwrap();
         let backend = crate::languages::backend_for("cs").unwrap();
-        let initial = backend.lint_indexed(cache.parsed(&caller).unwrap(), &cache.index);
-        std::fs::remove_file(&helper).unwrap();
+        let initial = backend.lint_indexed(cache.parsed(&caller).unwrap(), &cache.throws);
 
+        // Act
+        fs::remove_file(&helper).unwrap();
         cache.refresh(&inputs);
-        let refreshed = backend.lint_indexed(cache.parsed(&caller).unwrap(), &cache.index);
+        let refreshed = backend.lint_indexed(cache.parsed(&caller).unwrap(), &cache.throws);
 
+        // Assert
         assert!(initial.iter().any(|d| d.code == "DOC002"));
         assert!(!refreshed.iter().any(|d| d.code == "DOC002"));
     }
@@ -794,13 +836,5 @@ mod tests {
             rel.push(part.as_os_str());
         }
         rel
-    }
-
-    struct Directory(PathBuf);
-
-    impl Drop for Directory {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
     }
 }

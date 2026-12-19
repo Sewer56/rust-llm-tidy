@@ -8,7 +8,6 @@ use crate::input as paths;
 use crate::languages::registry as langs;
 use crate::project::csharp::CSharpIndex;
 use crate::reporting::{FileReport, PostProcessFailure, RunReport};
-use crate::rules::lint::sole_caller::SoleCallerFindings;
 use crate::rules::registry as check;
 pub use buffer::tidy_source;
 pub use files::file_io;
@@ -129,65 +128,84 @@ pub fn run(options: &RunOptions, config: Option<&CompiledConfig>) -> anyhow::Res
     let included: Option<HashSet<String>> =
         (!options.include.is_empty()).then(|| options.include.iter().cloned().collect());
     let disabled: HashSet<String> = options.exclude.iter().cloned().collect();
-    let mut lint_context = lint_context::LintContext::new(config, options.all_lines);
-    // Classify doc locations once per run; the lint phase reuses them.
-    lint_context.classify_documentation(&paths);
-    report.warnings = lint_context.capture(&paths, options, included.as_ref(), &disabled)?;
+
+    // Recheck path policies after edits: atomic writes can replace symlinks.
+    let policy_for = |path: &Path| effective_policy(path, config, included.as_ref(), &disabled);
+    let mut context = lint_context::LintContext::new(config, options.all_lines);
+    context.classify_documentation(&paths);
+    report.warnings = context.capture(&paths, options, &policy_for)?;
     if paths.is_empty() {
         return Ok(report);
     }
-    let context = resolve_visibility(
-        &paths,
-        options,
-        config,
-        included.as_ref(),
-        &disabled,
-        &mut report.warnings,
-    );
 
+    // Discover projects before editing so setup errors never leave a partial run.
+    let visibility = resolve_visibility(&paths, options, &policy_for, &mut report.warnings);
     let parallel = should_parallelize(&paths);
-    let mut csharp = lints_may_run(included.as_ref(), &disabled)
-        .then(|| CSharpIndex::build(&paths))
-        .transpose()?;
+    let can_lint = lints_may_run(included.as_ref(), &disabled);
+    let has_csharp = can_lint
+        && paths
+            .iter()
+            .any(|path| paths::ext_in(path.extension().and_then(|e| e.to_str()), &["cs"]));
+    let mut csharp = has_csharp.then(|| CSharpIndex::build(&paths)).transpose()?;
 
-    report.files = mutate_inputs(
-        &paths,
-        parallel,
-        options,
-        included.as_ref(),
-        &disabled,
-        context.as_ref(),
-        &lint_context,
-    );
-
-    let (sole_caller, csharp_sole_caller) = cross_file_facts(
-        &mut csharp,
-        &paths,
-        options,
-        config,
-        included.as_ref(),
-        &disabled,
-        &mut report.warnings,
-    );
-    let lint = |file: &mut FileReport| {
-        if file.failure.is_some() {
-            return;
+    // Preserve input order in both execution modes.
+    let mutate = |path: &PathBuf| {
+        let mut file = FileReport {
+            path: path.clone(),
+            ..FileReport::default()
+        };
+        let policy = policy_for(path);
+        if let Err(error) = file_execution::mutate(
+            &mut file,
+            &policy,
+            visibility.as_ref(),
+            !options.apply,
+            &context,
+        ) {
+            file.fail(&error);
         }
 
-        let policy = effective_policy(&file.path, config, included.as_ref(), &disabled);
-        file_execution::lint(
-            file,
-            &policy,
-            &lint_context,
-            csharp.as_ref(),
-            sole_caller.as_ref(),
-            csharp_sole_caller.as_ref(),
-        );
+        file
     };
-    if parallel {
-        report.files.par_iter_mut().for_each(lint);
+    report.files = if parallel {
+        paths.par_iter().map(mutate).collect()
     } else {
-        report.files.iter_mut().for_each(lint);
+        paths.iter().map(mutate).collect()
+    };
+
+    // All mutations must finish before a lint reads facts from another file.
+    if can_lint {
+        if let Some(index) = &mut csharp {
+            index.refresh(&paths);
+        }
+
+        let rust_callers = (options.cargo_discovery
+            && sole_caller::selected(&paths, "rs", &policy_for))
+        .then(|| sole_caller::rust(&paths, &mut report.warnings));
+        let csharp_callers = csharp
+            .as_ref()
+            .filter(|_| sole_caller::selected(&paths, "cs", &policy_for))
+            .map(sole_caller::csharp);
+        let lint = |file: &mut FileReport| {
+            if file.failure.is_some() {
+                return;
+            }
+
+            let policy = policy_for(&file.path);
+            file_execution::lint(
+                file,
+                &policy,
+                &context,
+                csharp.as_ref(),
+                rust_callers.as_ref(),
+                csharp_callers.as_ref(),
+            );
+        };
+        if parallel {
+            report.files.par_iter_mut().for_each(lint);
+        } else {
+            report.files.iter_mut().for_each(lint);
+        }
     }
 
     collect_file_warnings(&mut report);
@@ -196,9 +214,10 @@ pub fn run(options: &RunOptions, config: Option<&CompiledConfig>) -> anyhow::Res
         && options.post_process
         && let Some(config) = config
     {
-        let processed = files::post_process_inputs(&mut report, lint_context.rules());
+        let processed = files::post_process_inputs(&mut report, context.rules());
         report.post_process_failures = run_post_process(config.post_process_steps(), &processed);
     }
+
     Ok(report)
 }
 
@@ -282,92 +301,6 @@ fn dedup_inputs(paths: Vec<PathBuf>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Resolve the crate-aware visibility context from the eligible Rust inputs.
-///
-/// Returns `None` when cargo discovery is off or no input selects `vis`, so
-/// processing falls back to standalone narrowing facts.
-fn resolve_visibility(
-    paths: &[PathBuf],
-    options: &RunOptions,
-    config: Option<&CompiledConfig>,
-    included: Option<&HashSet<String>>,
-    disabled: &HashSet<String>,
-    warnings: &mut Vec<String>,
-) -> Option<files::VisContext> {
-    if !options.cargo_discovery {
-        return None;
-    }
-
-    let profile = langs::profile_for("rs");
-    for path in paths {
-        if !paths::ext_in(path.extension().and_then(|ext| ext.to_str()), &["rs"]) {
-            continue;
-        }
-
-        let policy = effective_policy(path, config, included, disabled);
-        if !policy.skip && profile.op_enabled("vis", &policy.enabled, &policy.disabled) {
-            return files::resolve_vis_context(path, warnings);
-        }
-    }
-
-    None
-}
-
-/// Run the mutation phase; rayon or sequential, no cross-file facts yet.
-fn mutate_inputs(
-    paths: &[PathBuf],
-    parallel: bool,
-    options: &RunOptions,
-    included: Option<&HashSet<String>>,
-    disabled: &HashSet<String>,
-    context: Option<&files::VisContext>,
-    lint_context: &lint_context::LintContext<'_>,
-) -> Vec<FileReport> {
-    let mutate = |path: &PathBuf| {
-        let policy = effective_policy(path, lint_context.config, included, disabled);
-        let mut report = FileReport {
-            path: path.clone(),
-            ..FileReport::default()
-        };
-        if let Err(error) =
-            file_execution::mutate(&mut report, &policy, context, !options.apply, lint_context)
-        {
-            report.fail(&error);
-        }
-
-        report
-    };
-    if parallel {
-        paths.par_iter().map(mutate).collect()
-    } else {
-        paths.iter().map(mutate).collect()
-    }
-}
-
-/// Build the MOD004 Rust and C# facts once, post-mutation and pre-lint.
-fn cross_file_facts(
-    csharp: &mut Option<CSharpIndex>,
-    paths: &[PathBuf],
-    options: &RunOptions,
-    config: Option<&CompiledConfig>,
-    included: Option<&HashSet<String>>,
-    disabled: &HashSet<String>,
-    warnings: &mut Vec<String>,
-) -> (Option<SoleCallerFindings>, Option<SoleCallerFindings>) {
-    csharp.iter_mut().for_each(|index| index.refresh(paths));
-    let sole_caller =
-        sole_caller::sole_caller_findings(paths, options, config, included, disabled, warnings);
-    // The C# findings reuse the refreshed parses; no second closure parse.
-    let csharp_sole_caller = sole_caller::csharp_sole_caller_findings(
-        csharp.as_ref(),
-        paths,
-        config,
-        included,
-        disabled,
-    );
-    (sole_caller, csharp_sole_caller)
-}
-
 /// Resolve configuration and explicit selections before discovery or execution.
 fn effective_policy(
     path: &Path,
@@ -391,6 +324,35 @@ fn effective_policy(
         enabled.retain(|rule| !disabled.contains(rule));
     }
     policy
+}
+
+/// Resolve the crate-aware visibility context from the eligible Rust inputs.
+///
+/// Returns `None` when cargo discovery is off or no input selects `vis`, so
+/// processing falls back to standalone narrowing facts.
+fn resolve_visibility(
+    paths: &[PathBuf],
+    options: &RunOptions,
+    policy_for: &impl Fn(&Path) -> FilePolicy,
+    warnings: &mut Vec<String>,
+) -> Option<files::VisContext> {
+    if !options.cargo_discovery {
+        return None;
+    }
+
+    let profile = langs::profile_for("rs");
+    for path in paths {
+        if !paths::ext_in(path.extension().and_then(|ext| ext.to_str()), &["rs"]) {
+            continue;
+        }
+
+        let policy = policy_for(path);
+        if !policy.skip && profile.op_enabled("vis", &policy.enabled, &policy.disabled) {
+            return files::resolve_vis_context(path, warnings);
+        }
+    }
+
+    None
 }
 
 /// Fold each file's phase warnings into the report, prefixed by its path.
@@ -525,14 +487,7 @@ mod tests {
         // Facts straight from the shared parse cache.
         let inputs = [caller.clone(), lib.clone()];
         let index = crate::project::csharp::CSharpIndex::build(&inputs).unwrap();
-        let findings = sole_caller::csharp_sole_caller_findings(
-            Some(&index),
-            &inputs,
-            None,
-            None,
-            &HashSet::new(),
-        )
-        .expect("gates pass for a .cs input");
+        let findings = sole_caller::csharp(&index);
         Mod004Fixture {
             _dir: dir,
             target: caller,
@@ -591,6 +546,7 @@ mod tests {
     /// keeps the C# MOD004 gate closed.
     #[test]
     fn csharp_mod004_should_be_absent_when_config_disables_lints_group() {
+        // Arrange
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
         fs::write(
@@ -603,23 +559,16 @@ mod tests {
         fs::write(&caller, "class Runner { Widget value; }\n").unwrap();
         fs::write(&lib, "class Widget { }\n").unwrap();
 
-        // Arrange: the same shared parse cache the enabled path uses.
+        // Match the run's per-file policy.
         let config = crate::config::load_and_compile(&dir.join(".rust-llm-tidy.yml"))
             .expect("config compiles");
         let inputs = [caller, lib];
-        let index = crate::project::csharp::CSharpIndex::build(&inputs).unwrap();
 
-        // Act + assert: the per-file `lints` disable keeps the gate closed.
-        assert!(
-            sole_caller::csharp_sole_caller_findings(
-                Some(&index),
-                &inputs,
-                Some(&config),
-                None,
-                &HashSet::new(),
-            )
-            .is_none()
-        );
+        // Act
+        let selected = sole_caller::selected(&inputs, "cs", &|path| config.policy_for(path));
+
+        // Assert
+        assert!(!selected);
     }
 
     /// A read failure between phases revokes post-processing eligibility.

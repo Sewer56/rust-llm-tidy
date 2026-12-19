@@ -2,7 +2,7 @@
 
 use super::files::{self, VisContext};
 use super::lint_context::LintContext;
-use crate::config::{CompiledConfig, FilePolicy};
+use crate::config::{CompiledConfig, FilePolicy, SymbolLanguage};
 use crate::languages::{backend_for, registry as langs};
 use crate::project::csharp::CSharpIndex;
 use crate::reporting::FileReport;
@@ -24,15 +24,20 @@ pub(super) fn lint(
         return;
     }
 
+    // Only C# files can reuse a project parse. Looking up Rust or Python paths
+    // in that cache would canonicalize every miss, even in a mixed project.
+    let ext = report
+        .path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("");
+    let (index, callers) = match SymbolLanguage::for_extension(ext) {
+        Some(SymbolLanguage::Csharp) => (index, csharp_callers),
+        Some(SymbolLanguage::Rust) => (None, rust_callers),
+        None => (None, None),
+    };
     let disabled = lint_disabled_set(&policy.enabled, &policy.disabled, context.config);
-    match files::check_file(
-        &report.path,
-        &disabled,
-        context,
-        index,
-        rust_callers,
-        csharp_callers,
-    ) {
+    match files::check_file(&report.path, ext, &disabled, context, index, callers) {
         Ok((diagnostics, warnings)) => {
             // Keep only the survivors, not each file's pre-filter allocation.
             report.diagnostics.extend(diagnostics);

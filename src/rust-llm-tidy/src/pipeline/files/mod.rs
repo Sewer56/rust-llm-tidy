@@ -3,7 +3,6 @@
 use self::file_io as io;
 use crate::config::forbidden_character_rule::defaults;
 use crate::config::{CompiledConfig, CompiledSymbolRule, ModuleSizeConfig};
-use crate::input as paths;
 use crate::languages::backend_for;
 use crate::languages::registry as langs;
 use crate::project::csharp as csharp_index;
@@ -29,56 +28,64 @@ mod vis;
 /// Collect diagnostics and skipped-check warnings using refreshed project facts.
 pub(super) fn check_file(
     path: &Path,
+    ext: &str,
     disabled: &HashSet<String>,
-    lint_context: &super::lint_context::LintContext<'_>,
+    context: &super::lint_context::LintContext<'_>,
     index: Option<&csharp_index::CSharpIndex>,
-    sole_caller: Option<&check::sole_caller::SoleCallerFindings>,
-    csharp_sole_caller: Option<&check::sole_caller::SoleCallerFindings>,
+    callers: Option<&check::sole_caller::SoleCallerFindings>,
 ) -> anyhow::Result<(Vec<Diagnostic>, Vec<String>)> {
     let source =
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     let profile = langs::profile_for(ext);
-    let config = lint_context.config;
+    let config = context.config;
     let module_size = config.map(CompiledConfig::module_size).unwrap_or_default();
+    let changed = context.changed_lines(path, &source);
 
     let mut diagnostics = Vec::new();
     let mut warnings = Vec::new();
-    let mut observations = check::symbols::SymbolObservations::default();
-    if !disabled.contains(check::CODE_DUPLICATION) && lint_context.duplication_source(ext) {
-        diagnostics.extend(lint_context.duplication(path, &source));
+    let mut symbols = check::symbols::SymbolObservations::default();
+    if !disabled.contains(check::CODE_DUPLICATION) && context.duplication_source(ext) {
+        diagnostics.extend(context.duplication(&source, &changed));
     }
 
-    if profile.backend
+    let owned;
+    let parsed = if profile.backend
         && let Some(backend) = backend_for(ext)
     {
-        let owned;
-        let parsed = if let Some(parsed) = index.and_then(|i| i.parsed(path)) {
-            parsed
-        } else {
-            owned = backend
-                .parse(&source)
-                .with_context(|| format!("failed to parse {}", path.display()))?;
-            &owned
+        let parsed = match index.and_then(|i| i.parsed(path)) {
+            Some(parsed) => parsed,
+            None => {
+                owned = backend
+                    .parse(&source)
+                    .with_context(|| format!("failed to parse {}", path.display()))?;
+                &owned
+            }
         };
         diagnostics.extend(match index {
-            Some(index) => backend.lint_indexed(parsed, &index.index),
+            Some(index) => backend.lint_indexed(parsed, &index.throws),
             None => backend.lint(parsed),
         });
-        observations = lint_context.observe(parsed, ext, disabled)?;
+        symbols = context.observe(parsed, ext, disabled)?;
         if let Some(replacement) = forbidden_diagnostics_parsed(disabled, config, parsed, ext) {
             diagnostics.retain(|d| d.code != check::CODE_FORBIDDEN_CHARACTERS);
             diagnostics.extend(replacement);
         }
 
-        if !disabled.contains(check::CODE_SYM) {
-            let text =
-                check::symbols::text_regex::check(&source, ext, Some(parsed), lint_context.rules());
-            observations.hints.extend(text.hints);
-            warnings.extend(text.warnings);
-        }
+        Some(parsed)
+    } else {
+        None
+    };
 
-        if paths::ext_in(Some(ext), &["rs"]) && !disabled.contains(check::CODE_MOD005) {
+    if !disabled.contains(check::CODE_SYM) {
+        let text = check::symbols::text_regex::check(&source, ext, parsed, context.rules());
+        symbols.hints.extend(text.hints);
+        warnings.extend(text.warnings);
+    }
+
+    if let Some(parsed) = parsed
+        && ext.eq_ignore_ascii_case("rs")
+    {
+        if !disabled.contains(check::CODE_MOD005) {
             emit_mod005(&mut diagnostics, &mut warnings, path);
         }
 
@@ -86,25 +93,16 @@ pub(super) fn check_file(
             &mut diagnostics,
             parsed,
             path,
-            profile,
             module_size,
             config,
             disabled,
         );
-        emit_mod004(
-            &mut diagnostics,
-            ext,
-            path,
-            disabled,
-            sole_caller,
-            csharp_sole_caller,
-        );
     }
 
-    if !profile.backend && !disabled.contains(check::CODE_SYM) {
-        let text = check::symbols::text_regex::check(&source, ext, None, lint_context.rules());
-        observations.hints.extend(text.hints);
-        warnings.extend(text.warnings);
+    if !disabled.contains(check::CODE_MOD004)
+        && let Some(callers) = callers
+    {
+        diagnostics.extend_from_slice(callers.for_file(path));
     }
 
     if (profile.module_size == langs::ModuleSize::WholeFile
@@ -142,8 +140,7 @@ pub(super) fn check_file(
         diagnostics.retain(|d| !check::is_narration_marker(d));
     }
 
-    lint_context.filter(path, &source, observations, &mut diagnostics, disabled);
-
+    context.filter(path, &source, &changed, symbols, &mut diagnostics, disabled);
     Ok((diagnostics, warnings))
 }
 
@@ -283,15 +280,11 @@ fn check_rust_lengths(
     diagnostics: &mut Vec<Diagnostic>,
     parsed: &ParseResult,
     path: &Path,
-    profile: &langs::Profile,
     module_size: ModuleSizeConfig,
     config: Option<&CompiledConfig>,
     disabled: &HashSet<String>,
 ) {
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-    if profile.module_size == langs::ModuleSize::RustNonTest
-        && !disabled.contains(check::CODE_MODULE_SIZE)
-    {
+    if !disabled.contains(check::CODE_MODULE_SIZE) {
         diagnostics.extend(check::rust::mod001_module_size::check_with_options(
             parsed,
             path,
@@ -302,7 +295,7 @@ fn check_rust_lengths(
         ));
     }
 
-    if paths::ext_in(Some(ext), &["rs"]) && !disabled.contains(check::CODE_LEN001) {
+    if !disabled.contains(check::CODE_LEN001) {
         let method_length = config
             .map(CompiledConfig::method_length)
             .unwrap_or_default();
@@ -310,31 +303,6 @@ fn check_rust_lengths(
             parsed,
             method_length.max_lines,
         ));
-    }
-}
-
-/// Emit this file's share of the precomputed MOD004 findings.
-///
-/// The pipeline precomputes the crate-level Rust findings and the C#
-/// project-closure findings once per run. They anchor at the caller's
-/// file; this seam emits that share behind the disabled gate.
-fn emit_mod004(
-    diagnostics: &mut Vec<Diagnostic>,
-    ext: &str,
-    path: &Path,
-    disabled: &HashSet<String>,
-    sole_caller: Option<&check::sole_caller::SoleCallerFindings>,
-    csharp_sole_caller: Option<&check::sole_caller::SoleCallerFindings>,
-) {
-    let gates: &[(&str, Option<&check::sole_caller::SoleCallerFindings>)] =
-        &[("rs", sole_caller), ("cs", csharp_sole_caller)];
-    for &(extension, findings) in gates {
-        if paths::ext_in(Some(ext), &[extension])
-            && !disabled.contains(check::CODE_MOD004)
-            && let Some(findings) = findings
-        {
-            diagnostics.extend(findings.for_file(path).iter().cloned());
-        }
     }
 }
 
