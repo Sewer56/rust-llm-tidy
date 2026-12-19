@@ -94,23 +94,21 @@ pub(super) fn top_level_enums(parsed: &ParseResult) -> Vec<DeclaredEnum<'_>> {
     let root = parsed.syntax_tree().root_node();
 
     let mut enums = Vec::new();
-    for i in 0..root.named_child_count() as u32 {
-        let Some(node) = root.named_child(i) else {
-            continue;
-        };
+    let mut cursor = root.walk();
+    for node in root.named_children(&mut cursor) {
         if node.kind() != "enum_item" {
             continue;
         }
-        let Some(name) = node
+
+        if let Some(name) = node
             .child_by_field_name("name")
             .and_then(|n| n.utf8_text(bytes).ok())
-        else {
-            continue;
-        };
-        enums.push(DeclaredEnum {
-            name,
-            variants: declared_variants(node, bytes),
-        });
+        {
+            enums.push(DeclaredEnum {
+                name,
+                variants: declared_variants(node, bytes),
+            });
+        }
     }
 
     enums.sort_unstable_by(|a, b| a.name.cmp(b.name));
@@ -150,22 +148,12 @@ fn declared_variants<'a>(enum_item: Node<'_>, bytes: &'a [u8]) -> Vec<&'a str> {
         return Vec::new();
     };
 
-    let mut variants = Vec::new();
-    for i in 0..list.named_child_count() as u32 {
-        let Some(variant) = list.named_child(i) else {
-            continue;
-        };
-        if variant.kind() != "enum_variant" {
-            continue;
-        }
-        if let Some(name) = variant
-            .child_by_field_name("name")
-            .and_then(|n| n.utf8_text(bytes).ok())
-        {
-            variants.push(name);
-        }
-    }
-    variants
+    let mut cursor = list.walk();
+    list.named_children(&mut cursor)
+        .filter(|node| node.kind() == "enum_variant")
+        .filter_map(|node| node.child_by_field_name("name"))
+        .filter_map(|name| name.utf8_text(bytes).ok())
+        .collect()
 }
 
 /// The variant named by link content `inner` when it targets `enum_name`
