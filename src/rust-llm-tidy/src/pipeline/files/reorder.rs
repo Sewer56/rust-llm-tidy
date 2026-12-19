@@ -9,7 +9,6 @@ use crate::rules::lint as check;
 use crate::rules::transform::reorder;
 use crate::source::preservation as safety;
 use anyhow::Context;
-use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
@@ -36,13 +35,8 @@ use std::path::Path;
 pub(crate) fn reorder_file(
     path: &Path,
     dry_run: bool,
-    disabled: &HashSet<String>,
     rules: &[CompiledSymbolRule],
 ) -> anyhow::Result<Vec<Change>> {
-    if disabled.contains("reorder") {
-        return Ok(Vec::new());
-    }
-
     let source =
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
 

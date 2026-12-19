@@ -1,8 +1,4 @@
-//! The validated, glob-compiled config that answers runtime policy queries.
-//!
-//! # Module map
-//!
-//! - `load`: read, validate, and compile a config file into [`CompiledConfig`]
+//! Resolve file policies from a validated configuration.
 
 // `load` is `pub(super)` so sibling `config` unit tests can reuse its
 // `compile` fixture helper; `compiled` itself stays private.
@@ -205,82 +201,61 @@ impl CompiledConfig {
         self.method_length.unwrap_or_default()
     }
 
-    /// Test-only accessor for the canonicalized config directory. Used by the
-    /// unit tests to reconstruct resolved paths matching `policy_for`.
-    ///
-    /// # Returns
-    ///
-    /// The resolved absolute config directory the patterns resolve against.
-    #[cfg(test)]
-    pub fn config_dir_canonical_for_test(&self) -> &Path {
-        &self.config_dir
-    }
-
-    /// Compute the [`FilePolicy`] for `file`.
-    ///
-    /// `file` is canonicalized, the `config_dir` prefix is stripped, and the
-    /// relative path is tested against every compiled glob set. A file outside
-    /// `config_dir` (prefix strip fails) returns an empty policy.
+    /// Match the resolved file path against config-relative globs.
+    /// Symlinks match by target, not by link name.
     ///
     /// # Arguments
     ///
-    /// - `file` - the file path to resolve a policy for; canonicalized before
-    ///   the `config_dir` prefix is stripped.
+    /// - `file`: absolute path or path relative to the working directory
     ///
     /// # Returns
     ///
-    /// The matched policy; an empty policy when `file` cannot be resolved or
-    /// lies outside `config_dir`.
+    /// The matched [`FilePolicy`], or the default policy for an unresolved
+    /// path or a file outside the configuration directory.
     pub fn policy_for(&self, file: &Path) -> FilePolicy {
-        let Ok(canon) = file.canonicalize() else {
-            return FilePolicy::default();
+        let canon = match file.canonicalize() {
+            Ok(path) => path,
+            Err(_) => return FilePolicy::default(),
         };
-        let Some(rel) = canon.strip_prefix(&self.config_dir).ok() else {
-            return FilePolicy::default();
+        let relative = match canon.strip_prefix(&self.config_dir) {
+            Ok(path) => path.to_string_lossy(),
+            Err(_) => return FilePolicy::default(),
         };
-        let rel_str = rel.to_string_lossy();
-        let mut policy = FilePolicy::default();
-        if self.exclude_files_set.is_match(&*rel_str) {
-            policy.skip = true;
-        }
-        let matched_include: HashSet<String> = self
-            .include_groups
-            .iter()
-            .filter(|g| g.set.is_match(&*rel_str))
-            .flat_map(|g| g.rules.iter().cloned())
-            .collect();
-        let matched_exclude: HashSet<String> = self
-            .exclude_groups
-            .iter()
-            .filter(|g| g.set.is_match(&*rel_str))
-            .flat_map(|g| g.rules.iter().cloned())
-            .collect();
-        if !self.include_groups.is_empty() {
-            // Whitelist mode: a file matching NO include group runs nothing.
-            policy.enabled = Some(matched_include);
+        let matching_rules = |groups: &[CompiledRuleGroup]| -> HashSet<String> {
+            groups
+                .iter()
+                .filter(|group| group.set.is_match(&*relative))
+                .flat_map(|group| group.rules.iter().cloned())
+                .collect()
+        };
+        let mut policy = FilePolicy {
+            skip: self.exclude_files_set.is_match(&*relative),
+            ..FilePolicy::default()
+        };
+        if self.include_groups.is_empty() {
+            policy.disabled = matching_rules(&self.exclude_groups);
         } else {
-            // Blacklist/default mode: disable matched_exclude rules.
-            policy.disabled = matched_exclude;
-            policy.enabled = None;
+            // An unmatched include list runs nothing, not the defaults.
+            policy.enabled = Some(matching_rules(&self.include_groups));
         }
+
         policy
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::load::compile;
+    use super::load::{compile, compile_fixture};
 
     /// `MOD003` resolves as a rule name in both whitelist and blacklist
     /// groups.
     #[test]
     fn mod003_should_be_valid_in_rule_groups() {
-        let include = compile(
+        let (include, dir) = compile_fixture(
             "include:\n  - paths: [\"lib.rs\"]\n    rules: [\"MOD003\"]\n",
             &[("lib.rs", "pub fn x() {}\n")],
         );
-        let dir = include.config_dir_canonical_for_test();
-        let policy = include.policy_for(&dir.join("lib.rs"));
+        let policy = include.policy_for(&dir.path().join("lib.rs"));
         assert!(
             policy
                 .enabled
@@ -289,12 +264,11 @@ mod tests {
             "include should enable MOD003: {policy:?}"
         );
 
-        let exclude = compile(
+        let (exclude, dir) = compile_fixture(
             "exclude:\n  - paths: [\"lib.rs\"]\n    rules: [\"MOD003\"]\n",
             &[("lib.rs", "pub fn x() {}\n")],
         );
-        let dir = exclude.config_dir_canonical_for_test();
-        let policy = exclude.policy_for(&dir.join("lib.rs"));
+        let policy = exclude.policy_for(&dir.path().join("lib.rs"));
         assert!(
             policy.disabled.contains("MOD003"),
             "exclude should disable MOD003: {policy:?}"
@@ -303,13 +277,11 @@ mod tests {
 
     #[test]
     fn policy_for_matches_relative_path() {
-        let cc = compile(
+        let (cc, dir) = compile_fixture(
             "exclude_files:\n  - \"src/lib.rs\"\nexclude:\n  - paths: [\"src/lib.rs\"]\n    rules: [\"links\"]\n",
             &[("src/lib.rs", "pub fn example() {}\n")],
         );
-        // Re-open the same path the compile helper used to canonicalize.
-        let dir = cc.config_dir_canonical_for_test();
-        let lib = dir.join("src").join("lib.rs");
+        let lib = dir.path().join("src/lib.rs");
         let policy = cc.policy_for(&lib);
         assert!(policy.skip, "exclude_files should mark the file skipped");
         assert!(
@@ -326,14 +298,11 @@ mod tests {
         );
         // A file that exists but is outside the config dir yields an empty
         // policy via the strip_prefix failure path (canonicalize succeeds).
-        let outside_dir =
-            std::env::temp_dir().join(format!("rlt-cfg-outside-dir-{}", std::process::id()));
-        std::fs::create_dir_all(&outside_dir).unwrap();
-        let outside = outside_dir.join("outside.rs");
+        let outside_dir = tempfile::tempdir().unwrap();
+        let outside = outside_dir.path().join("outside.rs");
         std::fs::write(&outside, "pub fn x() {}\n").unwrap();
         let policy = cc.policy_for(&outside);
         assert!(!policy.skip);
         assert!(policy.disabled.is_empty());
-        let _ = std::fs::remove_dir_all(&outside_dir);
     }
 }

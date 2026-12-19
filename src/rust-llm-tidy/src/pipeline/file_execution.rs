@@ -1,8 +1,8 @@
-//! Per-file execution: one mutation or one lint phase per call.
+//! Apply transformations and lint each file against refreshed project facts.
 
-use super::effective_policy;
 use super::files::{self, VisContext};
-use crate::config::{CompiledConfig, FilePolicy, MethodLengthConfig, ModuleSizeConfig};
+use super::lint_context::LintContext;
+use crate::config::{CompiledConfig, FilePolicy};
 use crate::languages::{backend_for, registry as langs};
 use crate::project::csharp::CSharpIndex;
 use crate::reporting::FileReport;
@@ -11,193 +11,72 @@ use crate::rules::registry as check;
 use std::collections::HashSet;
 use std::path::Path;
 
-/// One file's resolved lint gate: its MOD001/LEN001 thresholds plus whether
-/// the lint phase dispatches.
-struct LintGate {
-    /// Resolved MOD001 eligibility and counting options.
-    module_size: ModuleSizeConfig,
-
-    /// Resolved LEN001 `max_lines` threshold.
-    method_length: MethodLengthConfig,
-
-    /// Whether linting runs for the file under the active selection.
-    lints_on: bool,
-}
-
-/// Whether the resolved file policy permits a lint phase at all.
-pub(super) fn lints_enabled(
-    path: &Path,
-    context: &super::lint_context::LintContext<'_>,
+/// Record lint findings or revoke post-processing if the check fails.
+pub(super) fn lint(
+    report: &mut FileReport,
     policy: &FilePolicy,
-) -> bool {
-    let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
-    !policy.skip
-        && (lint_gate(
-            context.config,
-            langs::profile_for(ext),
-            &policy.enabled,
-            &policy.disabled,
-        )
-        .lints_on
-            || context.duplication_enabled(ext, &policy.enabled, &policy.disabled))
-}
-
-/// Process one mutation or lint phase, retaining changes and findings.
-///
-/// - `dry_run`: preview without writing source
-/// - `phase`: `(prior mutation output, C# index, Rust MOD004 findings,
-///   C# MOD004 findings)`, every element optional
-///
-/// An absent prior output selects mutations. A present output selects linting.
-/// Refresh shared facts after all mutations and before dispatching lint phases.
-///
-/// Shared state is read-only; each file mutates only its own path (atomic
-/// write), so safe to run on one rayon thread per file.
-///
-/// Inputs were deduped before dispatch, so no two tasks touch the same inode
-/// even under aliases.
-pub(super) fn process_one(
-    path: &Path,
-    cli_include: Option<&HashSet<String>>,
-    cli_disabled: &HashSet<String>,
-    ctx: Option<&VisContext>,
-    dry_run: bool,
-    phase: (
-        Option<FileReport>,
-        Option<&CSharpIndex>,
-        Option<&SoleCallerFindings>,
-        Option<&SoleCallerFindings>,
-    ),
-    lint_context: &super::lint_context::LintContext<'_>,
-) -> FileReport {
-    let config = lint_context.config;
-    let (prior, index, sole_caller, csharp_sole_caller) = phase;
-    let lint_phase = prior.is_some();
-    let mut out = prior.unwrap_or_else(|| FileReport {
-        path: path.to_path_buf(),
-        ..FileReport::default()
-    });
-    let policy = effective_policy(path, config, cli_include, cli_disabled);
-    if policy.skip {
-        // Excluded files are never mutated or post-processed.
-        return out;
+    context: &LintContext<'_>,
+    index: Option<&CSharpIndex>,
+    rust_callers: Option<&SoleCallerFindings>,
+    csharp_callers: Option<&SoleCallerFindings>,
+) {
+    if !lints_enabled(&report.path, context, policy) {
+        return;
     }
 
-    let enabled = &policy.enabled;
-    let disabled = &policy.disabled;
+    let disabled = lint_disabled_set(&policy.enabled, &policy.disabled, context.config);
+    match files::check_file(
+        &report.path,
+        &disabled,
+        context,
+        index,
+        rust_callers,
+        csharp_callers,
+    ) {
+        Ok((diagnostics, warnings)) => {
+            // Keep only the survivors, not each file's pre-filter allocation.
+            report.diagnostics.extend(diagnostics);
+            report.warnings = warnings;
+        }
+        Err(error) => report.fail(&error),
+    }
+}
+
+/// Shared by pre-mutation snapshot capture and post-mutation linting.
+pub(super) fn lints_enabled(path: &Path, context: &LintContext<'_>, policy: &FilePolicy) -> bool {
+    if policy.skip || policy.disabled.contains("lints") {
+        return false;
+    }
+
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     let profile = langs::profile_for(ext);
-    // A fix op qualifies its file for post-processing whenever the profile
-    // allows it.
+    let enabled = &policy.enabled;
+    let disabled = &policy.disabled;
 
-    // An AST op also needs the profile's `backend` tier and a
-    // backend registered in the language registry (Rust today).
-    let backend = backend_for(ext);
-    let ast_op_on = |op: &str| {
-        profile.backend
-            && profile.op_enabled(op, enabled, disabled)
-            && backend.is_some_and(|b| b.ast_ops().contains(&op))
-    };
-    let should_post_process = post_process_enabled(profile, enabled, disabled, ast_op_on);
+    // File-only exceptions: data files can opt into MOD001, and explicitly
+    // declared source extensions can run DUP001 without a language profile.
+    let non_code_size = profile.module_size == langs::ModuleSize::NonCode
+        && context
+            .config
+            .is_some_and(|c| c.module_size().include_non_code)
+        && !disabled.contains(check::CODE_MODULE_SIZE)
+        && enabled
+            .as_ref()
+            .is_none_or(|set| set.contains("lints") || set.contains(check::CODE_MODULE_SIZE));
 
-    // Fix auto-fixable formatting (tables, fences, links) via fix_file.
-    if !lint_phase
-        && (profile.op_enabled("tables", enabled, disabled)
-            || profile.op_enabled("fences", enabled, disabled)
-            || profile.op_enabled("links", enabled, disabled))
-    {
-        // Resolve the link-hoist threshold by the file's extension (1 when no
-        // config), so a single per-file value reaches fix_file.
-        let links_min = config.map_or(1, |c| c.links_min_occurrences_for(ext));
-        match files::fix_file(
-            path,
-            dry_run,
-            profile,
-            enabled,
-            disabled,
-            links_min,
-            lint_context.rules(),
-        ) {
-            Ok(found) => out.changes.extend(found),
-            Err(e) => {
-                out.fail(&e);
-                return out;
-            }
-        }
-    }
-
-    // Reorder next (fixes ordering).
-    if !lint_phase && ast_op_on("reorder") {
-        match files::reorder_file(path, dry_run, disabled, lint_context.rules()) {
-            Ok(found) => out.changes.extend(found),
-            Err(e) => {
-                out.fail(&e);
-                return out;
-            }
-        }
-    }
-    // Narrow visibility next (fixes misleading bare `pub` inside
-    // restricted-visibility inline modules).
-    if !lint_phase && ast_op_on("vis") {
-        match files::vis_file(path, dry_run, ctx, disabled, lint_context.rules()) {
-            Ok(found) => out.changes.extend(found),
-            Err(e) => {
-                out.fail(&e);
-                return out;
-            }
-        }
-    }
-    // Space members last, after reorder and visibility have finished.
-    if !lint_phase && ast_op_on("spacing") {
-        match files::spacing_file(path, dry_run, lint_context.rules()) {
-            Ok(found) => out.changes.extend(found),
-            Err(e) => {
-                out.fail(&e);
-                return out;
-            }
-        }
-    }
-    let gate = lint_gate(config, profile, enabled, disabled);
-    if lint_phase && (gate.lints_on || lint_context.duplication_enabled(ext, enabled, disabled)) {
-        let lint_disabled = lint_disabled_set(enabled, disabled, config);
-        match files::check_file(
-            path,
-            &lint_disabled,
-            config.is_none_or(CompiledConfig::suppress_in_release_notes),
-            gate.module_size,
-            gate.method_length,
-            lint_context,
-            index,
-            sole_caller,
-            csharp_sole_caller,
-        ) {
-            Ok((found, warnings)) => {
-                out.diagnostics.extend(found);
-                out.warnings.extend(warnings);
-            }
-            Err(e) => {
-                out.fail(&e);
-                return out;
-            }
-        }
-    }
-
-    if should_post_process {
-        out.processed = true;
-    }
-    out
+    non_code_size
+        || super::profile_lints_enabled(profile, enabled, disabled)
+        || context.duplication_enabled(ext, enabled, disabled)
 }
 
-/// Resolve the disabled lint codes for the lint phase under the active
-/// selection.
+/// Resolve the disabled lint codes for the active selection.
 pub(super) fn lint_disabled_set(
     enabled: &Option<HashSet<String>>,
     disabled: &HashSet<String>,
     config: Option<&CompiledConfig>,
 ) -> HashSet<String> {
     match enabled {
-        // In whitelist mode without `lints` in the set, only whitelisted
-        // lint codes should run; disable the rest.
+        // Without the group, only explicitly selected codes run.
         Some(set) if !set.contains("lints") => check::LINT_CODES
             .iter()
             .filter(|c| !set.contains(**c))
@@ -215,55 +94,72 @@ pub(super) fn lint_disabled_set(
             if !narration_enabled {
                 codes.insert(check::CODE_PASSIVE_NARRATION.to_string());
             }
+
             codes
         }
     }
 }
 
-/// Resolve the lint gate for one file: config-or-default thresholds and the
-/// selection/profile conditions deciding whether `lints` runs.
-fn lint_gate(
-    config: Option<&CompiledConfig>,
-    profile: &langs::Profile,
-    enabled: &Option<HashSet<String>>,
-    disabled: &HashSet<String>,
-) -> LintGate {
-    // The non-code size opt-in admits supported data formats to MOD001 only.
-    let module_size = config.map_or_else(ModuleSizeConfig::default, CompiledConfig::module_size);
-    let method_length =
-        config.map_or_else(MethodLengthConfig::default, CompiledConfig::method_length);
-    let non_code_size_on = module_size.include_non_code
-        && profile.module_size == langs::ModuleSize::NonCode
-        && !disabled.contains(check::CODE_MODULE_SIZE)
-        && enabled
-            .as_ref()
-            .is_none_or(|set| set.contains("lints") || set.contains(check::CODE_MODULE_SIZE));
-    let lints_on = !disabled.contains("lints")
-        && (non_code_size_on
-            || match enabled {
-                Some(set) => {
-                    (set.contains("lints") || check::LINT_CODES.iter().any(|c| set.contains(*c)))
-                        && profile.allows("lints")
-                }
-                None => profile.op_enabled("lints", enabled, disabled),
-            });
-    LintGate {
-        module_size,
-        method_length,
-        lints_on,
+/// Record each pass immediately so a later failure keeps earlier changes.
+/// Each pass reads the current file, which stays unchanged in preview mode.
+pub(super) fn mutate(
+    report: &mut FileReport,
+    policy: &FilePolicy,
+    visibility: Option<&VisContext>,
+    dry_run: bool,
+    context: &LintContext<'_>,
+) -> anyhow::Result<()> {
+    if policy.skip {
+        return Ok(());
     }
-}
 
-/// Mark a file for post-processing when at least one fix can run on it.
-#[inline]
-fn post_process_enabled(
-    profile: &langs::Profile,
-    enabled: &Option<HashSet<String>>,
-    disabled: &HashSet<String>,
-    ast_op_on: impl Fn(&str) -> bool,
-) -> bool {
-    ["tables", "fences", "links"]
-        .iter()
-        .any(|op| profile.op_enabled(op, enabled, disabled))
-        || ["reorder", "vis", "spacing"].iter().any(|op| ast_op_on(op))
+    let path = &report.path;
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let profile = langs::profile_for(ext);
+    let backend = backend_for(ext);
+    let enabled = |op| profile.op_enabled(op, &policy.enabled, &policy.disabled);
+    let ast_enabled =
+        |op| profile.backend && enabled(op) && backend.is_some_and(|b| b.ast_ops().contains(&op));
+    let fix = ["tables", "fences", "links"].into_iter().any(enabled);
+    let reorder = ast_enabled("reorder");
+    let vis = ast_enabled("vis");
+    let spacing = ast_enabled("spacing");
+    let rules = context.rules();
+
+    if fix {
+        let links_min = context
+            .config
+            .map_or(1, |c| c.links_min_occurrences_for(ext));
+        report.changes.extend(files::fix_file(
+            path,
+            dry_run,
+            profile,
+            &policy.enabled,
+            &policy.disabled,
+            links_min,
+            rules,
+        )?);
+    }
+
+    if reorder {
+        report
+            .changes
+            .extend(files::reorder_file(path, dry_run, rules)?);
+    }
+
+    if vis {
+        report
+            .changes
+            .extend(files::vis_file(path, dry_run, visibility, rules)?);
+    }
+
+    if spacing {
+        report
+            .changes
+            .extend(files::spacing_file(path, dry_run, rules)?);
+    }
+
+    // Even a clean file qualifies for post-processing if a transform ran.
+    report.processed = fix || reorder || vis || spacing;
+    Ok(())
 }

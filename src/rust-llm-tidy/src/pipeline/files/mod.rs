@@ -1,9 +1,8 @@
-//! File-level checks and fixes; project-aware visibility lives in [`vis`],
-//! item reordering in [`reorder`], member spacing in [`spacing`].
+//! Check and transform individual files.
 
 use self::file_io as io;
 use crate::config::forbidden_character_rule::defaults;
-use crate::config::{CompiledConfig, CompiledSymbolRule, MethodLengthConfig, ModuleSizeConfig};
+use crate::config::{CompiledConfig, CompiledSymbolRule, ModuleSizeConfig};
 use crate::input as paths;
 use crate::languages::backend_for;
 use crate::languages::registry as langs;
@@ -27,38 +26,10 @@ mod reorder;
 mod spacing;
 mod vis;
 
-/// Check a single source file and return its lint diagnostics.
-///
-/// Returns diagnostics and skipped-check warnings for the file report.
-///
-/// The profile decides which passes run: parser-driven checks need a
-/// registered backend; text lints source TEXT* per tier. MOD001 counts whole
-/// eligible non-Rust files without requiring a parser.
-///
-/// DUP001 reads raw source with complete remapped queries before scope filtering.
-/// MOD005 reads Rust module directory entries; unreadable layout warns and skips.
-///
-/// - `path`: source file to check
-/// - `disabled`: diagnostic codes to suppress
-/// - `suppress_in_release_notes`: resolved
-///   `passive_narration.suppress_in_release_notes` setting
-/// - `module_size`: resolved MOD001 eligibility and counting options
-/// - `method_length`: resolved LEN001 `max_lines` threshold
-/// - `lint_context`: compiled hints, exclusion policies and reporting scopes
-/// - `index`: refreshed C# facts and cached parses for this run
-/// - `sole_caller` / `csharp_sole_caller`: precomputed MOD004 findings
-///   grouped by anchor file; `None` when the run skipped building them
-///
-/// # Errors
-/// Returns an error when reading source or constructing its syntax tree fails,
-/// or declaration policies encounter syntax errors or missing tokens.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn check_file(
+/// Collect diagnostics and skipped-check warnings using refreshed project facts.
+pub(super) fn check_file(
     path: &Path,
     disabled: &HashSet<String>,
-    suppress_in_release_notes: bool,
-    module_size: ModuleSizeConfig,
-    method_length: MethodLengthConfig,
     lint_context: &super::lint_context::LintContext<'_>,
     index: Option<&csharp_index::CSharpIndex>,
     sole_caller: Option<&check::sole_caller::SoleCallerFindings>,
@@ -68,6 +39,8 @@ pub(crate) fn check_file(
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     let profile = langs::profile_for(ext);
+    let config = lint_context.config;
+    let module_size = config.map(CompiledConfig::module_size).unwrap_or_default();
 
     let mut diagnostics = Vec::new();
     let mut warnings = Vec::new();
@@ -75,6 +48,7 @@ pub(crate) fn check_file(
     if !disabled.contains(check::CODE_DUPLICATION) && lint_context.duplication_source(ext) {
         diagnostics.extend(lint_context.duplication(path, &source));
     }
+
     if profile.backend
         && let Some(backend) = backend_for(ext)
     {
@@ -92,28 +66,29 @@ pub(crate) fn check_file(
             None => backend.lint(parsed),
         });
         observations = lint_context.observe(parsed, ext, disabled)?;
-        if let Some(replacement) =
-            forbidden_diagnostics_parsed(disabled, lint_context.config, parsed, ext)
-        {
+        if let Some(replacement) = forbidden_diagnostics_parsed(disabled, config, parsed, ext) {
             diagnostics.retain(|d| d.code != check::CODE_FORBIDDEN_CHARACTERS);
             diagnostics.extend(replacement);
         }
+
         if !disabled.contains(check::CODE_SYM) {
             let text =
                 check::symbols::text_regex::check(&source, ext, Some(parsed), lint_context.rules());
             observations.hints.extend(text.hints);
             warnings.extend(text.warnings);
         }
+
         if paths::ext_in(Some(ext), &["rs"]) && !disabled.contains(check::CODE_MOD005) {
             emit_mod005(&mut diagnostics, &mut warnings, path);
         }
-        mod001_len001_seam_checks(
+
+        check_rust_lengths(
             &mut diagnostics,
             parsed,
             path,
             profile,
             module_size,
-            method_length,
+            config,
             disabled,
         );
         emit_mod004(
@@ -151,16 +126,19 @@ pub(crate) fn check_file(
         }
         langs::TextLints::Ast | langs::TextLints::None => {}
     }
+
     diagnostics.retain(|d| !disabled.contains(d.code));
     if !profile.backend
         && let Some(replacement) =
-            forbidden_diagnostics_text(disabled, lint_context.config, &source, ext, profile)
+            forbidden_diagnostics_text(disabled, config, &source, ext, profile)
     {
         diagnostics.retain(|d| d.code != check::CODE_FORBIDDEN_CHARACTERS);
         diagnostics.extend(replacement);
     }
 
-    if suppress_in_release_notes && is_release_or_migration_note(path) {
+    if config.is_none_or(CompiledConfig::suppress_in_release_notes)
+        && is_release_or_migration_note(path)
+    {
         diagnostics.retain(|d| !check::is_narration_marker(d));
     }
 
@@ -300,18 +278,14 @@ fn emit_mod005(diagnostics: &mut Vec<Diagnostic>, warnings: &mut Vec<String>, pa
     }
 }
 
-/// Run the parser-seam checks MOD001 and LEN001 for one file.
-///
-/// Both need the path or a config threshold that never reach
-/// `LanguageBackend::lint`, so they run at this seam. LEN001 walks the
-/// retained Rust tree only.
-fn mod001_len001_seam_checks(
+/// MOD001 and LEN001 need the file path or limits unavailable to backend lints.
+fn check_rust_lengths(
     diagnostics: &mut Vec<Diagnostic>,
     parsed: &ParseResult,
     path: &Path,
     profile: &langs::Profile,
     module_size: ModuleSizeConfig,
-    method_length: MethodLengthConfig,
+    config: Option<&CompiledConfig>,
     disabled: &HashSet<String>,
 ) {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -327,7 +301,11 @@ fn mod001_len001_seam_checks(
             module_size.exclude_module_headers,
         ));
     }
+
     if paths::ext_in(Some(ext), &["rs"]) && !disabled.contains(check::CODE_LEN001) {
+        let method_length = config
+            .map(CompiledConfig::method_length)
+            .unwrap_or_default();
         diagnostics.extend(check::rust::len001_method_length::check(
             parsed,
             method_length.max_lines,

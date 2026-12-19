@@ -166,7 +166,7 @@ pub fn tidy_source<'a>(
     }
 
     let mut warnings = Vec::new();
-    let diagnostics = if lints_enabled(profile, &enabled, &disabled) {
+    let diagnostics = if super::profile_lints_enabled(profile, &enabled, &disabled) {
         lint_buffer(
             &output,
             ext,
@@ -319,24 +319,6 @@ pub(super) fn fix_source_protected<'a>(
     } else {
         (Cow::Borrowed(source), changes)
     }
-}
-
-/// Resolve the lint group and individual-code selections against language
-/// capabilities.
-fn lints_enabled(
-    profile: &registry::Profile,
-    enabled: &Option<HashSet<String>>,
-    disabled: &HashSet<String>,
-) -> bool {
-    !disabled.contains("lints")
-        && match enabled {
-            Some(set) => {
-                profile.allows("lints")
-                    && (set.contains("lints")
-                        || lint::LINT_CODES.iter().any(|code| set.contains(*code)))
-            }
-            None => profile.op_enabled("lints", enabled, disabled),
-        }
 }
 
 /// Lint the transformed buffer, appending run warnings to `warnings`.

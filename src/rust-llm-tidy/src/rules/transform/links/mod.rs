@@ -300,24 +300,15 @@ fn rewrite_markdown<'a>(
     for (seg_start, segment) in line_segments(input) {
         let (content, term) = split_terminator(segment);
         let (_, body) = strip_comment_prefix(content, prefixes);
-        if step_fence(&mut fence_stack, body) {
+        let fence_delim = step_fence(&mut fence_stack, body);
+        if fence_delim || !fence_stack.is_empty() || !body.contains('[') {
             if let Some(o) = out.as_mut() {
                 o.push_str(segment);
             }
+
             continue;
         }
-        if !fence_stack.is_empty() {
-            if let Some(o) = out.as_mut() {
-                o.push_str(segment);
-            }
-            continue;
-        }
-        if !body.contains('[') {
-            if let Some(o) = out.as_mut() {
-                o.push_str(segment);
-            }
-            continue;
-        }
+
         match rewrite_links("", body, term, hoist_set) {
             Some(rewritten) => {
                 let o = ensure_output(&mut out, input, seg_start);
@@ -1233,6 +1224,22 @@ pub fn f() {
         );
         assert!(pairs.is_empty());
         assert_eq!(&*out, rust);
+    }
+
+    #[test]
+    fn counted_links_should_skip_fenced_copies() {
+        // Arrange
+        let input = "[A](http://x)\n```text\n[A](http://x)\n```\nplain\n[A](http://x)\n";
+
+        // Act
+        let (out, pairs) = fix_links(input, RUST_DOC, 2);
+
+        // Assert
+        assert_eq!(
+            out,
+            "[A]\n```text\n[A](http://x)\n```\nplain\n[A]\n\n[A]: http://x\n"
+        );
+        assert_eq!(pairs, [("[A](http://x)".into(), "[A]".into())]);
     }
 
     #[test]

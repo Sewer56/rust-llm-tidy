@@ -1,18 +1,7 @@
-//! Coordinate file transformations, project facts and linting without terminal
-//! output.
+//! Coordinate transformations and linting.
 //!
-//! # Module map
-//!
-//! - this file: `run`, `should_parallelize`, `validate_selection`, `dedup_inputs`
-//! - `buffer`: standalone source-buffer processing shared by entry points
-//! - `changes`: change records shared by buffer and file transformations
-//! - `file_execution`: per-file mutation and lint phase execution
-//! - `files`: file I/O operations and the crate-aware visibility context
-//! - `run_options`: explicit permissions and rule selection for `run`
-//! - `sole_caller`: MOD004 per-crate Rust and per-project C# lint facts
-//! - `source_options`: options for standalone buffer processing
-//!
-//! `run` folds per-file warnings through [`collect_file_warnings`].
+//! - [`run`] processes files with optional project discovery.
+//! - [`tidy_source`] processes a standalone buffer without I/O.
 
 use crate::config::{self, CompiledConfig, FilePolicy, PostProcessStep};
 use crate::input as paths;
@@ -157,15 +146,11 @@ pub fn run(options: &RunOptions, config: Option<&CompiledConfig>) -> anyhow::Res
     );
 
     let parallel = should_parallelize(&paths);
-    let lints_may_run = !disabled.contains("lints")
-        && included.as_ref().is_none_or(|set| {
-            set.contains("lints") || check::LINT_CODES.iter().any(|code| set.contains(*code))
-        });
-    let mut csharp = lints_may_run
+    let mut csharp = lints_may_run(included.as_ref(), &disabled)
         .then(|| CSharpIndex::build(&paths))
         .transpose()?;
 
-    let results = mutate_inputs(
+    report.files = mutate_inputs(
         &paths,
         parallel,
         options,
@@ -184,34 +169,26 @@ pub fn run(options: &RunOptions, config: Option<&CompiledConfig>) -> anyhow::Res
         &disabled,
         &mut report.warnings,
     );
-    let lint = |(path, out): (&PathBuf, FileReport)| {
-        if out.failure.is_some() {
-            return out;
+    let lint = |file: &mut FileReport| {
+        if file.failure.is_some() {
+            return;
         }
-        file_execution::process_one(
-            path,
-            included.as_ref(),
-            &disabled,
-            context.as_ref(),
-            !options.apply,
-            (
-                Some(out),
-                csharp.as_ref(),
-                sole_caller.as_ref(),
-                csharp_sole_caller.as_ref(),
-            ),
+
+        let policy = effective_policy(&file.path, config, included.as_ref(), &disabled);
+        file_execution::lint(
+            file,
+            &policy,
             &lint_context,
-        )
+            csharp.as_ref(),
+            sole_caller.as_ref(),
+            csharp_sole_caller.as_ref(),
+        );
     };
-    report.files = if parallel {
-        paths
-            .par_iter()
-            .zip(results.into_par_iter())
-            .map(lint)
-            .collect()
+    if parallel {
+        report.files.par_iter_mut().for_each(lint);
     } else {
-        paths.iter().zip(results).map(lint).collect()
-    };
+        report.files.iter_mut().for_each(lint);
+    }
 
     collect_file_warnings(&mut report);
 
@@ -247,74 +224,24 @@ pub(crate) fn validate_selection(
     Ok(())
 }
 
-/// Whether per-file processing should run on rayon's work-stealing pool.
-///
-/// Run parallel once there is input work enough to clear the pool-overhead
-/// floor. A single input never parallelizes - nothing to split.
-///
-/// # Scoring
-///
-/// Each file scores `byte length × per-type weight`, all weights relative to
-/// markdown = 1000:
-///
-/// - `.rs`: 120_000 - reorder/vis/lints run ~0.26 ms/KB, plus a fixed
-///   ~2-3ms per-file parse cost; the weight folds both in.
-/// - `.md`: 1_000 - the `fix_*` ops are ~0.007 ms/KB scans.
-/// - anything cheaper than markdown: pick a weight below 1_000 (e.g. plain
-///   text ~100). It still lands in the one formula.
-///
-/// Scores sum; past 600K markdown-equivalent bytes with more than one input
-/// -> parallelize.
-///
-/// # Calibration
-///
-/// Weights = 120x markdown and the 600KB score minimize regret over 26
-/// measured workloads. Neither is sensitive.
-///
-/// Workloads span single-threaded vs 32-thread runs. Each value can float
-/// ±50% before regret exceeds 0.5ms.
-///
-/// Early-exits on the threshold, so huge repos don't `stat` every file.
+/// Use Rayon for multiple files at 600 KiB of weighted work (5 KiB of Rust).
+/// The 120× weight includes per-file parsing costs, calibrated on 26 workloads.
 pub(crate) fn should_parallelize(paths: &[PathBuf]) -> bool {
-    // Fixed-point scale so sub-markdown types (weight < 1000) stay integer.
-    // Score = Σ (byte size × weight).
-    const WEIGHT_SCALE: u64 = 1000;
-    // Markdown is the baseline: 1000 == 1 markdown byte.
-    const MARKDOWN_WEIGHT: u64 = WEIGHT_SCALE;
-    // Rust bytes count 120x markdown (calibrated, see above).
-    const RUST_WEIGHT: u64 = 120 * WEIGHT_SCALE;
-    // Parallelize once the weighted score clears 600K markdown-equivalent
-    // bytes (≈5KB of Rust).
-    const PARALLEL_SCORE: u64 = 600 * 1024 * WEIGHT_SCALE;
-
-    /// Byte weight of one file by extension, in [`WEIGHT_SCALE`] units.
-    ///
-    /// - `1000` is markdown (the baseline).
-    /// - Anything cheaper than markdown can be added below it.
-    /// - Non-Rust inputs are text-tier scans, so they fall back to the markdown weight.
-    fn byte_weight(ext: Option<&str>) -> u64 {
-        if crate::input::ext_in(ext, &["rs"]) {
-            RUST_WEIGHT
-        } else {
-            MARKDOWN_WEIGHT
-        }
-    }
-
     if paths.len() < 2 {
         return false;
     }
+
     let mut score = 0u64;
-    for p in paths {
-        let w = byte_weight(p.extension().and_then(|e| e.to_str()));
-        score = score.saturating_add(
-            std::fs::metadata(p)
-                .map(|m| m.len().saturating_mul(w))
-                .unwrap_or(0),
-        );
-        if score >= PARALLEL_SCORE {
+    for path in paths {
+        let ext = path.extension().and_then(|e| e.to_str());
+        let weight = if paths::ext_in(ext, &["rs"]) { 120 } else { 1 };
+        let bytes = path.metadata().map_or(0, |m| m.len());
+        score = score.saturating_add(bytes.saturating_mul(weight));
+        if score >= 600 * 1024 {
             return true;
         }
     }
+
     false
 }
 
@@ -370,21 +297,20 @@ fn resolve_visibility(
     if !options.cargo_discovery {
         return None;
     }
-    let inputs: Vec<_> = paths
-        .iter()
-        .filter(|path| {
-            let policy = effective_policy(path, config, included, disabled);
-            !policy.skip
-                && paths::ext_in(path.extension().and_then(|ext| ext.to_str()), &["rs"])
-                && langs::profile_for("rs").op_enabled("vis", &policy.enabled, &policy.disabled)
-        })
-        .cloned()
-        .collect();
-    if inputs.is_empty() {
-        None
-    } else {
-        files::resolve_vis_context(&inputs, warnings)
+
+    let profile = langs::profile_for("rs");
+    for path in paths {
+        if !paths::ext_in(path.extension().and_then(|ext| ext.to_str()), &["rs"]) {
+            continue;
+        }
+
+        let policy = effective_policy(path, config, included, disabled);
+        if !policy.skip && profile.op_enabled("vis", &policy.enabled, &policy.disabled) {
+            return files::resolve_vis_context(path, warnings);
+        }
     }
+
+    None
 }
 
 /// Run the mutation phase; rayon or sequential, no cross-file facts yet.
@@ -398,15 +324,18 @@ fn mutate_inputs(
     lint_context: &lint_context::LintContext<'_>,
 ) -> Vec<FileReport> {
     let mutate = |path: &PathBuf| {
-        file_execution::process_one(
-            path,
-            included,
-            disabled,
-            context,
-            !options.apply,
-            (None, None, None, None),
-            lint_context,
-        )
+        let policy = effective_policy(path, lint_context.config, included, disabled);
+        let mut report = FileReport {
+            path: path.clone(),
+            ..FileReport::default()
+        };
+        if let Err(error) =
+            file_execution::mutate(&mut report, &policy, context, !options.apply, lint_context)
+        {
+            report.fail(&error);
+        }
+
+        report
     };
     if parallel {
         paths.par_iter().map(mutate).collect()
@@ -437,6 +366,31 @@ fn cross_file_facts(
         disabled,
     );
     (sole_caller, csharp_sole_caller)
+}
+
+/// Resolve configuration and explicit selections before discovery or execution.
+fn effective_policy(
+    path: &Path,
+    config: Option<&CompiledConfig>,
+    included: Option<&HashSet<String>>,
+    disabled: &HashSet<String>,
+) -> FilePolicy {
+    let mut policy = config
+        .map(|config| config.policy_for(path))
+        .unwrap_or_default();
+    if policy.skip {
+        return policy;
+    }
+
+    if let Some(included) = included {
+        policy.enabled = Some(included.clone());
+        policy.disabled.clear();
+    }
+    policy.disabled.extend(disabled.iter().cloned());
+    if let Some(enabled) = &mut policy.enabled {
+        enabled.retain(|rule| !disabled.contains(rule));
+    }
+    policy
 }
 
 /// Fold each file's phase warnings into the report, prefixed by its path.
@@ -486,73 +440,55 @@ fn run_post_process(steps: &[PostProcessStep], files: &[PathBuf]) -> Vec<PostPro
     failures
 }
 
-/// Resolve configuration and explicit selections before discovery or execution.
-fn effective_policy(
-    path: &Path,
-    config: Option<&CompiledConfig>,
-    included: Option<&HashSet<String>>,
+fn profile_lints_enabled(
+    profile: &langs::Profile,
+    enabled: &Option<HashSet<String>>,
     disabled: &HashSet<String>,
-) -> FilePolicy {
-    let mut policy = config
-        .map(|config| config.policy_for(path))
-        .unwrap_or_default();
-    if policy.skip {
-        return policy;
+) -> bool {
+    match enabled {
+        Some(_) => profile.allows("lints") && lints_may_run(enabled.as_ref(), disabled),
+        None => profile.op_enabled("lints", enabled, disabled),
     }
+}
 
-    if let Some(included) = included {
-        policy.enabled = Some(included.clone());
-        policy.disabled.clear();
-    }
-    policy.disabled.extend(disabled.iter().cloned());
-    if let Some(enabled) = &mut policy.enabled {
-        enabled.retain(|rule| !disabled.contains(rule));
-    }
-    policy
+/// Check explicit selection before building project-wide lint facts.
+fn lints_may_run(included: Option<&HashSet<String>>, disabled: &HashSet<String>) -> bool {
+    !disabled.contains("lints")
+        && included.is_none_or(|set| {
+            set.contains("lints") || check::LINT_CODES.iter().any(|code| set.contains(*code))
+        })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::dedup_inputs;
-    use super::file_execution::process_one;
-    use super::sole_caller;
+    use super::{dedup_inputs, file_execution, lint_context::LintContext, sole_caller};
+    use crate::config::FilePolicy;
     use crate::project::rust_crate::RustCrateIndex;
+    use crate::reporting::FileReport;
     use crate::rules::lint::CODE_MOD004;
     use crate::rules::lint::rust::mod004_sole_caller;
     use crate::rules::lint::sole_caller::SoleCallerFindings;
     use crate::rules::transform::visibility::rust::ParsedFile;
-    use core::sync::atomic::{AtomicU64, Ordering};
     use rstest::rstest;
     use std::collections::HashSet;
     use std::fs;
     use std::path::PathBuf;
 
-    static TEST_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
+    // ── Project findings ──────────────────────────────────────────────────────
 
-    /// The lint target, its precomputed MOD004 findings, and which
-    /// phase slot carries them.
     struct Mod004Fixture {
-        /// Owning temp dir; keeps the fixture files on disk.
-        dir: PathBuf,
-
-        /// The caller file the findings anchor to.
+        _dir: tempfile::TempDir,
         target: PathBuf,
-
-        /// Facts handed to the lint phase through the phase tuple.
-        findings: SoleCallerFindings,
-
-        /// Whether the findings ride the C# slot instead of the Rust slot.
-        csharp: bool,
+        rust: Option<SoleCallerFindings>,
+        csharp: Option<SoleCallerFindings>,
     }
 
-    /// A three-file Rust crate whose `load.rs` is the sole caller of
-    /// `xbe`; the paths match the process_one spelling, so no
-    /// discovery runs here.
+    /// Only `load.rs` calls `xbe`.
     fn rust_mod004_fixture() -> Mod004Fixture {
-        let dir = temp_dir();
-        let lib = dir.join("lib.rs");
-        let load = dir.join("load.rs");
-        let xbe = dir.join("xbe.rs");
+        let dir = tempfile::tempdir().unwrap();
+        let lib = dir.path().join("lib.rs");
+        let load = dir.path().join("load.rs");
+        let xbe = dir.path().join("xbe.rs");
         fs::write(&lib, "//! Module docs.\nmod load;\nmod xbe;\n").unwrap();
         fs::write(&load, "//! Module docs.\nfn go() { crate::xbe::f(); }\n").unwrap();
         fs::write(&xbe, "//! Module docs.\nfn f() {}\n").unwrap();
@@ -567,20 +503,18 @@ mod tests {
             .collect::<Vec<_>>();
         let index = RustCrateIndex::from_parsed(&lib, &sources).expect("index builds");
         Mod004Fixture {
-            dir,
+            _dir: dir,
             target: load,
-            findings: mod004_sole_caller::analyze(&index),
-            csharp: false,
+            rust: Some(mod004_sole_caller::analyze(&index)),
+            csharp: None,
         }
     }
 
-    /// Two C# files where `Caller.cs` is the sole referrer of `Widget`;
-    /// the paths match the process_one spelling, so no discovery runs
-    /// here.
+    /// Only `Caller.cs` refers to `Widget`.
     fn csharp_mod004_fixture() -> Mod004Fixture {
-        let dir = temp_dir();
-        let caller = dir.join("Caller.cs");
-        let lib = dir.join("Lib.cs");
+        let dir = tempfile::tempdir().unwrap();
+        let caller = dir.path().join("Caller.cs");
+        let lib = dir.path().join("Lib.cs");
         fs::write(
             &caller,
             "namespace App.Run\n{\n    using App.Core;\n\n    class Runner\n    {\n        Widget value;\n    }\n}\n",
@@ -596,15 +530,14 @@ mod tests {
             &inputs,
             None,
             None,
-            // Expected count is unknown here, so zero capacity is fine.
             &HashSet::new(),
         )
         .expect("gates pass for a .cs input");
         Mod004Fixture {
-            dir,
+            _dir: dir,
             target: caller,
-            findings,
-            csharp: true,
+            rust: None,
+            csharp: Some(findings),
         }
     }
 
@@ -615,59 +548,51 @@ mod tests {
     #[case::rust_excluded(rust_mod004_fixture(), true, 0)]
     #[case::csharp_enabled(csharp_mod004_fixture(), false, 1)]
     #[case::csharp_excluded(csharp_mod004_fixture(), true, 0)]
-    fn process_one_should_emit_mod004_when_enabled_and_skip_when_excluded(
+    fn lint_should_respect_mod004_selection(
         #[case] fixture: Mod004Fixture,
         #[case] excluded: bool,
         #[case] expected: usize,
     ) {
-        let included: HashSet<String> = ["lints".to_string()].into_iter().collect();
-        let disabled: HashSet<String> = [excluded.then(|| CODE_MOD004.to_string())]
-            .into_iter()
-            .flatten()
-            .collect();
-
-        // An absent prior output selects the mutation phase.
-        let mutated = process_one(
-            &fixture.target,
-            Some(&included),
-            &disabled,
-            None,
-            false,
-            (None, None, None, None),
-            &super::lint_context::LintContext::new(None, false),
-        );
-        // A present prior output selects linting; the findings ride
-        // their language's slot.
-        let phase = if fixture.csharp {
-            (Some(mutated), None, None, Some(&fixture.findings))
-        } else {
-            (Some(mutated), None, Some(&fixture.findings), None)
+        // Arrange
+        let mut policy = FilePolicy {
+            enabled: Some(HashSet::from(["lints".into()])),
+            ..FilePolicy::default()
         };
-        let linted = process_one(
-            &fixture.target,
-            Some(&included),
-            &disabled,
+        if excluded {
+            policy.disabled.insert(CODE_MOD004.into());
+        }
+
+        let mut report = FileReport {
+            path: fixture.target,
+            ..FileReport::default()
+        };
+
+        // Act
+        file_execution::lint(
+            &mut report,
+            &policy,
+            &LintContext::new(None, false),
             None,
-            false,
-            phase,
-            &super::lint_context::LintContext::new(None, false),
+            fixture.rust.as_ref(),
+            fixture.csharp.as_ref(),
         );
 
-        let count = linted
+        // Assert
+        assert!(report.failure.is_none());
+        let count = report
             .diagnostics
             .iter()
             .filter(|d| d.code == CODE_MOD004)
             .count();
         assert_eq!(count, expected);
-
-        cleanup(&fixture.dir);
     }
 
     /// A config `exclude` group disabling `lints` for every `.cs` input
     /// keeps the C# MOD004 gate closed.
     #[test]
     fn csharp_mod004_should_be_absent_when_config_disables_lints_group() {
-        let dir = temp_dir();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         fs::write(
             dir.join(".rust-llm-tidy.yml"),
             "exclude:\n  - paths: [\"*.cs\"]\n    rules: [\"lints\"]\n",
@@ -695,88 +620,59 @@ mod tests {
             )
             .is_none()
         );
-
-        cleanup(&dir);
     }
 
     /// A read failure between phases revokes post-processing eligibility.
     /// Successful linting retains eligibility even when diagnostics report
     /// errors.
-    #[test]
-    fn lint_phase_should_exclude_failed_reads_from_processed_files() {
-        let dir = temp_dir();
-        let path = dir.join("Caller.cs");
-        let disabled = std::collections::HashSet::new();
-        let included = ["tables".to_string(), "lints".to_string()]
-            .into_iter()
-            .collect();
-
-        for (label, source, remove, errors) in [
-            ("clean", "class C {}", false, false),
-            (
-                "diagnostic",
-                "class C { public void Caller() { throw new E(); } }",
-                false,
-                true,
-            ),
-            ("read_failure", "class C {}", true, false),
-        ] {
-            fs::write(&path, source).unwrap();
-            let mutated = process_one(
-                &path,
-                Some(&included),
-                &disabled,
-                None,
-                false,
-                (None, None, None, None),
-                &super::lint_context::LintContext::new(None, false),
-            );
-            assert!(mutated.processed, "{label}");
-            if remove {
-                fs::remove_file(&path).unwrap();
-            }
-
-            let linted = process_one(
-                &path,
-                Some(&included),
-                &disabled,
-                None,
-                false,
-                (Some(mutated), None, None, None),
-                &super::lint_context::LintContext::new(None, false),
-            );
-
-            assert_eq!(linted.failure.is_some(), remove, "{label}");
-            assert_eq!(linted.processed, !remove, "{label}");
-            assert_eq!(
-                linted
-                    .diagnostics
-                    .iter()
-                    .any(|d| d.severity == crate::reporting::Severity::Error),
-                errors,
-                "{label}"
-            );
+    #[rstest]
+    #[case::clean("class C {}", false, false)]
+    #[case::diagnostic("class C { public void Caller() { throw new E(); } }", false, true)]
+    #[case::read_failure("class C {}", true, false)] // <- remove between phases
+    fn lint_should_revoke_processing_only_on_read_failure(
+        #[case] source: &str,
+        #[case] remove: bool,
+        #[case] errors: bool,
+    ) {
+        // Arrange
+        let dir = tempfile::tempdir().unwrap();
+        let mut report = FileReport {
+            path: dir.path().join("Caller.cs"),
+            ..FileReport::default()
+        };
+        fs::write(&report.path, source).unwrap();
+        let policy = FilePolicy {
+            enabled: Some(HashSet::from(["tables".into(), "lints".into()])),
+            ..FilePolicy::default()
+        };
+        let context = LintContext::new(None, false);
+        file_execution::mutate(&mut report, &policy, None, false, &context).unwrap();
+        assert!(report.processed);
+        if remove {
+            fs::remove_file(&report.path).unwrap(); // <- missing at lint time
         }
 
-        cleanup(&dir);
+        // Act
+        file_execution::lint(&mut report, &policy, &context, None, None, None); // <- read
+
+        // Assert
+        assert_eq!(report.failure.is_some(), remove); // <- read failure
+        assert_eq!(report.processed, !remove);
+        assert_eq!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.severity == crate::reporting::Severity::Error),
+            errors
+        );
     }
 
-    fn temp_dir() -> PathBuf {
-        let n = TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
-        let d =
-            std::env::temp_dir().join(format!("rust-llm-tidy-dedup-{}-{n}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
-        fs::create_dir_all(&d).unwrap();
-        d
-    }
-
-    fn cleanup(d: &PathBuf) {
-        let _ = fs::remove_dir_all(d);
-    }
+    // ── Path aliases ──────────────────────────────────────────────────────────
 
     #[test]
     fn dedups_aliases_preserving_first_spelling() {
-        let dir = temp_dir();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         fs::write(dir.join("a.rs"), "fn a() {}\n").unwrap();
         fs::write(dir.join("b.rs"), "fn b() {}\n").unwrap();
         // Same inode spelled three ways: plain, `./` component, literal
@@ -791,13 +687,13 @@ mod tests {
             dedup_inputs(input),
             vec![dir.join("a.rs"), dir.join("b.rs")]
         );
-        cleanup(&dir);
     }
 
     #[cfg(unix)]
     #[test]
     fn dedups_symlink_and_hardlink_aliases() {
-        let dir = temp_dir();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         fs::write(dir.join("a.rs"), "fn a() {}\n").unwrap();
         std::os::unix::fs::symlink(dir.join("a.rs"), dir.join("link.rs")).unwrap();
         // Hardlink: distinct resolved path, same (dev, ino) - a symlink-only
@@ -810,18 +706,5 @@ mod tests {
             dir.join("hard.rs"),
         ]);
         assert_eq!(out, vec![dir.join("a.rs")]);
-        cleanup(&dir);
-    }
-
-    #[test]
-    fn keeps_distinct_files() {
-        let dir = temp_dir();
-        fs::write(dir.join("x.rs"), "fn x() {}\n").unwrap();
-        fs::write(dir.join("y.rs"), "fn y() {}\n").unwrap();
-        assert_eq!(
-            dedup_inputs(vec![dir.join("x.rs"), dir.join("y.rs")]),
-            vec![dir.join("x.rs"), dir.join("y.rs")]
-        );
-        cleanup(&dir);
     }
 }

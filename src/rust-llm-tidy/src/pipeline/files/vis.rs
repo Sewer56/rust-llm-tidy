@@ -12,7 +12,6 @@ use crate::rules::transform::visibility::rust::{
 };
 use anyhow::Context;
 use core::iter;
-use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -26,40 +25,13 @@ pub(crate) struct VisContext {
     reexports: ReexportSet,
 }
 
-/// Build the crate-aware [`VisContext`] from the first `.rs` input path.
-///
-/// Returns `None` (without warning) when there is no `.rs` input or
-/// crate-root discovery fails. Standalone files keep working via
-/// `narrow_vis_in_tree` with `floor = None` and a per-file re-export guard.
-///
-/// Vis only ever narrows `.rs` items, so non-Rust inputs (e.g. `.md` docs in
-/// `.github/`) must neither select the crate-resolve candidate nor emit a
-/// "narrowing standalone" warning.
-pub(crate) fn resolve_vis_context(
-    paths: &[PathBuf],
-    warnings: &mut Vec<String>,
-) -> Option<VisContext> {
-    let first = paths
-        .iter()
-        .find(|p| crate::input::ext_in(p.extension().and_then(|e| e.to_str()), &["rs"]))?;
+/// Discover the crate for the first eligible Rust input.
+/// On failure, warn and fall back to standalone narrowing.
+pub(crate) fn resolve_vis_context(first: &Path, warnings: &mut Vec<String>) -> Option<VisContext> {
     match discover_crate_root(first) {
         Ok(root) => {
-            // Canonicalize the crate root so it matches the canonicalized source
-            // paths collected below.
-            //
-            // `discover_crate_root` returns the owning package's `src_path`
-            // from `cargo metadata`, which is not canonicalized. On platforms
-            // where the temp dir is behind a symlink (e.g. macOS `/tmp` ->
-            // `/private/tmp`, or any symlinked `TMPDIR`):
-            //
-            // - the BFS root lookup in `build_module_tree` (`parsed.get(&path)`)
-            //   would miss (root key unresolved, `parsed` keys resolved)
-            // - the tree ends up with only the root node: no children resolved,
-            //   no warnings emitted
-            // - every file silently degrades to standalone narrowing
-            //
-            // Canonicalizing here keeps the BFS root consistent with the
-            // canonicalized source paths.
+            // Resolve symlinks in Cargo's root just as we do for source paths.
+            // Otherwise the module tree silently misses its children.
             let root = fs::canonicalize(&root).unwrap_or(root);
 
             // Collect every .rs file under the crate src dir, parse once, build tree.
@@ -125,40 +97,23 @@ pub(crate) fn vis_file(
     path: &Path,
     dry_run: bool,
     ctx: Option<&VisContext>,
-    disabled: &HashSet<String>,
     rules: &[CompiledSymbolRule],
 ) -> anyhow::Result<Vec<Change>> {
-    if disabled.contains("vis") {
-        return Ok(Vec::new());
-    }
     let source =
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
     let ranges = lint_context::protected_ranges(&source, "rs", rules)?;
 
-    let output = match ctx {
-        Some(VisContext { tree, reexports }) => {
-            // Resolve the lookup key to match the tree's resolved keys.
-            let canon = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-            if tree.contains(&canon) {
-                // Apply the tree floor + crate-wide re-export guard.
-                //
-                // The file is a node in the resolved crate module tree, and the
-                // guard is built from every .rs under the crate src dir, so
-                // cross-file re-exports are sound.
-                let floor = tree.floor_for(&canon);
-                narrow_vis_in_tree_protected(&source, floor, reexports, &ranges)
-            } else {
-                // Narrow standalone with a per-file re-export guard instead.
-                //
-                // The file is outside the crate's src module tree
-                // (integration test, example, bench, stray file under
-                // tests/). The crate-wide re-export set would miss this
-                // file's own `pub use`.
-                let pf = ParsedFile::new(path.to_path_buf(), source.clone())?;
-                let per_file = collect_crate_reexports(iter::once(&pf));
-                narrow_vis_in_tree_protected(&source, None, &per_file, &ranges)
-            }
-        }
+    let in_crate = ctx.and_then(|ctx| {
+        let canon = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        ctx.tree.contains(&canon).then_some((ctx, canon))
+    });
+    let output = match in_crate {
+        Some((ctx, canon)) => narrow_vis_in_tree_protected(
+            &source,
+            ctx.tree.floor_for(&canon),
+            &ctx.reexports,
+            &ranges,
+        ),
         None => {
             // Standalone: build a per-file re-export guard from this file only.
             let pf = ParsedFile::new(path.to_path_buf(), source.clone())?;

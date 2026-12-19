@@ -5,7 +5,7 @@
 //! yield one namespace-reference index per project closure. Both
 //! merge into one finding set keyed by anchor file.
 
-use super::{RunOptions, effective_policy};
+use super::{RunOptions, effective_policy, lints_may_run};
 use crate::config::CompiledConfig;
 use crate::input as paths;
 use crate::languages::csharp::analysis::namespace_refs::NamespaceRefIndex;
@@ -118,14 +118,6 @@ pub(super) fn sole_caller_findings(
         merged.merge(mod004_sole_caller::analyze(index));
     }
     Some(merged)
-}
-
-/// Whether the explicit selection still permits any lint phase.
-fn lints_may_run(included: Option<&HashSet<String>>, disabled: &HashSet<String>) -> bool {
-    !disabled.contains("lints")
-        && included.is_none_or(|set| {
-            set.contains("lints") || check::LINT_CODES.iter().any(|code| set.contains(*code))
-        })
 }
 
 /// Whether one `ext` input lints and selects MOD004 under its

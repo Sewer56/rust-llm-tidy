@@ -86,43 +86,23 @@ pub fn fix_fences<'a>(input: &'a str, prefixes: &[&str]) -> FixOutcome<'a> {
         };
     }
 
-    // Output is allocated lazily: only once the first segment that needs to
-    // change is found. Until then the input is borrowed verbatim.
-    //
-    // The overwhelmingly common case (input already in standard form, or an
-    // idempotent re-run) pays zero output-buffer allocation and zero copying.
-    //
-    // The two costs that remain are the marker presence check above and a
-    // cheap per-line scan.
-    //
-    // Because `fix_fences` only swaps `` ` `` <-> `~` marker characters,
-    // the output length always equals `input.len()`, so
-    // `String::with_capacity` never reallocates once allocated.
+    // Allocate on the first flip. Both markers are one byte, so the output
+    // always fits in input.len() bytes.
     let mut out: Option<String> = None;
     let mut stack: Vec<OpenFence> = Vec::new();
     let mut anchors: Vec<FixAnchor> = Vec::new();
-    // Byte offset of the start of the current segment within `input`; used to
-    // back-fill the verbatim prefix when the first change is emitted.
     let mut pos = 0usize;
 
-    // `split_inclusive('\n')` yields one line per segment; the zip counter is
-    // the 1-based line of each segment, used to anchor flipped delimiters.
     for (line_num, segment) in (1u32..).zip(input.split_inclusive('\n')) {
         let seg_start = pos;
         pos += segment.len();
 
-        // Cheap candidate check: ignoring leading whitespace, the line must
-        // begin with a marker run or a family comment prefix after
-        // [`strip_comment_prefix`] + trim.
-        //
-        // The vast majority of lines (code, text) fail this and pass
-        // through verbatim with no further work.
-        //
-        // See [`is_fence_candidate`] for the exactness argument.
+        // Most lines need no prefix stripping or Unicode whitespace scan.
         if !is_fence_candidate(segment, prefixes) {
             if let Some(o) = out.as_mut() {
                 o.push_str(segment);
             }
+
             continue;
         }
 
@@ -130,81 +110,56 @@ pub fn fix_fences<'a>(input: &'a str, prefixes: &[&str]) -> FixOutcome<'a> {
         let (prefix, body) = strip_comment_prefix(content, prefixes);
         let stripped = body.trim_start();
         if let Some((source_marker, run_len, info)) = parse_fence(stripped) {
-            // Body leading whitespace before the fence run (e.g. an indented
-            // fence); preserved verbatim when rebuilding the line.
-            let lead = &body[..body.len() - stripped.len()];
-
-            // A closer has an empty info string and matches the top of the
-            // stack (same source marker, run length >= the opener's).
-            let closer_match = stack
-                .last()
-                .map(|open| open.source_marker == source_marker && open.run_len <= run_len)
-                .unwrap_or(false);
-            let is_closer = info.is_empty() && closer_match;
-
-            if is_closer {
-                let open = stack.pop().expect("non-empty when closer_match");
-                if source_marker != open.expected_marker {
-                    let o = ensure_output(&mut out, input, seg_start);
-                    emit_fence(o, prefix, lead, open.expected_marker, run_len, info, term);
-                    anchors.push(FixAnchor {
-                        line: line_num,
-                        kind: FixKind::Fence,
-                    });
-                } else if let Some(o) = out.as_mut() {
-                    o.push_str(segment);
+            // Match closers against the original marker. Each opener alternates
+            // from its parent's rewritten marker, regardless of the input.
+            let expected = match stack.last() {
+                Some(open)
+                    if info.is_empty()
+                        && open.source_marker == source_marker
+                        && open.run_len <= run_len =>
+                {
+                    let marker = open.expected_marker;
+                    stack.pop();
+                    marker
                 }
-            } else {
-                // Opener. Depth-0 keeps its source marker as the root; deeper
-                // levels alternate relative to the root (even depth = root,
-                // odd depth = opposite).
-                let depth = stack.len();
-                let root_marker = if depth == 0 {
-                    source_marker
-                } else {
-                    stack[0].source_marker
-                };
-                let expected_marker = if depth.is_multiple_of(2) {
-                    root_marker
-                } else {
-                    alternate(root_marker)
-                };
-
-                if source_marker != expected_marker {
-                    let o = ensure_output(&mut out, input, seg_start);
-                    emit_fence(o, prefix, lead, expected_marker, run_len, info, term);
-                    anchors.push(FixAnchor {
-                        line: line_num,
-                        kind: FixKind::Fence,
+                parent => {
+                    let expected_marker =
+                        parent.map_or(source_marker, |p| alternate(p.expected_marker));
+                    stack.push(OpenFence {
+                        source_marker,
+                        run_len,
+                        expected_marker,
                     });
-                } else if let Some(o) = out.as_mut() {
-                    o.push_str(segment);
+                    expected_marker
                 }
-                stack.push(OpenFence {
-                    source_marker,
-                    run_len,
-                    expected_marker,
+            };
+            if source_marker != expected {
+                let lead = &body[..body.len() - stripped.len()];
+                let output = ensure_output(&mut out, input, seg_start);
+                emit_fence(output, prefix, lead, expected, run_len, info, term);
+                anchors.push(FixAnchor {
+                    line: line_num,
+                    kind: FixKind::Fence,
                 });
+                continue;
             }
-        } else if let Some(o) = out.as_mut() {
-            // Candidate line that did not parse as a fence (e.g. `/// //` or a
-            // one/two marker run); emit verbatim.
+        }
+
+        if let Some(o) = out.as_mut() {
             o.push_str(segment);
         }
     }
 
-    match out {
-        // Something changed: return the rewritten buffer.
-        Some(o) => FixOutcome {
-            text: Cow::Owned(o),
-            anchors,
-        },
-        // No fence changed: borrow the input back unchanged (zero allocation).
-        None => FixOutcome {
-            text: Cow::Borrowed(input),
-            anchors: Vec::new(),
-        },
+    FixOutcome {
+        text: out.map_or(Cow::Borrowed(input), Cow::Owned),
+        anchors,
     }
+}
+
+/// Return the opposite fence marker character.
+#[inline]
+fn alternate(marker: char) -> char {
+    if marker == '`' { '~' } else { '`' }
 }
 
 /// Lazily allocate `out` if absent, copying the verbatim prefix
@@ -240,15 +195,10 @@ fn emit_fence(
     output.push_str(term);
 }
 
-/// Return the opposite fence marker character.
-#[inline]
-fn alternate(marker: char) -> char {
-    if marker == '`' { '~' } else { '`' }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
     use std::borrow::Cow;
 
     /// The Rust doc-comment marker family the `rs` tier passes.
@@ -263,82 +213,42 @@ mod tests {
         assert_eq!(&*out.text, input);
     }
 
-    #[test]
-    fn rewrites_inner_backtick_to_tilde() {
-        // Spec example (TODO-1): outer ```text with an inner ```rust block.
-        let input = "\
-```text
-text
-~~~rust
-inner
-~~~
-```
-";
-        let expected = "\
-```text
-text
-~~~rust
-inner
-~~~
-```
-";
-        let out = fix_fences(input, DOC_PREFIXES);
-        assert_eq!(
-            &*out.text, expected,
-            "inner backticks should flip to tildes"
-        );
-    }
+    // ── Nested delimiters ──────────────────────────────────────────────────────
 
-    #[test]
-    fn preserves_doc_comment_prefix() {
-        // Nested fences inside `///` doc comments keep their prefix.
-        let input = "\
-/// ```text
-/// ~~~rust
-/// inner
-/// ~~~
-/// ```
-";
-        let expected = "\
-/// ```text
-/// ~~~rust
-/// inner
-/// ~~~
-/// ```
-";
-        let out = fix_fences(input, DOC_PREFIXES);
-        assert_eq!(&*out.text, expected, "doc-comment prefix must be preserved");
-    }
+    #[rstest]
+    #[case::plain(
+        "```text\ntext\n```rust\ninner\n```\n```\n",
+        "```text\ntext\n~~~rust\ninner\n~~~\n```\n"
+    )]
+    #[case::doc_comment(
+        "/// ```text\n/// text\n/// ```rust\n/// inner\n/// ```\n/// ```\n",
+        "/// ```text\n/// text\n/// ~~~rust\n/// inner\n/// ~~~\n/// ```\n"
+    )]
+    #[case::longer_closer(
+        "```text\ntext\n````rust,no_run\ninner\n`````\n```\n",
+        "```text\ntext\n~~~~rust,no_run\ninner\n~~~~~\n```\n"
+    )]
+    #[case::depth_two(
+        "```text\n~~~rust\n~~~python\ndeep\n~~~\n~~~\n```\n",
+        "```text\n~~~rust\n```python\ndeep\n```\n~~~\n```\n"
+    )]
+    fn fix_should_flip_and_anchor_both_delimiters(#[case] input: &str, #[case] expected: &str) {
+        // Arrange
+        let anchors = [3, 5].map(|line| FixAnchor {
+            line,
+            kind: FixKind::Fence,
+        });
 
-    #[test]
-    fn flips_record_one_anchor_per_delimiter_line() {
-        // A nested backtick-inside-backtick fence: both the inner opener and
-        // the inner closer flip to tildes, each on its own line.
-        //
-        // Written with single-line `\n` escapes so the repo's own `fix_fences`
-        // lint hook cannot canonicalize the dirty literals before the test
-        // runs.
-        let input = "```text\ntext\n```rust\ninner\n```\n```\n";
-        let expected = "```text\ntext\n~~~rust\ninner\n~~~\n```\n";
+        // Act
         let out = fix_fences(input, DOC_PREFIXES);
-        assert_eq!(
-            &*out.text, expected,
-            "inner backticks should flip to tildes"
-        );
-        assert_eq!(
-            out.anchors,
-            [
-                FixAnchor {
-                    line: 3,
-                    kind: FixKind::Fence,
-                },
-                FixAnchor {
-                    line: 5,
-                    kind: FixKind::Fence,
-                },
-            ],
-            "opener and closer each anchor their own delimiter line"
-        );
+        let again = fix_fences(&out.text, DOC_PREFIXES);
+
+        // Assert
+        assert_eq!(out.text, expected);
+        assert_eq!(out.anchors, anchors);
+        assert!(matches!(again.text, Cow::Borrowed(_)));
+        assert_eq!(again.text, expected);
+        assert!(again.anchors.is_empty());
     }
 
     #[test]
@@ -359,134 +269,6 @@ inner
         );
         assert!(out.anchors.is_empty(), "no flip -> no anchor");
         assert_eq!(&*out.text, input);
-    }
-
-    #[test]
-    fn outer_tilde_inner_backtick_noop() {
-        let input = "\
-~~~text
-text
-```rust
-inner
-```
-~~~
-";
-        let expected = "\
-~~~text
-text
-```rust
-inner
-```
-~~~
-";
-        let out = fix_fences(input, DOC_PREFIXES);
-        assert_eq!(
-            &*out.text, expected,
-            "inner backtick under tilde root stays backtick (already canonical)"
-        );
-    }
-
-    #[test]
-    fn preserves_run_length() {
-        // A 4-backtick inner fence becomes a 4-tilde fence.
-        let input = "\
-```text
-text
-~~~~rust
-inner
-~~~~
-```
-";
-        let expected = "\
-```text
-text
-~~~~rust
-inner
-~~~~
-```
-";
-        let out = fix_fences(input, DOC_PREFIXES);
-        assert_eq!(&*out.text, expected, "run length must be preserved");
-    }
-
-    #[test]
-    fn preserves_info_string() {
-        let input = "\
-```text
-text
-~~~rust,no_run
-inner
-~~~
-```
-";
-        let out = fix_fences(input, DOC_PREFIXES);
-        assert!(
-            out.text.contains("~~~rust,no_run"),
-            "info string must be preserved:\n{}",
-            out.text
-        );
-    }
-
-    #[test]
-    fn idempotent_on_nested() {
-        let input = "\
-```text
-text
-~~~rust
-inner
-~~~
-```
-";
-        let once = fix_fences(input, DOC_PREFIXES).text.into_owned();
-        let twice = fix_fences(&once, DOC_PREFIXES).text.into_owned();
-        assert_eq!(twice, once, "fix_fences must be idempotent");
-    }
-
-    #[test]
-    fn already_canonical_borrowed() {
-        // Outer backtick / inner tilde is the standard form -> borrowed unchanged.
-        let input = "\
-```text
-text
-~~~rust
-inner
-~~~
-```
-";
-        let out = fix_fences(input, DOC_PREFIXES);
-        assert!(
-            matches!(out.text, Cow::Borrowed(_)),
-            "canonical outer-backtick/inner-tilde input should be borrowed"
-        );
-        assert_eq!(&*out.text, input);
-    }
-
-    #[test]
-    fn alternation_resets_to_root_at_depth_2() {
-        // Depth 2 (even) reuses the root marker; only odd depths alternate.
-        let input = "\
-```text
-~~~rust
-```python
-deep
-```
-~~~
-```
-";
-        let expected = "\
-```text
-~~~rust
-```python
-deep
-```
-~~~
-```
-";
-        let out = fix_fences(input, DOC_PREFIXES);
-        assert_eq!(
-            &*out.text, expected,
-            "depth-2 fences should reuse the root marker (backtick), not a third alternation"
-        );
     }
 
     #[test]

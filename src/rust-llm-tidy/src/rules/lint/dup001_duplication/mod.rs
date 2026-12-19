@@ -122,27 +122,28 @@ fn extend(lines: &Lines<'_>, seed: Group, minimum_sites: usize, found: &mut Vec<
                     .push(start);
             }
         }
-        let mut children: Vec<_> = branches
-            .into_iter()
-            .filter_map(|(tail, starts)| {
-                let child = Group {
-                    starts,
-                    length: group.length + tail.len(),
-                    meaningful: group.meaningful + 1,
-                };
-                select_sites(&child, &lines.query_end, minimum_sites).map(|_| child)
-            })
-            .collect();
-        children.sort_unstable_by_key(|child| child.starts[0]);
 
-        // Retain a shorter sequence if extension loses an independent site.
-        let covered = children.iter().any(|child| {
-            select_sites(child, &lines.query_end, minimum_sites).is_some_and(|(_, longer_sites)| {
-                sites
+        // Keep all starts for further extension. Only independent sites count
+        // when deciding whether a child covers the parent.
+        let mut children = Vec::new();
+        let mut covered = false;
+        for (tail, starts) in branches {
+            let child = Group {
+                starts,
+                length: group.length + tail.len(),
+                meaningful: group.meaningful + 1,
+            };
+            let longer_sites = match select_sites(&child, &lines.query_end, minimum_sites) {
+                Some((_, sites)) => sites,
+                None => continue,
+            };
+            covered = covered
+                || sites
                     .iter()
-                    .all(|start| longer_sites.binary_search(start).is_ok())
-            })
-        });
+                    .all(|start| longer_sites.binary_search(start).is_ok());
+            children.push(child);
+        }
+
         if !covered {
             // Output groups need independent sites, not every overlapping window.
             found.push(Group {
@@ -150,6 +151,8 @@ fn extend(lines: &Lines<'_>, seed: Group, minimum_sites: usize, found: &mut Vec<
                 ..group
             });
         }
+
+        children.sort_unstable_by_key(|child| child.starts[0]);
         pending.extend(children.into_iter().rev());
     }
 }

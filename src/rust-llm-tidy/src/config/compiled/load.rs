@@ -10,13 +10,7 @@ use anyhow::{Context, anyhow, bail};
 use glob::glob as fs_glob;
 use globset::{GlobBuilder, GlobSet};
 use std::fs;
-#[cfg(test)]
-use std::io::Write;
 use std::path::{Path, PathBuf};
-
-/// Shared unit-test counter backing [`compile`]'s unique temp dirs.
-#[cfg(test)]
-static COMPILE_COUNTER: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// Read, parse, validate, and compile the config at `path`.
 ///
@@ -106,24 +100,17 @@ pub fn load_and_compile(path: &Path) -> anyhow::Result<CompiledConfig> {
 
     let valid = known_rules();
 
-    let include_groups =
-        compile_rule_groups(&config.include, &valid, &config_dir, "include.rules")?;
-    let exclude_groups =
-        compile_rule_groups(&config.exclude, &valid, &config_dir, "exclude.rules")?;
-
-    let exclude_files_set = compile_glob_set(&config.exclude_files, &config_dir)?;
+    let include_groups = compile_rule_groups(&config.include, &valid, "include.rules")?;
+    let exclude_groups = compile_rule_groups(&config.exclude, &valid, "exclude.rules")?;
+    let exclude_files_set = compile_glob_set(&config.exclude_files)?;
 
     // Semantic check: every pattern must match at least one file when expanded
     // against the filesystem from `config_dir`.
     for pat in &config.exclude_files {
         check_pattern_matches(&config_dir, pat)?;
     }
-    for group in &config.include {
-        for pat in &group.paths {
-            check_pattern_matches(&config_dir, pat)?;
-        }
-    }
-    for group in &config.exclude {
+
+    for group in config.include.iter().chain(&config.exclude) {
         for pat in &group.paths {
             check_pattern_matches(&config_dir, pat)?;
         }
@@ -157,29 +144,31 @@ pub fn load_and_compile(path: &Path) -> anyhow::Result<CompiledConfig> {
     })
 }
 
-/// Write a YAML config and a sibling matching file under a temp dir, then
-/// load+compile.
-///
-/// - Returns the `CompiledConfig`.
-/// - The temp dir is NOT cleaned up here so callers can exercise `policy_for`
-///   on existing files.
+/// Compile settings for tests that need no files after loading.
 #[cfg(test)]
-pub(crate) fn compile(yaml: &str, files: &[(&str, &str)]) -> CompiledConfig {
-    let dir = std::env::temp_dir().join(format!(
-        "rlt-cfg-unit-{}-{}",
-        std::process::id(),
-        COMPILE_COUNTER.fetch_add(1, core::sync::atomic::Ordering::Relaxed,),
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+pub(in crate::config) fn compile(yaml: &str, files: &[(&str, &str)]) -> CompiledConfig {
+    compile_fixture(yaml, files).0
+}
+
+/// Keep the directory alive for tests that call [`CompiledConfig::policy_for`].
+#[cfg(test)]
+pub(super) fn compile_fixture(
+    yaml: &str,
+    files: &[(&str, &str)],
+) -> (CompiledConfig, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
     for (name, body) in files {
-        let p = dir.join(name);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        let mut f = std::fs::File::create(&p).unwrap();
-        f.write_all(body.as_bytes()).unwrap();
+        let path = dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
     }
-    let cfg_path = dir.join(".rust-llm-tidy.yml");
-    std::fs::write(&cfg_path, yaml).unwrap();
-    load_and_compile(&cfg_path).expect("config should compile")
+
+    let config = dir.path().join(".rust-llm-tidy.yml");
+    fs::write(&config, yaml).unwrap();
+    (
+        load_and_compile(&config).expect("config should compile"),
+        dir,
+    )
 }
 
 /// Read and parse the YAML config at `path`, returning it with the
@@ -268,7 +257,6 @@ fn validate_thresholds(config: &Config) -> anyhow::Result<()> {
 fn compile_rule_groups(
     groups: &[RuleGroup],
     valid: &[&'static str],
-    config_dir: &Path,
     section: &str,
 ) -> anyhow::Result<Vec<CompiledRuleGroup>> {
     let mut compiled: Vec<CompiledRuleGroup> = Vec::with_capacity(groups.len());
@@ -281,12 +269,12 @@ fn compile_rule_groups(
                 );
             }
         }
-        let paths = if rule.paths.is_empty() {
-            vec!["**".to_string()]
+
+        let set = if rule.paths.is_empty() {
+            compile_glob_set(&["**"])?
         } else {
-            rule.paths.clone()
+            compile_glob_set(&rule.paths)?
         };
-        let set = compile_glob_set(&paths, config_dir)?;
         compiled.push(CompiledRuleGroup {
             set,
             rules: rule.rules.clone(),
@@ -296,9 +284,10 @@ fn compile_rule_groups(
 }
 
 /// Build a `GlobSet` from `patterns`, each compiled with `literal_separator(true)`.
-fn compile_glob_set(patterns: &[String], _config_dir: &Path) -> anyhow::Result<GlobSet> {
+fn compile_glob_set(patterns: &[impl AsRef<str>]) -> anyhow::Result<GlobSet> {
     let mut builder = GlobSet::builder();
-    for p in patterns {
+    for pattern in patterns {
+        let p = pattern.as_ref();
         let g = GlobBuilder::new(p)
             .literal_separator(true)
             .build()
@@ -332,21 +321,19 @@ fn check_pattern_matches(config_dir: &Path, pattern: &str) -> anyhow::Result<()>
 
 #[cfg(test)]
 mod tests {
-    use super::compile;
-    use super::load_and_compile;
+    use super::{compile, compile_fixture, load_and_compile};
     use crate::config::PerfCode;
     use rstest::rstest;
 
     #[test]
     fn empty_config_compiles_to_no_op() {
-        let cc = compile(
+        let (cc, dir) = compile_fixture(
             "exclude_files: []\n",
             &[("src/lib.rs", "pub fn example() {}\n")],
         );
         // Use a file that actually exists inside the config dir so
         // canonicalize succeeds and the no-pattern-match path is exercised.
-        let dir = cc.config_dir_canonical_for_test();
-        let policy = cc.policy_for(&dir.join("src").join("lib.rs"));
+        let policy = cc.policy_for(&dir.path().join("src/lib.rs"));
         assert!(!policy.skip);
         assert!(policy.disabled.is_empty());
         assert_eq!(policy.enabled, None);
@@ -427,16 +414,15 @@ mod tests {
     fn literal_separator_star_does_not_cross_slash() {
         // `*.rs` must match a file directly under the config dir, but NOT a
         // file nested under a subdirectory (because `*` does not cross `/`).
-        let cc = compile(
+        let (cc, dir) = compile_fixture(
             "exclude_files:\n  - \"*.rs\"\n",
             &[
                 ("top.rs", "pub fn top() {}\n"),
                 ("sub/nested.rs", "pub fn nested() {}\n"),
             ],
         );
-        let dir = cc.config_dir_canonical_for_test();
-        let top = dir.join("top.rs");
-        let nested = dir.join("sub").join("nested.rs");
+        let top = dir.path().join("top.rs");
+        let nested = dir.path().join("sub/nested.rs");
         assert!(
             cc.policy_for(&top).skip,
             "*.rs should match a top-level .rs file"
@@ -465,20 +451,11 @@ mod tests {
     /// Load a YAML config from a fresh temp dir and return the rendered
     /// error, if any.
     fn load_error(yaml: &str) -> String {
-        let dir = std::env::temp_dir().join(format!(
-            "rlt-cfg-hint-{}-{}",
-            std::process::id(),
-            super::COMPILE_COUNTER.fetch_add(1, core::sync::atomic::Ordering::Relaxed,)
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cfg_path = dir.join(".rust-llm-tidy.yml");
+        let dir = tempfile::tempdir().unwrap();
+        let cfg_path = dir.path().join(".rust-llm-tidy.yml");
         std::fs::write(&cfg_path, yaml).unwrap();
-        let result = load_and_compile(&cfg_path);
-        let _ = std::fs::remove_dir_all(&dir);
-        match result {
-            Ok(_) => panic!("config should not compile: {yaml}"),
-            Err(err) => format!("{err:#}"),
-        }
+        let err = load_and_compile(&cfg_path).expect_err("config should not compile");
+        format!("{err:#}")
     }
 
     #[rstest]

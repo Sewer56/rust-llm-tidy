@@ -1,11 +1,11 @@
 //! `fix` exit codes, change records, and in-place writes.
 //!
-//! Dry runs leave stdout empty and report one record per file on stderr;
-//! in-place runs report the same records and write the file. The shared
-//! runner helpers live in `mod.rs`.
+//! Dry runs leave stdout empty and report changes on stderr.
+//! In-place runs report the same records and write the file.
 
 use super::{TEST_COUNTER, fixture_dir, run_command, temp_dir, temp_file};
 use core::sync::atomic::Ordering;
+use rstest::rstest;
 use std::fs;
 
 /// `fix --dry-run` on `table_doc_comment_before.rs` reports a change record on
@@ -53,45 +53,6 @@ fn fix_fence_in_place_matches_after() {
     let actual = fs::read_to_string(&tmp).unwrap();
     let _ = fs::remove_file(&tmp);
     assert_eq!(actual, expected, "fence fix must match fence_md_after.md");
-}
-
-/// Idempotency: running `fix --dry-run` on an `_after` fixture is a no-op with
-/// zero change records.
-#[test]
-fn fix_idempotent_on_after_fixtures() {
-    for name in ["table_md_after.md", "table_doc_comment_after.rs"] {
-        let path = fixture_dir().join(name);
-        let output = run_command(&["--include", "tables", "--dry-run"], &path);
-        assert!(
-            output.status.success(),
-            "fix --dry-run on {name} should succeed"
-        );
-        assert!(
-            output.stdout.is_empty(),
-            "{name} dry-run must not print source to stdout"
-        );
-        assert!(
-            output.stderr.is_empty(),
-            "{name} is already tidy: dry-run must emit zero change records"
-        );
-    }
-    // Fence fixture uses --include fences.
-    {
-        let path = fixture_dir().join("fence_md_after.md");
-        let output = run_command(&["--include", "fences", "--dry-run"], &path);
-        assert!(
-            output.status.success(),
-            "fix --dry-run on fence_md_after.md should succeed"
-        );
-        assert!(
-            output.stdout.is_empty(),
-            "fence_md_after.md dry-run must not print source to stdout"
-        );
-        assert!(
-            output.stderr.is_empty(),
-            "fence_md_after.md is already tidy: dry-run must emit zero change records"
-        );
-    }
 }
 
 /// An in-place fix run reports the same change records as its dry-run twin
@@ -266,4 +227,22 @@ fn fix_recursive_directory_collects_md_and_rs() {
     );
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+/// A dry run on a tidy fixture reports no changes.
+#[rstest]
+#[case::markdown("table_md_after.md", "tables")]
+#[case::doc_comment("table_doc_comment_after.rs", "tables")]
+#[case::fence("fence_md_after.md", "fences")]
+fn fix_should_be_idempotent(#[case] name: &str, #[case] rule: &str) {
+    // Arrange
+    let path = fixture_dir().join(name);
+
+    // Act
+    let output = run_command(&["--include", rule, "--dry-run"], &path);
+
+    // Assert
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
 }
