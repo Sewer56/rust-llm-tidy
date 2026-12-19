@@ -1,96 +1,11 @@
-//! The single authority deciding which pipeline ops may run for a
-//! source-file extension.
+//! Map file extensions to supported operations and text handling.
 //!
-//! It also decides which line-comment prefixes the fix passes strip
-//! within parser-verified comment runs. TEXT scanners own their lexicons
-//! independently of these transformation prefixes.
+//! [`allowed_extensions`] controls file discovery.
+//! Adding an extension does not grant operations its [`Profile`] lacks.
+//! The pipeline can still check explicitly declared sources for DUP001.
 //!
-//! Every allowed extension is governed by a [`Profile`]:
-//!
-//! - `ops`: ops the extension may ever run
-//! - `prefixes`: line-comment markers, longest first
-//! - `default_ops`: ops that run when no include list narrows the run
-//! - `backend`: whether an AST parser is registered for the extension
-//! - `text_lints`: how the TEXT* text checks are sourced
-//! - `module_size`: which MOD001 line-count policy applies
-//!
-//! # Tiers
-//!
-//! - Markdown family (`md`, `markdown`, `txt`, `text`, `mdx`): the text ops
-//!   `tables`, `fences`, `links` plus text-based `lints`
-//! - Rust (`rs`): every op - `tables`, `fences`, `links`, `reorder`, `vis`,
-//!   `spacing`, `lints` - with the `///`/`//!` doc prefixes
-//! - C# (`cs`): `tables`, `fences` plus the AST ops `reorder`/`spacing`/
-//!   `lints`; no `links`
-//! - Python (`py`, `pyi`): `tables`, `fences`, and `lints` by default,
-//!   with `#` prefixes. Its text checks use the backend's docstring and
-//!   comment regions.
-//!
-//! Other profiles:
-//!
-//! - Backendless code languages: comment and size `lints`
-//! - Configuration and document sources: comment `lints`; size is opt-in
-//! - Unmapped extensions: no profile ops. Explicit extension declarations can
-//!   enable raw-source DUP001 in the pipeline, never transformations.
-//! - Data formats (`ini`, `json`): only MOD001 with `include_non_code`; never in
-//!   [`DEFAULT_EXTENSIONS`]
-//!
-//! `reorder`, `spacing`, `vis`, and the parser-driven `lints` checks
-//! require `backend` in addition to `ops` membership, so they stay
-//! dormant for extensions without a parser.
-//!
-//! `vis` appears only in the Rust profile.
-//!
-//! # Text-lint tiers
-//!
-//! [`Profile::text_lints`] decides how a file's TEXT* text
-//! checks are sourced:
-//!
-//! - [`TextLints::Prose`]: the markdown family measures the whole file
-//!   as text, no parser needed.
-//! - [`TextLints::Ast`]: the language's backend parses the file. Its
-//!   lint composition emits the text checks (`rs` from line-comment
-//!   regions, `cs` from XML doc regions, `py`/`pyi` from docstring and
-//!   `#`-comment regions).
-//!
-//! Comment-only and unmeasured sources:
-//!
-//! - [`TextLints::Lexicon`]: the language module's fail-closed comment
-//!   lexicon scans the raw source. Line and block comments measure,
-//!   string content and code lines never do, and ambiguous sources
-//!   produce no findings.
-//! - Every comment-marker code family (`//`, `#`, `--`, `;`, `%`)
-//!   carries the Lexicon tier; its `lints` op runs by default.
-//! - [`TextLints::None`]: no text checks; data formats and unmapped
-//!   extensions never produce text findings, and no extension outside
-//!   the markdown family falls through to whole-file measurement.
-//!
-//! # Lookup
-//!
-//! [`profile_for`] matches extensions ASCII case-insensitively by binary
-//! search over sorted static tables.
-//!
-//! `.MD` resolves like `.md`, matching [`crate::input::ext_in`].
-//!
-//! Lookups allocate nothing and never run per line or per item - at most
-//! once per file.
-//!
-//! # Allowed extensions and gating
-//!
-//! [`allowed_extensions`] builds the one extension list a run allows: the
-//! config `extensions:` key when it replaces the defaults, else
-//! [`DEFAULT_EXTENSIONS`].
-//!
-//! The config `extra_extensions:` key and the CLI `--extension` flag add
-//! on top of that base.
-//!
-//! Explicit paths, directory walks, and git-diff selection all consume that
-//! single list.
-//!
-//! [`Profile::op_enabled`] then gates each op per file against the profile,
-//! intersecting the user's rule selection with what the profile allows.
-//! [`validate_extension`] is the shared shape check every user-supplied
-//! extension must pass.
+//! Text fixes use comment prefixes only within parser-verified runs.
+//! [`TextLints`] separately controls which text the lints can inspect.
 
 use crate::config::CompiledConfig;
 use anyhow::bail;
@@ -101,7 +16,6 @@ use std::collections::HashSet;
 const DATA: Profile = Profile {
     ops: &[],
     prefixes: &[],
-    default_ops: &[],
     backend: false,
     text_lints: TextLints::None,
     module_size: ModuleSize::NonCode,
@@ -127,7 +41,6 @@ pub(crate) const DEFAULT_EXTENSIONS: &[&str] = &{
 const UNMAPPED: Profile = Profile {
     ops: &[],
     prefixes: &[],
-    default_ops: &[],
     backend: false,
     text_lints: TextLints::None,
     module_size: ModuleSize::None,
@@ -219,7 +132,6 @@ const LANG_ENTRIES: &[(&str, Profile)] = &[
 const C_SHARP: Profile = Profile {
     ops: &["tables", "fences", "reorder", "spacing", "lints"],
     prefixes: &["///", "//"],
-    default_ops: &["tables", "fences", "reorder", "spacing", "lints"],
     backend: true,
     text_lints: TextLints::Ast,
     module_size: ModuleSize::WholeFile,
@@ -229,7 +141,6 @@ const C_SHARP: Profile = Profile {
 const MARKDOWN: Profile = Profile {
     ops: &["tables", "fences", "links", "lints"],
     prefixes: &[],
-    default_ops: &["tables", "fences", "links", "lints"],
     backend: false,
     text_lints: TextLints::Prose,
     module_size: ModuleSize::NonCode,
@@ -244,7 +155,6 @@ const NON_CODE_COMMENTS: Profile = Profile {
 const PYTHON: Profile = Profile {
     ops: &["tables", "fences", "lints"],
     prefixes: &["#"],
-    default_ops: &["tables", "fences", "lints"],
     backend: true,
     text_lints: TextLints::Ast,
     module_size: ModuleSize::WholeFile,
@@ -255,9 +165,6 @@ const RUST: Profile = Profile {
         "tables", "fences", "links", "reorder", "vis", "spacing", "lints",
     ],
     prefixes: &["///", "//!"],
-    default_ops: &[
-        "tables", "fences", "links", "reorder", "vis", "spacing", "lints",
-    ],
     backend: true,
     text_lints: TextLints::Ast,
     module_size: ModuleSize::RustNonTest,
@@ -266,7 +173,6 @@ const RUST: Profile = Profile {
 const COMMENT_LINTS: Profile = Profile {
     ops: &["lints"],
     prefixes: &[],
-    default_ops: &["lints"],
     backend: false,
     text_lints: TextLints::Lexicon,
     module_size: ModuleSize::WholeFile,
@@ -289,10 +195,6 @@ pub(crate) struct Profile {
     /// A `///` marker must precede `//`; the list is empty for text and
     /// profiles without transformations. TEXT scanners do not use this list.
     pub prefixes: &'static [&'static str],
-
-    /// Ops that run when no explicit include list narrows the run; always a
-    /// subset of `ops`.
-    pub default_ops: &'static [&'static str],
 
     /// Whether an AST parser is registered for the extension.
     ///
@@ -357,16 +259,8 @@ impl Profile {
         self.ops.contains(&op)
     }
 
-    /// Whether `op` runs for a file with this profile under the active rule
-    /// selection.
-    ///
-    /// `enabled` whitelist / `disabled` blacklist, exactly as
-    /// [`crate::pipeline`] resolves them.
-    ///
-    /// Whitelist mode intersects the whitelist with the profile's `ops`;
-    /// default mode runs `default_ops` minus the disabled names. An op
-    /// the profile never allows stays refused in both modes - `links`
-    /// outside the markdown family and Rust.
+    /// All supported operations run unless excluded or narrowed by an include list.
+    /// The pipeline already removed exclusions from explicit selections.
     ///
     /// The AST ops (`reorder`, `vis`, `spacing`, parser-driven `lints`)
     /// also require [`Profile::backend`]; that gate applies where they
@@ -377,10 +271,11 @@ impl Profile {
         enabled: &Option<HashSet<String>>,
         disabled: &HashSet<String>,
     ) -> bool {
-        match enabled {
-            Some(set) => set.contains(op) && self.allows(op),
-            None => self.default_ops.contains(&op) && !disabled.contains(op),
-        }
+        self.allows(op)
+            && match enabled {
+                Some(set) => set.contains(op),
+                None => !disabled.contains(op),
+            }
     }
 }
 
@@ -601,10 +496,8 @@ mod tests {
         }
     }
 
-    /// Every profile's ops are known rule names, and its defaults stay a
-    /// subset of its allowed ops.
     #[test]
-    fn ops_are_known_rules_with_defaults_a_subset() {
+    fn profiles_should_only_allow_known_operations() {
         let mut all = vec![&UNMAPPED, &DATA];
         all.extend(LANG_ENTRIES.iter().map(|(_, profile)| profile));
 
@@ -613,12 +506,6 @@ mod tests {
                 assert!(
                     crate::config::KNOWN_FIX_OPS.contains(op),
                     "`{op}` is not a known rule name"
-                );
-            }
-            for op in profile.default_ops {
-                assert!(
-                    profile.ops.contains(op),
-                    "default op `{op}` must also be allowed"
                 );
             }
         }
@@ -855,7 +742,6 @@ mod tests {
                     ".{ext} must scan comments with the lexicon"
                 );
                 assert_eq!(profile_for(ext).ops, &["lints"], ".{ext}");
-                assert_eq!(profile_for(ext).default_ops, &["lints"], ".{ext}");
             }
         }
         for (ext, profile) in LANG_ENTRIES {
