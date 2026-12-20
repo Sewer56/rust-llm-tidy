@@ -64,9 +64,6 @@ exclude_files:
 exclude:
   # TEMPORARY: TEST002 disabled repo-wide until the test-summary backfill lands.
   - rules: [TEST002]
-  # Keep the TEXT007 detection-pattern reference list together.
-  - paths: ["docs/text-lints.md"]
-    rules: [TEXT008]
   - paths: ['**/AGENTS.md']
     rules: [lints]
   # Rust string fixtures are immutable to pipeline text fixes. This real doc
