@@ -1,259 +1,233 @@
 # Symbol rules
 
-Configure text hints, Rust/C# symbol hints, and declaration exclusions
-with `symbol_rules`.
+Add `symbol_rules` to `.rust-llm-tidy.yml` to flag calls, find text or skip
+checks for specific functions and types.
 
-The first matching custom hint wins per occurrence. Exclusions apply
-independently of list order.
+## Example config
+
+Keep the rules you need. Uncomment optional settings to try them.
 
 ```yaml
-symbol_rules:                                     # Ordered custom hints and declaration exclusions.
-  # Literal invocation matching
-  - symbol: Vec::new                              # Literal suffix; use :: in Rust and C#.
-    title: Initial capacity                       # Required hint heading.
-    message: "Review the initial capacity."       # Required diagnostic body.
-    # languages: [rust]                           # Restrict literal/declaration matching.
-    # extensions: [rs]                            # Without dots; intersects languages when set.
-    # target: usage                               # Default; declaration matches named declarations.
-    # action: hint                                # Default; exclude requires target: declaration.
-    # zero_arguments: true                        # false requires arguments; omitted allows either.
-    # severity: reminder                          # Default; also hint, warning, error, ai_reminder.
-    # scope: changed_lines                        # Or all; --all-lines takes precedence.
+symbol_rules:
+  # Rust calls
+  - symbol: load_data                  # Also matches storage::load_data().
+    languages: [rust]                  # Omit for both Rust and C#.
+    title: Check the cache             # Hints need a title and a message.
+    message: Use the cached data if it's still valid.
+    # extensions: [rs]                 # No leading dot.
+    # target: usage                    # Default: match calls.
+    # action: hint                     # Default: report a finding.
+    # zero_arguments: true             # Match only calls without arguments.
+    # severity: reminder               # Default for custom hints.
+    # scope: changed_lines             # Use all to include unchanged lines.
 
-  # C# array matching
-  - symbol: new[]                                 # Synthetic C# array name.
-    title: Array initialization                   # Required hint heading.
-    message: "Review array initialization."       # Required diagnostic body.
-    # array_kind: explicit_sized_vector           # One sized rank, non-array element type.
-    # no_initializer: true                        # false requires an initializer; omitted allows either.
+  # C# arrays
+  - symbol: new[]
+    array_kind: explicit_sized_vector  # Match new T[length].
+    no_initializer: true               # Skip arrays with initial values.
+    title: Array initialization
+    message: Check whether this array needs zeroes before its first use.
 
-  # Raw text matching, including strings
-  - regex: 'TODO'                                  # Usage mode searches text without implicit anchors.
-    title: Unfinished work                         # Required hint heading.
-    message: "Review this unfinished work marker." # Required diagnostic body.
-    # extensions: [rs, cs, py]                     # Omitted searches all processed text languages.
-    # comments: include                            # Default: all text; exclude: outside; only: comments.
+  # Text search
+  - regex: '\bTODO\b'                  # Match the whole word.
+    extensions: [rs, cs, py]
+    comments: only                     # Skip code and strings.
+    title: Unfinished work
+    message: Check whether this task still needs doing.
 
-  # Declaration protection
-  - regex: 'internal::.*'                         # Declaration mode matches the whole normalized name.
-    target: declaration                           # Required for exclusions.
-    action: exclude                               # Protect matching declarations from edits and lints.
-    # languages: [rust]                           # Omitted allows Rust and C#.
+  # Generated code
+  - regex: 'generated_.*'              # Match the full declaration name.
+    target: declaration                # Match the definition, not calls.
+    action: exclude
+    exclude_lints: [DOC001]            # Skip only the missing-docs check.
+    exclude_edits: false               # Allow built-in edits.
+    # exclude_post_process: true       # Skip external tools for the file.
+```
+
+Validate the config and preview the hints:
+
+```bash
+rust-llm-tidy --validate
+rust-llm-tidy --checks-only --include SYM --all-lines src
 ```
 
 ## Symbol matching
 
-Set exactly one of `symbol` or `regex` per entry.
+The `load_data` rule matches calls by name:
 
-`symbol` matches a case-sensitive component suffix: `Vec::new` also matches
-`std::vec::Vec::new`, but not `OtherVec::new`.
+```rust
+load_data();          // Matches.
+storage::load_data(); // Matches the same name at the end of the path.
+reload_data();        // Different name.
+let load = load_data; // No call.
+```
 
-C# configuration also uses `::`, not dots: `symbol: Console::WriteLine`
-matches `Console.WriteLine("hello")`.
+Match the name as written, including case, but leave out generic arguments.  
+Use `::` in the config, even for C#.
 
-- Symbol paths use `::` without generic arguments.
-- Rust methods expose only the method name; macros retain `!`.
-- Explicit C# object creations append `::new` to the written type path.
-  Target-typed `new()` is not a named object usage.
-- Matching uses written syntax, not resolved imports, aliases, overloads,
-  receiver types, or macro expansions. Comments, strings, and non-invoked
-  references are not usages.
+| Code                         | `symbol`             |
+| ---------------------------- | -------------------- |
+| `value.to_string()` in Rust  | `to_string`          |
+| `format!("{value}")` in Rust | `format!`            |
+| `Console.WriteLine()` in C#  | `Console::WriteLine` |
+| `new Widget()` in C#         | `Widget::new`        |
+
+The check doesn't follow aliases, distinguish overloads or expand macros.  
+It can't infer the type of `value` or match `new()` to `Widget::new`.
 
 ## Regex matching
 
-Usage `regex` searches text in any supported text language.
+Use `comments` to choose where a regular expression (`regex`) searches:
 
-This includes strings and non-invoked names, without implicit anchors.
-Matching is case-sensitive; use inline flags such as `(?i)`, `(?m)`, or `(?s)`
-for case, line anchors, or matching across newlines.
+- `include` (default): the whole file, including strings and comments.
+- `exclude`: outside comments.
+- `only`: each comment, including its markers.
 
-`comments` selects where usage regexes search:
+With `only` or `exclude`, matches can't cross a comment boundary.  
+`^` and `$` apply to each part you search.
 
-- `include` (default): all text, without requiring comment parsing.
-- `exclude`: text outside recognized comments.
-- `only`: each recognized comment, including its delimiters.
+If the tool can't identify comments, it warns and skips those rules.  
+`include` still works.
 
-For `exclude` and `only`, matches cannot cross comment boundaries. Anchors
-apply to each searched region.
+Patterns match anywhere and respect case by default.  
+Use `(?i)` to ignore case, `(?m)` for line boundaries or `(?s)` to let `.`
+match newlines.
 
-Unavailable or uncertain comment recognition skips these rules with a warning;
-`include` rules still run.
-
-Each regex produces non-overlapping matches. At the same starting byte,
-the first matching regex rule wins. Symbol matches are independent. Findings
-use the match's first line. If the run changes the text, matching uses the
-updated text.
+Matches from one pattern don't overlap.  
+If two patterns match at the same position, the first rule wins.
 
 ## Declaration regex matching
 
-Use `target: declaration` to match a named function, method, or type rather
-than its uses. The regex must match its full name, including its containers.
-
-For example, this function's name is `internal::load`:
+Use `target: declaration` to match a function or type where you define it.  
+The pattern must match the **whole name**, including modules or namespaces.
 
 ```rust
 mod internal {
-    fn load() {}
+    fn load() {} // internal::load
 }
 ```
-
-This C# method's name is `Internal::Store::Load`:
 
 ```csharp
 namespace Internal {
     class Store {
-        void Load() {}
+        void Load() {} // Internal::Store::Load
     }
 }
 ```
 
-This rule excludes declarations inside the Rust module:
-
-```yaml
-symbol_rules:
-  - regex: 'internal::.*'
-    target: declaration
-    action: exclude
-```
-
-Use `Internal::.*` for the C# namespace instead. Matching is case-sensitive.
-Declaration rules do not accept `comments`.
-
-## Fields
-
-- `languages`: `rust` and/or `csharp` for parsed-name matching; omitted enables
-  both. Not allowed on usage regexes: use `extensions` instead.
-- `extensions`: case-insensitive extensions without dots. Usage regexes accept
-  any supported text-lint extension; omission covers all processed text languages.
-- `target`: `usage` (default) or `declaration`.
-- `action`: `hint` (default) or `exclude`.
-
-Parsed-name extensions accept `rs` and `cs` and intersect `languages`.
-Selectors do not expand file discovery. Empty or unsupported lists fail loading.
-
-### Hint output
-
-Hints report a title and message with configurable severity and scope.
-
-- `title` and `message`: required nonblank text for hints. The title precedes
-  the verbatim message in text output. `Why:` and `Suggestions:` headings
-  in messages are recommended, not required.
-- `severity`: `reminder` (default), `hint`, `warning`, `error`, or
-  `ai_reminder` for AI-only guidance. Exclusions ignore it. `action: hint`
-  does not imply `severity: hint`.
-- `scope`: `all` or `changed_lines`, available for every severity.
-  Exclusions do not use a reporting scope.
-
-Scope chooses whole-file or changed-line reporting. Only errors fail the run.
-`reminder` and `ai_reminder` default to changed lines; other severities default
-to whole files. See [reporting scope] for overrides.
-
-### Usage constraints
-
-- `zero_arguments`: `true` requires no call arguments; `false` requires some.
-- `no_initializer`: `true` requires no initializer; `false` requires one.
-- `array_kind`: `any` or `explicit_sized_vector`, for C# arrays only.
-
-Omit a constraint to allow either form. These fields apply only to literal
-usage rules, not declaration rules or regexes.
-
-For `symbol: build` with `zero_arguments: true`:
-
-```rust
-build();  // Matches: no arguments.
-build(8); // Does not match: has an argument.
-```
-
-For `symbol: new[]`, `array_kind: explicit_sized_vector`, and
-`no_initializer: true`:
-
-```csharp
-var empty = new byte[8];      // Matches: one sized rank, no initializer.
-var filled = new byte[] { 1 }; // No match: initializer present.
-var matrix = new byte[2, 4];  // No match: multiple dimensions.
-```
-
-`array_kind: any` allows all C# array creations, including `new[] { 1 }`.
-Collection expressions and `stackalloc` are not array creations here.
-Array sizes are not call arguments; array findings point to `new`.
+Use `internal::.*` for the Rust module or `Internal::.*` for the C# namespace.
 
 ## Declaration exclusions
 
-Use `target: declaration` with `action: exclude` to skip lints, built-in edits,
-or external post-processing.
+The [example config] skips DOC001 for names starting with `generated_`:
 
-Keep reordering and other edits enabled while suppressing `DOC001`:
-
-```yaml
-symbol_rules:
-  - regex: 'internal::.*'
-    target: declaration
-    action: exclude
-    exclude_lints: [DOC001]
-    exclude_edits: false
+```rust
+pub fn generated_load() {} // Skips DOC001.
+pub fn load() {}           // Still needs docs.
 ```
 
-- `exclude_lints`: `true` suppresses all declaration-local lints; a list
-  suppresses selected lint codes. `false` or `[]` suppresses none.
-- `exclude_edits`: `true` protects matching code and its docs from built-in
-  edits; `false` permits edits. Defaults to `true`, as does `exclude_lints`.
-- `exclude_post_process`: `true` skips external post-processing for the whole
-  file when a declaration matches. Defaults to `false`.
+Choose what to protect:
 
-All three controls are independent and forbidden on hints. Overlapping rules
-add exclusions; `false` does not undo another rule.
+- `exclude_lints` defaults to `true`: skip all checks on the declaration.  
+  List codes to skip just those checks, or use `false` or `[]` to keep them all.
+- `exclude_edits` defaults to `true`: skip built-in edits to the code and
+  its docs.
+- `exclude_post_process` defaults to `false`: **external commands can still
+  edit the code**.  
+  Set it to `true` to skip those commands for the whole file.
 
-- Omit `title`, `message`, `scope`, and usage constraints.
-- Exclusions remain active with `SYM` or all lints disabled, regardless
-  of reporting scope.
+Exclusions add up, regardless of order.  
+`false` can't undo another rule's protection.
 
-File-level checks not specific to a symbol still run. External tools may edit
-declarations even with `exclude_edits: true` unless `exclude_post_process: true`
-opts the file out.
-Syntax errors fail processing when declaration policies apply.
+Exclusions work even with `SYM` or all lints off.  
+File-wide checks like `MOD001` still apply when enabled.
+
+If a syntax error prevents the tool from identifying code to protect,
+processing fails for that file.
+
+## Fields
+
+Each rule needs exactly one of `symbol` or `regex`.
+
+- `target`: `usage` (default) or `declaration`.
+- `action`: `hint` (default) or `exclude` for declarations only.
+- `languages`: `rust`, `csharp` or both (default).  
+  For text searches, use `extensions` instead.
+- `extensions`: `rs` or `cs` for calls and declarations, or any [text lint]
+  extension for text searches.  
+  Use `rs` or `RS`, not `.rs`.
+
+If you set both filters, files must match both.  
+Neither filter adds files to the run.
+
+### Hint output
+
+Supply a nonblank `title` and `message` for each hint.  
+The CLI prints the title first.
+
+- `severity`: `reminder` (default), `hint`, `warning`, `error` or
+  `ai_reminder`. Only `error` fails the check.
+- `scope`: `all` or `changed_lines`. See [reporting scope] for defaults.
+
+The first matching custom hint wins for each call or declaration.  
+Text matches and [built-in symbols] can report separately at the same spot.
+
+### Usage constraints
+
+These options apply only to `symbol` rules with `target: usage`:
+
+- `zero_arguments: true` matches `build()` but not `build(8)`.
+  Use `false` to require arguments.
+- `no_initializer: true` skips calls or arrays with an initializer.
+  Use `false` to require one.
+
+Omit either option to allow both forms.  
+Here's what the `new[]` rule in the [example config] matches:
+
+```csharp
+var empty = new byte[8];       // Matches: one length, no initializer.
+var filled = new byte[] { 1 }; // Has an initializer.
+var matrix = new byte[2, 4];   // Two dimensions.
+```
+
+`explicit_sized_vector` requires `new T[length]` where `T` isn't an array.  
+`any` also matches other array forms, including `new[] { 1 }`.
+
+Array sizes don't count as call arguments.  
+The hint points to `new` and skips `stackalloc` and collection expressions.
 
 ## Built-in symbols
 
-Built-in families provide reminders mainly to improve LLM output, scoped to
-changed lines by default.
+Two checks report as `SYM` reminders on changed lines by default:
 
-- `PERF001` suggests reviewing initial capacity for Rust and C# containers.
-  See the [Rust capacity definitions] and [C# capacity definitions].
-- `PERF002` suggests reviewing zero initialization for C# `new T[length]`
-  without an initializer. See the [array definition].
+- `PERF001`: review the starting capacity of [Rust containers] and
+  [C# containers].
+- `PERF002`: check whether a [C# array] created with `new T[length]` needs
+  initial zeroes.
 
-Select families with the `perf_hints` code list:
+```yaml
+perf_hints: [PERF001]  # Keep only the capacity check.
+```
 
-- Omitted or `[PERF001, PERF002]`: enable both (default).
-- `[PERF001]` or `[PERF002]`: enable only that family.
-- `[]`: disable both. Custom `symbol_rules` remain active.
-- Unknown codes fail configuration loading; repeated codes do not duplicate
-  findings.
+Omit `perf_hints` for both, or set it to `[]` for neither.  
+This doesn't affect custom rules.
 
-Both families report `SYM` at `reminder` severity.
-Use `SYM` in lint selection and `lint_scopes`, not the family
-codes. A built-in and a custom hint can both report at the same occurrence.
+Use `SYM` in `lint_scopes`, `--include` and `--exclude`, not `PERF001` or
+`PERF002`.
 
 ## Configuration errors
 
-Unknown fields and enum values fail configuration loading.
-Compilation errors identify the one-based `symbol_rules` entry to fix.
+`rust-llm-tidy --validate` numbers rules starting at 1.
 
-- Supply exactly one nonblank matcher and valid fields for the action and
-  target. Patterns need not match an existing file.
-- Correct invalid regex syntax or simplify patterns rejected by the regex
-  dependency's default compilation limits.
+- Check for unknown fields, unsupported values and empty filter lists.
+- Use `comments` only for text searches and `exclude_*` only for exclusions.
+- Omit `title`, `message`, `scope` and call options from exclusions.
+- Check regex syntax or simplify patterns that exceed the library's limits.
 
-Configuration is trusted. There are no application limits on rule counts or
-text lengths; regex compilation retains the dependency defaults.
-
-Validate the configuration:
-
-```bash
-cargo run -p rust-llm-tidy-cli -- --config config.yml --validate
-```
-
+[example config]: #example-config
+[text lint]: text-lints.md
 [reporting scope]: lints.md#reporting-scope
-[Rust capacity definitions]: ../src/rust-llm-tidy/src/rules/lint/symbols/builtins/rust_capacity.rs
-[C# capacity definitions]: ../src/rust-llm-tidy/src/rules/lint/symbols/builtins/csharp_capacity.rs
-[array definition]: ../src/rust-llm-tidy/src/rules/lint/symbols/builtins.rs
+[built-in symbols]: #built-in-symbols
+[Rust containers]: ../src/rust-llm-tidy/src/rules/lint/symbols/builtins/rust_capacity.rs
+[C# containers]: ../src/rust-llm-tidy/src/rules/lint/symbols/builtins/csharp_capacity.rs
+[C# array]: ../src/rust-llm-tidy/src/rules/lint/symbols/builtins.rs

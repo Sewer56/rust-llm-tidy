@@ -1,76 +1,68 @@
-# Text lints - the TEXT* family
+# Text lints
 
-The text lints are `lints` sub-checks ([`lints`]) run on raw text:
-comment-stripped for programming languages, raw for markdown and text
-files.
+Check documentation and comments for readability without rewriting them.
 
-Leading whitespace (a docstring's common indentation), the comment
-marker run, and one following space strip before measuring; each source
-keeps its own paragraphs.
+```bash
+# Find long lines in the docs.
+rust-llm-tidy --checks-only --include TEXT002 docs
 
-## Sources per tier
+# Review passive voice across whole files, including unchanged lines.
+rust-llm-tidy --checks-only --include TEXT007 --all-lines src
+```
 
-| Tier                    | Measured doc text                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------- |
-| Markdown family         | the whole file's text                                                                                   |
-| Rust                    | `//`, `///`, `//!` line comments, outer `/** */` block docs, `#[doc = "..."]` values (like `///` lines) |
-| C#                      | `///` XML doc comments: text-node inner text                                                            |
-| Python                  | module, class, and function docstrings; `#` comments                                                    |
-| Comment-marker families | line comments and the family's block forms (below)                                                      |
+See [all codes] for severity levels and [reporting scope] for changed lines.
 
-The comment-marker families include `.yaml`, `.yml`, `.toml`, `.ps1`,
-`.graphql`, `.fish`, `.cmake`, `.applescript`, and `.v`.
+## What counts as text?
 
-YAML and TOML run comment lints only. Table and fence fixes remain
-disabled, even when explicitly selected, to preserve configuration values.
+Only the Markdown family uses the whole file.  
+In source files, counts exclude comment markers and indentation.
 
-Reuse mappings such as `.bzl`, `.ksh`, `.vhd`, `.purs`, `.sty`, and
-`.scss` share the existing lexicons' markers.
+| Language        | Text to check                                               |
+| --------------- | ----------------------------------------------------------- |
+| Markdown family | Markdown, MDX and plain text                                |
+| Rust            | `//`, `///`, `//!`, `/** */` and `#[doc = "..."]`           |
+| C#              | Text inside `///` XML tags, except `<code>` and `<example>` |
+| Python          | Module, class and function docstrings, plus `#` comments    |
+| Other languages | Recognized line and block comments                          |
 
-Block forms measured per family:
+Each comment group or docstring has its own paragraphs.  
+[TEXT009] also checks ordinary comments, including trailing and block comments.
 
-- `//` family and sql: `/** */` and `/* */`.
-- lua: `--[[ ]]`.
-- hs and elm: `{- -}`.
-- el, lisp, scm: `#| |#`.
-- m: `%{ %}` alone on its line.
-- PowerShell (`ps1`, `psm1`, `psd1`): `<# #>`.
-- AppleScript: `(* *)`.
+- Rust skips inner `#![doc = "..."]` attributes.
+- Python skips other triple-quoted strings and doctests, including `...`
+  continuations and expected output up to the next blank line.
+- Block comments exclude leading `*` markers and tags such as `@param name`.
 
-Never measured:
+### Other languages
 
-- Rust: `#![doc = "..."]` attributes.
-- Python: triple-quoted strings that are not docstrings.
-- The marker families: string content, heredoc payload, and code lines.
-- Block docs: `*` continuations and `@tag` name tokens
-  (`@param name`).
-- Python `>>>` doctest examples: source lines, `...` continuations,
-  and expected output, until the blank line ending the example.
+YAML and TOML support comment checks only.  
+Even `--include` can't enable table or fence edits in these files.
 
-Fail-closed cases: a file the producer or lexicon cannot attribute
-safely produces no findings rather than guesses.
+The supported block markers depend on the language:
 
-- Python: broken syntax (for example an unterminated string) yields no
-  tree, so no findings.
-- Marker families: unmodeled literal forms reject the scan: an
-  unterminated `sh` heredoc, a Ruby `%w[...]`, a nested `js` template
-  hole.
-- YAML block scalars (`|` and `>` headers, including anchors and tags):
-  the whole scan rejects, so a file using one produces no findings.
-- CMake bracket arguments and bracket comments: the whole scan rejects.
-- PowerShell here-strings and interpolated `$()` subexpressions: the
-  whole scan rejects. Ordinary quoted strings use PowerShell escape rules.
+- `//` languages and SQL: `/* */` and `/** */`
+- Lua: `--[[ ]]`
+- Haskell and Elm: `{- -}`
+- Emacs Lisp, Lisp and Scheme: `#| |#`
+- MATLAB: `%{` and `%}` on their own lines
+- PowerShell: `<# #>`
+- AppleScript: `(* *)`
+
+The checks ignore strings and heredoc contents.  
+If the tool can't tell code from comments, it skips the file's text checks.
+
+Examples include:
+
+- Invalid Python, unterminated shell heredocs, Ruby `%w[...]` and nested
+  JavaScript template expressions.
+- YAML block scalars (`|` or `>`), even with anchors or tags.
+- CMake bracket arguments and bracket comments.
+- PowerShell here-strings and `$()` inside interpolated strings.
 
 ## TEXT001 - oversized paragraph
 
-A paragraph of doc text over 240 chars is an error.
-
-- A bullet over 240 chars warns instead and recommends one fact or checkable
-  action, ideally at most 160 chars.
-- Nested bullets are separate paragraphs.
-
-Code blocks, tables, headings, signature lines, and link definitions are
-exempt as whole lines and end a paragraph.
+Paragraphs over 240 characters fail the check.  
+Bullets over the same limit only warn, and each nested bullet counts separately.
 
 Before:
 
@@ -94,6 +86,9 @@ After:
 pub fn load() {}
 ```
 
+Code blocks, tables, headings, signatures and link definitions end the
+paragraph without adding to its length.
+
 ### TEXT001 CLI output
 
 ```text
@@ -110,35 +105,33 @@ Suggestions:
 Error: found 1 error(s)
 ```
 
-`TEXT001` is error-severity for paragraphs, so the run exits non-zero; bullets
-exit 0.
-
 ## TEXT002 - long line
 
-A doc line over 80 chars is a warning. Lines count in full: code spans,
-link labels, mid-line URLs, and link targets included.
-
-A URL ending the line is excluded from the count. Code blocks, table rows,
-and link reference definitions are exempt.
+Wrap lines at 80 characters.  
+Code spans, link labels, link targets and URLs in the middle of a line count.
 
 Before:
 
-```md
-The config is discovered by walking up from the current directory to the repo root, checking each level.
+```markdown
+The CLI looks for a config file in the current directory and each parent up to the Git root.
 ```
 
 After:
 
-```md
-The config is discovered by walking up from the current directory to the repo
-root, checking each level.
+```markdown
+The CLI looks for a config file in the current directory and each parent
+up to the Git root.
 ```
+
+The check skips code blocks, table rows, decorative borders and link
+definitions.  
+A URL at the end of a line doesn't count toward the limit.
 
 ### TEXT002 CLI output
 
 ```text
 $ rust-llm-tidy --no-config --include TEXT002 README.md
-README.md:1: warning[TEXT002]: line is 104 chars long.
+README.md:1: warning[TEXT002]: line is 92 chars long.
 Why: Long lines are harder to follow in narrow editors and side-by-side reviews.
 Suggestions:
   - Wrap prose at word boundaries to 80 chars or fewer per line.
@@ -148,33 +141,23 @@ Suggestions:
   - Borders are ignored. (file)
 ```
 
-`TEXT002` is warning-severity, so the run exits 0.
+### Trailing URLs
 
-### Remarks
-
-URL schemes are a fixed, case-insensitive allowlist:
+A URL must start a word and have a destination.  
+These schemes work in any letter case:
 
 - `http://`, `https://`, `ftp://`, `ftps://`
 - `ssh://`, `git://`, `ws://`, `wss://`
 - `file://`, `mailto:`, `nxm://`, `r2:`
 
-Boundary rules:
-
-- A scheme must start a token and carry a nonempty destination.
-- Only the URL is excluded.
-- Punctuation (`.`, `,`, `;`, `:`, `!`, `?`, `'`, `"`) still counts.
-- Markdown closers (`>`, `]`, a backtick) still count.
-- A balanced `)` stays with the URL, as in `https://a.test/x_(y)`.
+Trailing punctuation (`.`, `,`, `;`, `:`, `!`, `?`, `'`, `"`) and Markdown
+closers (`>`, `]`, a backtick) still count.  
+A matching `)` stays with the URL, as in `https://a.test/x_(y)`.
 
 ## TEXT003 - long sentence
 
-A sentence over 25 words in measured doc text is a warning.
-
-Sentences split at `.`, `!`, and `?`; a word is a whitespace-separated
-token.
-
-Code blocks, tables, headings, signature lines, and link definitions
-are exempt upstream, as for TEXT001 and TEXT002.
+Sentences over 25 words trigger a warning.  
+Wrapping a sentence across lines doesn't shorten it.
 
 Before:
 
@@ -196,6 +179,10 @@ After:
 pub fn load() {}
 ```
 
+The check counts words separated by whitespace and splits at `.`, `!` and
+`?` outside inline code.  
+Decimals like `3.5` and abbreviations like `e.g.` can split a sentence early.
+
 ### TEXT003 CLI output
 
 ```text
@@ -212,35 +199,14 @@ Suggestions:
   - Preserve meaning, conditions, and guarantees. (file)
 ```
 
-`TEXT003` is warning-severity, so the run exits 0.
-
-### Remarks
-
-The split is naive: decimals like `3.5` or abbreviations like `e.g.`
-only shorten fragments, so misses are possible but fabricated reports
-are not.
-
 ## TEXT004 - header opener shape
 
-An opener paragraph with three or more sentences, or a plain opener over
-160 measured chars, is a warning.
+Keep the opening paragraph to two sentences and 160 characters.  
+Only the sentence limit applies to an opening bullet.
 
-Openers are:
-
-- The first measured paragraph of each doc region: the file, module, or
-  item opener (first paragraph of a function, method, struct, enum, or
-  field doc).
-- The first measured paragraph after each heading line.
-- For consecutive heading lines, only the paragraph after the last
-  heading; a heading with no following paragraph is never checked.
-
-Bullet openers check sentence count only; TEXT001 owns non-opener
-paragraphs.
-
-A sentence boundary is `.`, `!`, or `?` followed by whitespace.
-
-`e.g.` before a lowercase word, decimals, and URLs never split, so
-misses are possible but fabricated reports are not.
+The opener is the first paragraph of a file, module or item's docs, or the
+first paragraph after a heading.  
+Consecutive headings share one opener.
 
 Before:
 
@@ -261,6 +227,18 @@ After:
 pub fn load() {}
 ```
 
+The sentence check looks for `.`, `!` or `?` followed by whitespace.  
+It skips decimals, URLs and `e.g.` before a lowercase word.
+
+A URL on its own line adds no characters, even with one word before it.  
+These examples follow the [trailing URL rules]:
+
+```markdown
+https://example.test/reference
+See <https://example.test/reference>
+Reference: https://example.test/reference
+```
+
 ### TEXT004 CLI output
 
 ```text
@@ -276,35 +254,14 @@ Suggestions:
   - Put links on a separate line. A URL alone, or one word followed by a URL, does not count toward the opener's character limit. (file)
 ```
 
-`TEXT004` is warning-severity, so the run exits 0.
-
-### Remarks
-
-A separate line containing a URL alone, or one whitespace-delimited word
-followed by a URL, counts as zero characters.
-
-Bare URLs and angle-bracket autolinks use the [TEXT002 URL policy],
-including accepted trailing punctuation. These reference lines do not count:
-
-```rust
-// Loads the configured data.
-// https://example.test/reference
-// See <https://example.test/reference>
-// Reference: https://example.test/reference
-```
-
 ## TEXT005 - fenced code block without a language tag
 
-A markdown code fence without a language identifier warns at its opening
-line.
-
-- Bare fences and bare `ignore` warn.
-- Closing fences, indented code blocks, and other info strings (including
-  `rust,ignore`, `ignore,foo`, and `Ignore`) never fire.
+Tag each opening fence with its language.  
+A missing tag or the exact tag `ignore` triggers a warning.
 
 Before:
 
-````md
+````markdown
 ~~~
 cargo build
 ~~~
@@ -316,7 +273,7 @@ cargo test
 
 After:
 
-````md
+````markdown
 ~~~sh
 cargo build
 ~~~
@@ -325,6 +282,10 @@ cargo build
 cargo test
 ~~~
 ````
+
+The check skips closing fences, indented code and C# XML docs.  
+It accepts other tags, including `rust,ignore`, `ignore,foo` and `Ignore`,
+without compiling the example.
 
 ### TEXT005 CLI output
 
@@ -349,48 +310,25 @@ Suggestions:
   - Tag other languages accurately, such as ```sh; reserve ```text for plain text. (file)
 ```
 
-`TEXT005` is warning-severity, so the run exits 0.
-
-### Remarks
-
-TEXT005 checks fence tags, not whether examples compile or pass tests.
-
 ## TEXT006 - verbose synonyms
 
-A measured doc line can receive a shorter-wording hint.
-
-- Words: `utilize` → `use`, `approximately` → `about`, `commence` → `start`
-- Phrases: `due to the fact that` → `because`, `in order to` → `to`
-- Redundancies: `each and every` → `each`, `absolutely essential` → `essential`
-- Framing: `it is worth noting that` → omit the opener and state the point
-- Context-sensitive terms: alternatives explain when technical wording
-  may be needed, such as `canonical` or `robust`
-- Vague descriptions: `robust` → `strong` or `reliable`, depending on meaning,
-  or name the conditions it handles
-
-The [wording dictionary] contains the full list and each entry's guidance.
-
-Before:
+Consider shorter wording when it preserves the meaning.
 
 ```text
-We utilize this helper in order to show the value.
+Before: We utilize this helper in order to show the value.
+After:  We use this helper to show the value.
 ```
 
-After:
+Keep precise technical terms.  
+For example, `canonical form` can mean that equivalent values share one
+representation.  
+`Usual form` loses that guarantee.
 
-```text
-We use this helper to show the value.
-```
-
-TEXT006 never edits files. `Before` and `After` show lowercase
-dictionary guidance, not rewritten lines. Check meaning and grammar before use.
-
-Matching rules:
-
-- Words: ASCII case-insensitive; listed forms only; alphanumeric/`_` boundaries.
-- Phrases: whitespace only between words; no punctuation, code, or line breaks.
-- Selection: first match per line; longest phrase wins ties.
-- Exemptions: inline code and fenced or indented code blocks.
+- The first match on each line wins, with ties going to the longest phrase.
+- Matching ignores ASCII case and uses only forms in the [wording dictionary].
+  Letters, digits and `_` extend a word.
+- Phrases can span spaces but not punctuation, code or line breaks.
+  The check skips inline code and code blocks.
 
 ### TEXT006 CLI output
 
@@ -405,10 +343,7 @@ Suggestions:
   - Use the alternative only if it preserves technical meaning, uncertainty, and required wording. (file)
 ```
 
-`TEXT006` has hint severity, so its findings do not fail the run.
-
-For a file containing `Use the canonical form.`, the hint offers several
-alternatives and explains when to keep the technical term:
+For `Use the canonical form.` the advice depends on the meaning:
 
 ```text
 $ rust-llm-tidy --no-config --include TEXT006 guide.md
@@ -421,95 +356,23 @@ Suggestions:
   - Use the alternative only if it preserves technical meaning, uncertainty, and required wording. (file)
 ```
 
-Here, keep `canonical form` if it means a representation chosen by fixed rules
-so equivalent values have the same form. Explain those rules if needed.
-The hint cannot determine the intended meaning from context.
-
-[wording dictionary]: ../src/rust-llm-tidy/src/rules/lint/text/text006_verbose_synonyms/suggestions.rs
-[module]: ../src/rust-llm-tidy/src/rules/lint/text/text007_passive_narration/mod.rs
-
 ## TEXT007 - passive voice and past behaviour
 
-Suggests checking docs for passive voice or implementation history.
-Say what the code does, directly:
+This AI reminder flags possible passive voice and implementation history.  
+Check the meaning before rewriting.
 
-- Passive: `Errors are returned by the scanner.` →
-  `The scanner returns errors.`
-- Past behaviour: `This no longer panics.` →
-  `This returns an error.` (if accurate)
+```text
+Before: Errors are returned by the scanner.
+After:  The scanner returns errors.
 
-### Detection details
-
-- Checks each line; reports at most one diagnostic, preferring passive voice.
-- Flags be-verbs followed by past participles, but allows state descriptions
-  such as `is required` and `is deprecated`.
-- Flags history wording such as `no longer`, `previously`, and `prior to
-  this change`; allows temporal uses such as `before validation`.
-
-By default, allows past-behaviour wording in `CHANGELOG*` or `MIGRATION*`
-basenames at any depth and files under a `releases` directory.
-Matching is case-insensitive; passive voice still produces AI reminders.
-
-Before:
-
-```rust
-/// Errors are returned by the scanner.
-pub fn scan() {}
+Before: This no longer panics.
+After:  This returns an error. (Only if that's what the code does.)
 ```
-
-After:
-
-```rust
-/// The scanner returns errors.
-pub fn scan() {}
-```
-
-### Enablement and reporting scope
-
-TEXT007 runs by default at AI reminder severity on changed lines.
-
-Use `--all-lines` to audit unchanged lines too, or `lint_scopes: {TEXT007: all}`
-to configure that scope. Disable it with:
-
-```yaml
-passive_narration:
-  enable: false
-```
-
-- `enable` omitted or `true`: enable TEXT007
-- `enable: false`: disable TEXT007
-- Explicit `TEXT007` inclusion overrides this opt-out, but not exclusions
-- The `lints` group respects the opt-out; inclusion does not override scope
-- Low-level library text checks return unfiltered AI reminders
-- `tidy_source` has no diff: set `SourceOptions::all_lines` to report them
-
-File library calls need `RunOptions::git_changed` or `diff_base` for
-changed-line reporting. `diff_base` is optional: without it, the library
-compares each repository's `HEAD` with the working-tree bytes.
-
-Ordinary and AI reminders hide only when no baseline is available, such as
-outside Git history. `--all-lines` overrides scope without enabling disabled
-rules.
-
-### Release-note suppression
-
-Set this boolean under `passive_narration` to report narration
-markers in release and migration notes too:
-
-```yaml
-passive_narration:
-  enable: true
-  suppress_in_release_notes: false
-```
-
-- Omitted or `true`: keep narration-marker suppression in those paths
-- `false`: report narration markers there, just as in ordinary files
-- Passive-voice checks and rule inclusion/exclusion: unchanged
 
 ### TEXT007 CLI output
 
 ```text
-$ cargo run -p rust-llm-tidy-cli -- --include TEXT007 --all-lines src/lib.rs
+$ rust-llm-tidy --no-config --all-lines --include TEXT007 src/lib.rs
 src/lib.rs:1: ai_reminder[TEXT007]: passive construction: `are returned`.
 Why: Passive actions can obscure who does what. Readers usually need current behavior, not implementation history.
 Suggestions:
@@ -521,71 +384,95 @@ Suggestions:
   - Keep implementation history out of comments and API docs, including internals, tests, and helpers. Use release or migration notes only for a genuine public-API compatibility concern. (file)
 ```
 
-`TEXT007` emits AI reminders: guidance for AI agents. They alone exit 0.
+### Detection details
 
-### Remarks
+Each line gets at most one reminder.  
+Passive voice takes priority over history wording.
 
-This heuristic has no grammatical context: expect false positives and
-treat every finding as a review suggestion, never a rewrite.
+- Passive voice: a form of `be` followed by a likely past participle.
+  State descriptions such as `is required` and `is deprecated` pass.
+- History: `no longer`, `previously` or `prior to this change`.
+  Runtime descriptions such as `before validation` pass.
 
-Edge-case exceptions are listed in the rule's module documentation:
-[`text007_passive_narration/mod.rs`][module]
+See [detection exceptions] for more examples.
+
+### When to run TEXT007
+
+TEXT007 defaults to changed lines.  
+Use `--all-lines` or `lint_scopes: {TEXT007: all}` to check whole files.
+
+To turn it off:
+
+```yaml
+passive_narration:
+  enable: false
+```
+
+Explicitly including `TEXT007` overrides this setting, but including `lints`
+doesn't.  
+Exclusions and [reporting scope] still apply.
+
+### Release notes
+
+By default, the history check skips `CHANGELOG*`, `MIGRATION*` and files
+under `releases/`, regardless of case.  
+Passive voice still counts.
+
+To check both in release notes:
+
+```yaml
+passive_narration:
+  suppress_in_release_notes: false
+```
 
 ## TEXT008 - dense bullet list
 
-An unordered list exceeding 10 source lines warns once at its first line.
+A bullet list over 10 lines triggers one warning at the start of the list.  
+Wrapped lines and nested bullets count.
 
-- Count unordered bullets, including nested bullets and wrapped lines.
-- Ignore blank lines and tables without resetting the count.
-- Reset at plain text, `#` headings, code blocks, or numbered lists.
-- Exempt numbered lists.
+Before: six bullets take 12 lines.
 
-Before:
-
-```md
-- Configuration paths now resolve relative to the config file instead of
-  the working directory, so scheduled jobs use the same inputs as local runs.
-- Unknown configuration fields report their names and source locations,
-  helping users correct typos before a deployment starts.
-- Connection retries use bounded backoff and stop after the configured
-  deadline, preventing unavailable services from blocking shutdown.
-- Failed uploads retain their checkpoints so the next attempt resumes
-  from the last confirmed chunk instead of retransmitting the entire file.
-- Progress output includes completed bytes and the remaining file count,
-  making stalled transfers easier to distinguish from slow connections.
-- Error reports include the affected file and a suggested recovery action,
-  so operators can resolve failures without searching debug logs.
+```markdown
+- Resolve configuration paths relative to the config file so scheduled
+  jobs use the same inputs as local runs.
+- Report unknown fields with source locations so users can correct
+  typos before deployment.
+- Retry connections with bounded backoff until the deadline so an
+  unavailable service can't block shutdown.
+- Keep upload checkpoints so the next attempt resumes from the last
+  confirmed chunk.
+- Show completed bytes and the remaining file count to distinguish slow
+  transfers from stalled ones.
+- Include the affected file and a recovery action in error reports so
+  operators know what to try next.
 ```
 
-After:
+After: group related steps under headings.
 
-```md
+```markdown
 ### Configuration
-
-Catch setup mistakes before deployment.
 
 - Resolve paths relative to the config file for consistent scheduled runs.
 - Report unknown fields with source locations to help correct typos.
 
 ### Transfers
 
-Recover from interruptions without blocking shutdown.
-
-- Retry connections with bounded backoff until the configured deadline.
+- Retry connections with bounded backoff until the deadline.
 - Resume failed uploads from the last confirmed chunk.
 
 ### Diagnostics
 
-Give operators enough context to identify and resolve failures.
-
-- Show completed bytes and remaining files to distinguish slow transfers.
+- Show completed bytes and remaining files to identify stalled transfers.
 - Include the affected file and a recovery action in error reports.
 ```
+
+Blank lines and tables neither count nor end a list.  
+Plain text, headings, code blocks and numbered lists reset the count.
 
 ### TEXT008 CLI output
 
 ```text
-$ cargo run -p rust-llm-tidy-cli -- --include TEXT008 README.md
+$ rust-llm-tidy --no-config --include TEXT008 README.md
 README.md:1: warning[TEXT008]: bullet list spans more than 10 lines.
 Why: Long bullet lists make related facts harder to locate, especially when items wrap across lines.
 Suggestions:
@@ -594,39 +481,70 @@ Suggestions:
   - Preserve necessary information, contracts, code identifiers, and list hierarchy. (file)
 ```
 
-`TEXT008` is warning-severity, so its findings do not fail the run.
-
-[`lints`]: ./lints.md
-
 ## TEXT009 - forbidden characters
 
-Reject selected characters in docs and code comments with per-entry guidance.
+Forbidden characters cause errors in docs and comments.  
+The check never replaces them.
 
-Defaults reject en/em dashes (`U+2013`, `U+2014`), curly single quotes and
-apostrophes (`U+2018`, `U+2019`), curly double quotes (`U+201C`, `U+201D`),
-and the ellipsis character (`U+2026`).
+By default, it rejects:
 
-Findings are errors and never rewrite text.
+- En and em dashes (`U+2013`, `U+2014`)
+- Curly single quotes and apostrophes (`U+2018`, `U+2019`)
+- Curly double quotes (`U+201C`, `U+201D`)
+- The ellipsis character (`U+2026`)
 
-See the [example configuration] to customize
-characters, guidance, and docs/comment scope.
+Headings and table cells count.  
+Code blocks, inline code and link destinations don't.
 
-### Remarks
+```text
+Before: Load data—then exit.
+After:  Load data, then exit.
+```
 
-Checks include headings and table text, but skip code blocks, inline code,
-and link destinations.
+### TEXT009 CLI output
+
+```text
+$ rust-llm-tidy --no-config --include TEXT009 README.md
+README.md:1: error[TEXT009]: Use natural phrasing without em dashes: forbidden character '—' (U+2014).
+Why: Direct sentences and a conversational rhythm make writing easier to follow.
+Suggestions:
+- Write like a person talking to another person, not an AI composing a response.
+- Avoid em dashes. Use direct sentences and a natural, conversational rhythm.
+- Rewrite the sentence, using a comma, colon, parentheses, or full stop where it fits the meaning.
+- Do not mechanically replace every dash with the same punctuation. Preserve the meaning and technical precision. (file)
+Error: found 1 error(s)
+```
+
+### Custom characters
+
+Use `extra_forbidden_characters` to add a rule without losing the defaults:
+
+```yaml
+extra_forbidden_characters:
+  - characters: ["\u2022"]
+    title: Use Markdown list markers
+    message: Start list items with a hyphen.
+    scope: { docs: true, comments: false }
+```
+
+`forbidden_characters` replaces the defaults.  
+An empty list clears them, but any extra entries still apply.
+
+See the [example config] for custom messages and scope.
 
 ## TEXT010 - documentation context
 
-Markdown-family files that look like user documentation get one AI reminder
-to review the changed section for its audience.
+This AI reminder asks who the documentation is for.  
+It doesn't mean the text needs a change.
 
-Signals, in precedence order:
+For Markdown-family files other than `AGENTS.md`, the first matching signal
+wins:
 
-- A `README`, `QUICKSTART`, or `GETTING_STARTED` filename stem.
-- A nearby documentation-tool marker in an ancestor directory, up to the
-  repository boundary.
-- A `docs` directory component.
+1. The filename without its extension is `README`, `QUICKSTART` or
+   `GETTING_STARTED`.
+2. A documentation tool marker in the directory or a parent up to the
+   repository root.
+3. A `docs` directory in the path.
 
 | Tool          | Marker                                         |
 | ------------- | ---------------------------------------------- |
@@ -638,14 +556,14 @@ Signals, in precedence order:
 | Antora        | `antora.yml`                                   |
 | Read the Docs | `.readthedocs.yml`, `.readthedocs.yaml`        |
 
-The finding names the signal and asks for a review. It never claims a
-defect and never edits files. The lint skips `AGENTS.md` and classifies
-only markdown-family files.
+The reminder points to the first eligible nonblank line, once per file.  
+The check looks for markers without reading tool settings, so it can miss
+custom layouts.
 
 ### TEXT010 CLI output
 
 ```text
-$ rust-llm-tidy --no-config --include TEXT010 --all-lines docs/setup.md
+$ rust-llm-tidy --no-config --all-lines --include TEXT010 docs/setup.md
 docs/setup.md:1: ai_reminder[TEXT010]: documentation context detected (file is under docs/).
 Review the changed section for its audience.
 Why: Readers need clear guidance for their task, not a description of every underlying behavior.
@@ -659,20 +577,18 @@ Suggestions:
   - Prune before reformatting. Do not keep unnecessary content by splitting it into bullets or moving it elsewhere. Preserve required contracts and consequential caveats. Do not invent behavior or guarantees; leave suitable documentation unchanged. (file)
 ```
 
-`TEXT010` is AI-reminder severity, so the run exits 0.
-
-### Remarks
-
-- One finding per file per run, anchored to the first eligible nonblank
-  line; AI reminders default to changed lines.
-- Detection is approximate: it reads no configuration, so unlisted tools
-  and nonstandard layouts are not recognized.
-- Buffer APIs (`tidy_source`, `run_text_checks`, `run_region_checks`)
-  have no file context and never emit it.
-
 ## Library access
 
-Use `rust_llm_tidy::rules::lint::{run_text_checks, run_region_checks}`.
+Use `run` for file context such as TEXT010.  
+`tidy_source` needs `SourceOptions::all_lines` to include default reminders.
 
-[example configuration]: ../.rust-llm-tidy.example.yml
-[TEXT002 URL policy]: #text002---long-line
+The lower-level `run_text_checks` and `run_region_checks` functions in
+`rust_llm_tidy::rules::lint` return findings without Git filtering.
+
+[all codes]: lints.md#codes
+[reporting scope]: lints.md#reporting-scope
+[TEXT009]: #text009---forbidden-characters
+[trailing URL rules]: #trailing-urls
+[wording dictionary]: ../src/rust-llm-tidy/src/rules/lint/text/text006_verbose_synonyms/suggestions.rs
+[detection exceptions]: ../src/rust-llm-tidy/src/rules/lint/text/text007_passive_narration/mod.rs
+[example config]: ../.rust-llm-tidy.example.yml

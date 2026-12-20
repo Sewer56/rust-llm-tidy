@@ -1,14 +1,12 @@
-# `tables` - align GFM tables
+# Tables
 
-## What it does
+Add spaces so the `|` characters in a Markdown table line up.
 
-Pads GitHub-Flavored Markdown table columns to a consistent width so the
-pipe delimiters line up.
+```bash
+rust-llm-tidy --include tables --dry-run README.md
+```
 
-- Comment prefixes are stripped and re-applied, so rows keep their marker
-  and indent.
-
-See [text transformation safety] for supported files and comment boundaries.
+Tables in comments keep their comment markers and indentation.
 
 ## Before
 
@@ -30,52 +28,21 @@ See [text transformation safety] for supported files and comment boundaries.
 
 ## Config
 
+This also aligns tables inside Markdown code blocks.  
+Exclude files that need to show the original spacing:
+
 ```yaml
 exclude:
-  - paths: ["docs/compat/**/*.md"]
+  - paths: ["docs/tables.md"]
     rules: [tables]
 ```
 
-```bash
-rust-llm-tidy --include tables --dry-run README.md
-rust-llm-tidy --exclude tables docs
-```
-
-## Change output
-
-Every run reports the realignments it applies (or would apply under
-`--dry-run`) as one record per file. In text mode the record prints to stderr:
-
-```text
-README.md: success[FIX]: tables were aligned (table)
-```
-
-In JSON mode the same record appears on stdout with `severity: "success"`
-(`line` is `null` for table records - one record covers the whole file):
-
-```json
-[
-  {
-    "path": "README.md",
-    "line": null,
-    "severity": "success",
-    "code": "FIX",
-    "message": "tables were aligned",
-    "item_kind": "table",
-    "item_name": null,
-    "title": null
-  }
-]
-```
-
-See [Change reporting] for the shared format.
-[Change reporting]: ./lints.md#change-reporting
-
 ## Library access
 
-`rust_llm_tidy::rules::transform::fix_tables` is a low-level text engine,
-not a safe arbitrary-source API.
+`rust_llm_tidy::rules::transform::fix_tables` works on text.  
+For source files, use `tidy_source` to limit edits to standalone comments.
 
-See [text transformation safety].
+[Text transformation safety] · [Change reporting]
 
-[text transformation safety]: ../README.MD#text-transformation-safety
+[Text transformation safety]: ../README.MD#text-transformation-safety
+[Change reporting]: lints.md#change-reporting

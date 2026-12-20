@@ -1,105 +1,96 @@
-# `lints` - read-only source and documentation checks
+# Lints
 
-## What it does
+Check code and documentation without editing files:
 
-The `lints` op runs read-only checks.
+```bash
+rust-llm-tidy --checks-only src
 
-- It is on by default in the pipeline and never mutates files.
-- Exits non-zero when any error-severity finding is present (warnings and
-  hints and reminders do not fail).
+# Check one rule, including on unchanged lines.
+rust-llm-tidy --checks-only --include DOC001 --all-lines src/lib.rs
+```
 
-The lint codes are sub-checks of `lints`; they stay individually
-toggleable through the same rule namespace as the ops.
-
-So `exclude: [{rules: [DOC001]}]` turns off just missing-docs and
-`exclude: [{rules: [lints]}]` turns off all linting.
-
-Which codes run depends on the language:
-
-- Rust: documentation, text, test, module, length, and symbol
-  checks.
-- C#: checks XML documentation, test names, and test summary comments
-  ([lints for C#]).
-- Python: checks module docstrings ([`DOC009`]).
-
-Text lints for other languages use these sources ([text lints]):
-
-- Markdown family: read from the raw file.
-- Python: read from a tree-sitter-python parse.
-- Comment-marker families (`//`, `#`, `--`, `;`, `%`): read from the
-  comment lexicon.
+Only lint errors fail a check.  
+For scripts and CI, see [JSON output] and [change reporting].
 
 ## Codes
 
-| Code        | Severity           | Fires when                                                                        |
-| ----------- | ------------------ | --------------------------------------------------------------------------------- |
-| [`DOC001`]  | Error              | A non-private item has no doc comment (`///`, `/** ... */`, or `#[doc = "..."]`). |
-| [`DOC002`]  | Error              | A `pub fn` returning `Result` has no `# Errors` section.                          |
-| [`DOC003`]  | Warning            | A `# Errors` section names no concrete error variant.                             |
-| [`DOC004`]  | Warning            | A `pub fn` with parameters has no `# Arguments` section.                          |
-| [`DOC005`]  | Warning            | A `# Arguments` section does not mention every parameter name.                    |
-| [`DOC006`]  | Warning            | A doc comment contains placeholder text (`TODO`/`FIXME`/`TBD`).                   |
-| [`DOC008`]  | Error              | An `# Errors` section lists enum variants out of alphabetical order.              |
-| [`DOC009`]  | Error              | A module file has no top-level module docs (`//!` in Rust, docstring in Python).  |
-| [`DOC010`]  | Error              | Doc sections (Rust) or XML tags (C#) appear out of standard order.                |
-| [`DOC011`]  | Warning / Reminder | A value-returning public function has no Returns docs; `bool` only reminds.       |
-| [`TEXT001`] | Error              | A doc paragraph over 240 chars of full text (bullets warn).                       |
-| [`TEXT002`] | Warning            | A doc line over 80 chars (trailing URL, code blocks, tables, link defs exempt).   |
-| [`TEXT003`] | Warning            | A doc sentence over 25 words (words join across wrapped lines).                   |
-| [`TEXT004`] | Warning            | A doc opener with 3+ sentences or over 160 chars (file, item, or heading).        |
-| [`TEXT005`] | Warning            | A fenced code block opens with no tag or bare `ignore` (all markdown text).       |
-| [`TEXT006`] | Hint               | A doc line has a shorter alternative for a word, phrase, or filler.               |
-| [`TEXT007`] | AiReminder         | A doc line may hold passive voice or implementation history.                      |
-| [`TEXT008`] | Warning            | A bullet list exceeds 10 source lines.                                            |
-| [`TEXT010`] | AiReminder         | A likely documentation file; asks to review the changed section's audience.       |
-| [`TEST001`] | Warning            | A test fn uses `test`, `test_*`, `case_*`, or `test1`-style names.                |
-| [`TEST002`] | Reminder           | A test fn carries no comment above its attributes.                                |
-| [`MOD001`]  | Warning            | A code file exceeds `module_size.max_lines` (default 500).                        |
-| [`MOD002`]  | Error              | A `use` inside a function body lacks its own `#[cfg]` attribute.                  |
-| [`MOD003`]  | Hint               | A path includes the full namespace.                                               |
-| [`MOD004`]  | Hint               | File layout may not follow call flow.                                             |
-| [`MOD005`]  | Hint               | A directory contains only a regular `mod.rs` file.                                |
-| [`LEN001`]  | Hint               | A Rust fn body exceeds `method_length.max_lines` (default 100).                   |
-| [`SYM`]     | Reminder           | A configured text or symbol hint matches; severity is configurable.               |
-| [`DUP001`]  | Reminder           | Five meaningful lines repeat at three same-file sites, including a changed copy.  |
+The examples use Rust unless noted.  
+See [lints for C#] for XML docs and [text lints] for other file types.
+
+| Code      | Severity           | What to check                                       |
+| --------- | ------------------ | --------------------------------------------------- |
+| [DOC001]  | Error              | Missing documentation on a non-private item         |
+| [DOC002]  | Error              | Missing `# Errors` on a `pub fn` returning `Result` |
+| [DOC003]  | Warning            | No concrete error in `# Errors`                     |
+| [DOC004]  | Warning            | Missing `# Arguments` on a `pub fn` with parameters |
+| [DOC005]  | Warning            | A parameter missing from the argument section       |
+| [DOC006]  | Warning            | `TODO`, `FIXME` or `TBD` in docs                    |
+| [DOC008]  | Error              | Error variants out of alphabetical order            |
+| [DOC009]  | Error              | Missing module docs in Rust or Python               |
+| [DOC010]  | Error              | Rust sections or C# tags out of order               |
+| [DOC011]  | Warning / Reminder | Missing return docs (`bool` only reminds)           |
+| [TEXT001] | Error / Warning    | Paragraph or bullet over 240 characters             |
+| [TEXT002] | Warning            | Line over 80 characters                             |
+| [TEXT003] | Warning            | Sentence over 25 words                              |
+| [TEXT004] | Warning            | Opener over 2 sentences or 160 characters           |
+| [TEXT005] | Warning            | Code fence with no language or just `ignore`        |
+| [TEXT006] | Hint               | Wordy phrases                                       |
+| [TEXT007] | AI reminder        | Passive voice or implementation history             |
+| [TEXT008] | Warning            | Bullet list over 10 source lines                    |
+| [TEXT009] | Error              | Forbidden character in docs or comments             |
+| [TEXT010] | AI reminder        | Audience of a documentation file                    |
+| [TEST001] | Warning            | Test name that doesn't describe behavior            |
+| [TEST002] | Reminder           | Missing test summary above the attributes           |
+| [MOD001]  | Warning            | File over 500 lines by default                      |
+| [MOD002]  | Error              | Function-local `use` without its own `#[cfg]`       |
+| [MOD003]  | Hint               | Full namespace where a shorter path may work        |
+| [MOD004]  | Hint               | Module or namespace with one caller                 |
+| [MOD005]  | Hint               | Directory containing only `mod.rs`                  |
+| [LEN001]  | Hint               | Rust function over 100 body lines by default        |
+| [SYM]     | Configurable       | Text or symbol match (default: reminder)            |
+| [DUP001]  | Reminder           | Repeated code in one file                           |
 
 ## Reporting scope
 
-- `reminder` and `ai_reminder` default to changed lines; other severities
-  default to whole files.
-- Set `lint_scopes: {DOC001: changed_lines}` to limit a lint to changed lines.
-- Use `--all-lines` to report every severity across whole files.
-- Priority: `--all-lines` > symbol `scope` > `lint_scopes` > severity default.
-  Scopes affect findings, not file selection or edits. Only errors fail the run.
+Reminders and AI reminders default to changed lines.  
+Other severities default to whole files.
+
+To check missing docs only on changed lines but see every symbol hint:
+
+```yaml
+lint_scopes:
+  DOC001: changed_lines
+  SYM: all
+```
+
+`--all-lines` overrides a symbol rule's `scope`, which overrides `lint_scopes`.  
+Scope affects findings only, not file selection, enabled rules or edits.
 
 ### Git baseline
 
-- Default: compare working files with local `HEAD`.
-- `--diff-base main` compares current files with their common ancestor
-  with `main`.
-  You can also set the reference via `RUST_LLM_TIDY_DIFF_BASE`.
-- No paths? Check changed and untracked files, or scan the current directory
-  with `--diff-base`.
-- Without Git history, skip changed-line findings and warn.
+By default, the CLI compares the working tree with local `HEAD`.
+
+```bash
+# Include changes already committed on this branch.
+rust-llm-tidy --checks-only --diff-base main src
+```
+
+- `--diff-base main` compares against the common ancestor of `HEAD` and
+  `main`.  
+  The flag overrides `RUST_LLM_TIDY_DIFF_BASE`.
+- Without paths, the CLI checks changed and untracked files.  
+  With a baseline but no paths, it scans the current directory recursively.
+- Without Git history, the CLI warns and skips changed-line findings.  
   An invalid `--diff-base` stops the run.
 
 ## Examples
 
-Examples show fixes without changing the intended behavior.
-
-DOC checks ask for verified contracts, not invented errors or parameters.
-Text fixes should preserve meaning, conditions, guarantees, and code
-identifiers.
+Each example shows the message for the original code.  
+Check the code and its callers before documenting errors or guarantees.
 
 ### DOC001 - missing documentation
 
-Non-private documentable items need a doc comment.
-
-- Accepted forms: `///`, `/** ... */`, or `#[doc = "..."]`.
-- Private items, modules, imports, impl blocks themselves, macros, macro
-  invocations, uncategorized items, and `extern crate` items: not checked.
-- Impl-block members (`pub fn` methods, associated consts and types): the
-  linter checks these like free items.
+Document non-private items, including `pub(crate)` and `pub(super)` items.
 
 Before:
 
@@ -114,9 +105,14 @@ After:
 pub fn load() {}
 ```
 
-#### DOC001 CLI output
+Use `///`, `/** ... */` or `#[doc = "..."]` on functions, types, traits,
+constants and statics.  
+The same rule covers methods, constants and types inside `impl` blocks.
 
-Running `lints` against the Before code:
+Modules, imports, macros, `extern crate` and `impl` blocks themselves don't
+need docs for this check.
+
+#### DOC001 CLI output
 
 ```text
 $ rust-llm-tidy --no-config --include DOC001 src/lib.rs
@@ -129,31 +125,34 @@ Suggestions:
 Error: found 1 error(s)
 ```
 
-`DOC001` is error-severity, so the run exits non-zero.
+### DOC002 - missing `Errors` section
 
-### DOC002 - missing `# Errors` section
-
-Public functions returning `Result` need an `# Errors` section.
+For a `pub fn` returning `Result`, add `# Errors` and explain when it fails.
 
 Before:
 
 ```rust
-/// Loads the configured data.
-pub fn load() -> Result<(), std::io::Error> {
-    Ok(())
+/// Loads the configuration.
+///
+/// # Returns
+/// The contents of `config.toml`.
+pub fn load() -> std::io::Result<String> {
+    std::fs::read_to_string("config.toml")
 }
 ```
 
 After:
 
 ```rust
-/// Loads the configured data.
+/// Loads the configuration.
+///
+/// # Returns
+/// The contents of `config.toml`.
 ///
 /// # Errors
-///
-/// This function cannot return an error.
-pub fn load() -> Result<(), std::io::Error> {
-    Ok(())
+/// [`std::io::Error`] if reading the file as UTF-8 fails.
+pub fn load() -> std::io::Result<String> {
+    std::fs::read_to_string("config.toml")
 }
 ```
 
@@ -172,44 +171,39 @@ Suggestions:
 Error: found 1 error(s)
 ```
 
-`DOC002` is error-severity, so the run exits non-zero.
+### DOC003 - vague `Errors` section
 
-### DOC003 - vague `# Errors` section
-
-For a public function returning `Result`, an existing `# Errors` section warns
-unless its body contains `::`. Empty and whitespace-only bodies also warn.
+Name the error and say when it occurs.  
+An empty `# Errors` section or one without `::` triggers a warning.
 
 Before:
 
 ```rust
-/// Loads the configured data.
+/// Loads the application mode.
+///
+/// # Returns
+/// The value of `APP_MODE`.
 ///
 /// # Errors
-///
 /// Returns an error.
-pub fn load() -> Result<(), Error> {
-    Err(Error::Unavailable)
-}
-
-enum Error {
-    Unavailable,
+pub fn load() -> Result<String, std::env::VarError> {
+    std::env::var("APP_MODE")
 }
 ```
 
 After:
 
 ```rust
-/// Loads the configured data.
+/// Loads the application mode.
+///
+/// # Returns
+/// The value of `APP_MODE`.
 ///
 /// # Errors
-///
-/// Returns [`Error::Unavailable`] on every call because loading is unavailable.
-pub fn load() -> Result<(), Error> {
-    Err(Error::Unavailable)
-}
-
-enum Error {
-    Unavailable,
+/// - [`std::env::VarError::NotPresent`] if `APP_MODE` is unset.
+/// - [`std::env::VarError::NotUnicode`] if it isn't valid Unicode.
+pub fn load() -> Result<String, std::env::VarError> {
+    std::env::var("APP_MODE")
 }
 ```
 
@@ -228,26 +222,16 @@ Suggestions:
 - Do not invent variants or change behavior to silence this warning. (fn `load`)
 ```
 
-`DOC003` is warning-severity, so the run exits 0.
+### DOC004 - missing `Arguments` section
 
-### DOC004 - missing `# Arguments` section
-
-Public functions with named parameters need a recognized argument section
-(case-insensitive):
-
-- `# Arguments`
-- `# Argument`
-- `# Parameters`
-- `# Parameter`
-- `# Params`
-- `# Param`
+For a `pub fn` with named parameters other than `self`, explain each input.
 
 Before:
 
 ```rust
 /// Greets a user.
-pub fn greet(name: &str) -> String {
-    format!("Hello, {name}")
+pub fn greet(name: &str) {
+    println!("Hello, {name}");
 }
 ```
 
@@ -257,12 +241,15 @@ After:
 /// Greets a user.
 ///
 /// # Arguments
-///
-/// * `name` - Name to greet.
-pub fn greet(name: &str) -> String {
-    format!("Hello, {name}")
+/// - `name` - Name to greet.
+pub fn greet(name: &str) {
+    println!("Hello, {name}");
 }
 ```
+
+`# Arguments`, `# Parameters` and `# Params` all work, including their
+singular forms.  
+Capitalization doesn't matter.
 
 #### DOC004 CLI output
 
@@ -277,21 +264,10 @@ Suggestions:
 - Do not change the signature or behavior to satisfy this lint. (fn `greet`)
 ```
 
-`DOC004` is warning-severity, so the run exits 0.
-
 ### DOC005 - undocumented parameter
 
-The argument section must mention every named non-`self` parameter
-recognized by the parser.
-
-Recognized sections (case-insensitive):
-
-- `# Arguments`
-- `# Argument`
-- `# Parameters`
-- `# Parameter`
-- `# Params`
-- `# Param`
+Name each parameter except `self` under `# Arguments`.  
+Use the whole name: `filename` doesn't cover `name`.
 
 Before:
 
@@ -299,8 +275,10 @@ Before:
 /// Formats text.
 ///
 /// # Arguments
+/// - `text` - Text to format.
 ///
-/// * `text` - Text to format.
+/// # Returns
+/// The padded text.
 pub fn format(text: &str, width: usize) -> String {
     format!("{text:width$}")
 }
@@ -312,9 +290,11 @@ After:
 /// Formats text.
 ///
 /// # Arguments
+/// - `text` - Text to format.
+/// - `width` - Minimum output width.
 ///
-/// * `text` - Text to format.
-/// * `width` - Output width.
+/// # Returns
+/// The padded text.
 pub fn format(text: &str, width: usize) -> String {
     format!("{text:width$}")
 }
@@ -333,25 +313,22 @@ Suggestions:
 - Do not add parameters or change behavior to satisfy this lint. (fn `format`)
 ```
 
-`DOC005` is warning-severity, so the run exits 0.
-
 ### DOC006 - placeholder text
 
-Doc comments on documentable items must not contain whole-word `TODO`,
-`FIXME`, or `TBD` markers.
+Replace whole-word `TODO`, `FIXME` and `TBD` markers with the missing detail.
 
 Before:
 
 ```rust
-/// TODO: document loading behavior...
-pub fn load() {}
+/// TODO: document the default.
+pub const TIMEOUT_SECONDS: u32 = 30;
 ```
 
 After:
 
 ```rust
-/// Loads data from configured storage.
-pub fn load() {}
+/// Default timeout in seconds.
+pub const TIMEOUT_SECONDS: u32 = 30;
 ```
 
 #### DOC006 CLI output
@@ -363,60 +340,63 @@ src/lib.rs:1: warning[DOC006]: doc comment contains placeholder text (TODO/FIXME
 Why: Placeholders leave readers without an explanation of current behavior.
 
 Suggestions:
-- Replace it with documentation of the implemented behavior, not a promise of future behavior. (fn `load`)
+- Replace it with documentation of the implemented behavior, not a promise of future behavior. (const `TIMEOUT_SECONDS`)
 ```
-
-`DOC006` is warning-severity, so the run exits 0.
 
 ### DOC008 - error variants out of alphabetical order
 
-In `# Errors`, sort links to returned error variants by case-sensitive Rust
-`str` order.
-
-Only checks `` [`Enum::Variant`] `` links (path prefixes allowed)
-when the error type resolves to a top-level enum in the same file.
+Sort links to error variants in `# Errors` by name, respecting case.  
+Keep the enum itself in its original order.
 
 Before:
 
 ```rust
-/// Loads the configured data.
+/// Checks the input length.
+///
+/// # Arguments
+/// - `len` - Length in bytes.
+///
+/// # Returns
+/// [`Ok`] for 1 to 8 bytes.
 ///
 /// # Errors
-///
-/// - [`Error::NotFound`] when data cannot be loaded
-/// - [`Error::Denied`] when access is refused
-/// - [`Error::InvalidFormat`] when data has an unsupported format
-pub fn load() -> Result<(), Error> {
+/// - [`Error::TooLong`] above 8 bytes.
+/// - [`Error::Empty`] for zero bytes.
+pub fn check(len: usize) -> Result<(), Error> {
+    if len == 0 { return Err(Error::Empty); }
+    if len > 8 { return Err(Error::TooLong); }
     Ok(())
 }
 
-enum Error {
-    Denied,
-    InvalidFormat,
-    NotFound,
-}
+pub enum Error { TooLong, Empty }
 ```
 
 After:
 
 ```rust
-/// Loads the configured data.
+/// Checks the input length.
+///
+/// # Arguments
+/// - `len` - Length in bytes.
+///
+/// # Returns
+/// [`Ok`] for 1 to 8 bytes.
 ///
 /// # Errors
-///
-/// - [`Error::Denied`] when access is refused
-/// - [`Error::InvalidFormat`] when data has an unsupported format
-/// - [`Error::NotFound`] when data cannot be loaded
-pub fn load() -> Result<(), Error> {
+/// - [`Error::Empty`] for zero bytes.
+/// - [`Error::TooLong`] above 8 bytes.
+pub fn check(len: usize) -> Result<(), Error> {
+    if len == 0 { return Err(Error::Empty); }
+    if len > 8 { return Err(Error::TooLong); }
     Ok(())
 }
 
-enum Error {
-    Denied,
-    InvalidFormat,
-    NotFound,
-}
+pub enum Error { TooLong, Empty }
 ```
+
+The check only compares links to declared variants of a top-level error
+enum in the same file.  
+Both `[Error::Empty]` and `` [`crate::Error::Empty`] `` count.
 
 #### DOC008 CLI output
 
@@ -428,34 +408,40 @@ Why: Alphabetical entries help readers locate a known error variant.
 
 Suggestions:
 - Reorder the documented entries by variant name, keeping each trigger with its variant.
-- Do not reorder the enum or change error behavior. (fn `load`)
+- Do not reorder the enum or change error behavior. (fn `check`)
 Error: found 1 error(s)
 ```
 
-`DOC008` is error-severity, so the run exits non-zero.
-
 ### DOC009 - module file without top-level docs
 
-A module file with top-level content needs module docs, reported once at
-line 1.
-
-- Rust: a `//!` line before the first top-level item; `///` on the
-  first item does not count.
-- Python: a module docstring as the first statement.
-- Empty modules never fire; there is no module purpose to document.
+Use `//!` to describe the module before its first item.  
+`///` describes only the item that follows it.
 
 Before:
 
 ```rust
+/// Loads the configured data.
 pub fn load() {}
 ```
 
 After:
 
 ```rust
-//! Loads the configured data.
+//! Application settings.
+
+/// Loads the configured data.
 pub fn load() {}
 ```
+
+In Python, put a module docstring first:
+
+```python
+"""Read application settings from the environment."""
+
+import os
+```
+
+Empty modules need no introduction.
 
 #### DOC009 CLI output
 
@@ -481,63 +467,61 @@ Suggestions:
 Error: found 1 error(s)
 ```
 
-`DOC009` is error-severity, so the run exits non-zero.
-
 ### DOC010 - doc sections out of standard order
 
-Recognized doc sections must appear in one fixed order. Sections are
-optional; only their relative order is checked.
+Keep the sections you need in this order.  
+The check reports the first pair out of order and skips unknown sections.
 
-- Rust `# ` headers: `# Arguments`, `# Returns`, `# Examples`,
-  `# Errors`, `# Panics`, `# Safety`, `# Remarks`.
-- C# XML tags: `inheritdoc`, `summary`, `typeparam`, `param`,
-  `returns`, `value`, `exception`, `remarks`, `example`, `seealso`.
+- **Rust `pub` items:** `# Arguments`, `# Returns`, `# Examples`, `# Errors`,
+  `# Panics`, `# Safety`, `# Remarks`.
+- **Non-private C# declarations:** `inheritdoc`, `summary`, `typeparam`,
+  `param`, `returns`, `value`, `exception`, `remarks`, `example`, `seealso`.
 
 Before:
 
 ```rust
-/// Loads the file's lines into a buffer.
+/// Reads the first byte.
 ///
 /// # Errors
-///
-/// Returns [Error::Io] when the file cannot be read.
+/// [`ReadError::Empty`] if `bytes` is empty.
 ///
 /// # Arguments
+/// - `bytes` - Input buffer.
 ///
-/// - `path` - source file path to read.
-pub fn load(path: &str) -> Result<(), Error> {
-    Ok(())
+/// # Returns
+/// The first byte.
+pub fn first(bytes: &[u8]) -> Result<u8, ReadError> {
+    bytes.first().copied().ok_or(ReadError::Empty)
 }
 
-/// An error type.
-pub enum Error {
-    /// An I/O failure.
-    Io,
-}
+pub enum ReadError { Empty }
 ```
 
 After:
 
 ```rust
-/// Loads the file's lines into a buffer.
+/// Reads the first byte.
 ///
 /// # Arguments
+/// - `bytes` - Input buffer.
 ///
-/// - `path` - source file path to read.
+/// # Returns
+/// The first byte.
 ///
 /// # Errors
-///
-/// Returns [Error::Io] when the file cannot be read.
-pub fn load(path: &str) -> Result<(), Error> {
-    Ok(())
+/// [`ReadError::Empty`] if `bytes` is empty.
+pub fn first(bytes: &[u8]) -> Result<u8, ReadError> {
+    bytes.first().copied().ok_or(ReadError::Empty)
 }
 
-/// An error type.
-pub enum Error {
-    /// An I/O failure.
-    Io,
-}
+pub enum ReadError { Empty }
 ```
+
+Rust matches the whole heading without regard to case.  
+It accepts the [DOC004] aliases, `# Return`, `# Example`, and `# Note` or
+`# Notes` for `# Remarks`.
+
+Both languages allow consecutive sections of the same kind.
 
 #### DOC010 CLI output (Rust)
 
@@ -548,15 +532,56 @@ src/lib.rs:1: error[DOC010]: sections out of canonical order: found `# Errors` b
 Why: A consistent section order is easier for the reader to review.
 
 Suggestions:
-- Move the sections into canonical order: `# Arguments`, `# Returns`, `# Examples`, `# Errors`, `# Panics`, `# Safety`, `# Remarks`. (fn `load`)
+- Move the sections into canonical order: `# Arguments`, `# Returns`, `# Examples`, `# Errors`, `# Panics`, `# Safety`, `# Remarks`. (fn `first`)
 Error: found 1 error(s)
+```
+
+#### DOC010 in C#
+
+Only opening tags at the start of a doc line count toward [section order].  
+Here `<param>` belongs before `<exception>`.
+
+Before:
+
+```csharp
+public class Store
+{
+    /// <summary>Saves a setting.</summary>
+    /// <exception cref="System.ArgumentException">Null or empty setting.</exception>
+    /// <param name="setting">Value to save.</param>
+    public void Save(string setting)
+    {
+        if (string.IsNullOrEmpty(setting)) throw new System.ArgumentException();
+        Value = setting;
+    }
+
+    public string Value { get; private set; } = "";
+}
+```
+
+After:
+
+```csharp
+public class Store
+{
+    /// <summary>Saves a setting.</summary>
+    /// <param name="setting">Value to save.</param>
+    /// <exception cref="System.ArgumentException">Null or empty setting.</exception>
+    public void Save(string setting)
+    {
+        if (string.IsNullOrEmpty(setting)) throw new System.ArgumentException();
+        Value = setting;
+    }
+
+    public string Value { get; private set; } = "";
+}
 ```
 
 #### DOC010 CLI output (C#)
 
 ```text
 $ rust-llm-tidy --no-config --include DOC010 src/Store.cs
-src/Store.cs:6: error[DOC010]: XML doc tags out of canonical order: found `<exception>` before `<param>`.
+src/Store.cs:3: error[DOC010]: XML doc tags out of canonical order: found `<exception>` before `<param>`.
 
 Why: A consistent tag order is easier for the reader to review.
 
@@ -565,45 +590,15 @@ Suggestions:
 Error: found 1 error(s)
 ```
 
-`DOC010` is error-severity, so the run exits non-zero.
+### DOC011 - missing `Returns` section or `<returns>` tag
 
-#### Remarks
-
-- Fires only on public items: Rust `pub` items, C# non-private
-  declarations.
-- One finding per item, naming the first out-of-order adjacent pair.
-- Unrecognized headers or tags (`# Ordering`, `<permission>`) never
-  participate; repeated headers or tags of the same section pass.
-
-Rust specifics:
-
-- Headers match case-insensitively on the whole trimmed line.
-  Aliases count as their section:
-  - `# Parameters` and `# Params` as `# Arguments`
-  - `# Return` as `# Returns`
-  - `# Example` as `# Examples`
-  - `# Notes` as `# Remarks`
-
-C# specifics:
-
-- Matches an opening tag at the start of a doc line, so inline
-  markup (`<see>`, `<paramref>`) never counts.
-
-### DOC011 - missing `# Returns` section or `<returns>` tag
-
-Value-returning public functions must explain the returned value.
-
-- Rust: a `pub fn` needs a `# Returns` section (alias `# Return`,
-  case-insensitive).
-- C#: a non-private method needs a `<returns>` tag. Unmodified
-  bodyless interface methods count as non-private; unmodified default
-  implementations (methods with bodies) do not. Constructors,
-  properties, and operators stay out of scope.
+Explain what a return value means, including units or special cases.  
+Missing docs for `bool` only trigger a reminder.
 
 Before:
 
 ```rust
-/// Returns the width of the viewport.
+/// Reports the viewport width.
 pub fn width() -> u32 {
     640
 }
@@ -612,15 +607,26 @@ pub fn width() -> u32 {
 After:
 
 ```rust
-/// Returns the width of the viewport.
+/// Reports the viewport width.
 ///
 /// # Returns
 ///
-/// The viewport width in CSS pixels.
+/// The width in CSS pixels.
 pub fn width() -> u32 {
     640
 }
 ```
+
+Rust accepts `# Returns` or `# Return` on `pub fn` and skips:
+
+- No declared return type, `()` and `!`.
+- `Self`, `&Self` and `&mut Self` for method chaining.
+- `Result<(), _>` and types like `core::fmt::Result` where success means
+  `()`.  
+  `Result` on its own could name a type that holds a value, so it counts.
+
+C# uses `<returns>` on non-private, non-`void` methods.  
+See [lints for C#] for interface methods and an example.
 
 #### DOC011 CLI output (Rust)
 
@@ -635,10 +641,38 @@ Suggestions:
 - Describe only existing behavior. Do not invent guarantees or change the implementation to satisfy this lint. (fn `width`)
 ```
 
-#### DOC011 CLI output (Rust, `bool` reminder)
+#### DOC011 for `bool`
 
-Reminders report on changed lines by default, so the example passes
-`--all-lines` to show one without Git eligibility.
+Explain what `true` means if the name or summary leaves room for doubt.
+
+Before:
+
+```rust
+/// Checks the input buffer.
+///
+/// # Arguments
+/// - `bytes` - Input buffer.
+pub fn has_data(bytes: &[u8]) -> bool {
+    bytes.iter().any(|&byte| byte != 0)
+}
+```
+
+After:
+
+```rust
+/// Checks the input buffer.
+///
+/// # Arguments
+/// - `bytes` - Input buffer.
+///
+/// # Returns
+/// `true` if any byte is nonzero, `false` otherwise.
+pub fn has_data(bytes: &[u8]) -> bool {
+    bytes.iter().any(|&byte| byte != 0)
+}
+```
+
+#### DOC011 CLI output (Rust, `bool` reminder)
 
 ```text
 $ rust-llm-tidy --no-config --all-lines --include DOC011 src/lib.rs
@@ -651,31 +685,23 @@ Suggestions:
 - Otherwise, consider a short `# Returns` section explaining when the function returns `true` and when it returns `false`. (fn `has_data`)
 ```
 
-#### Remarks
-
-Trivial return kinds never fire:
-
-- No declared return type, `()`, `!`, and C# `void`.
-- `Self`, `&Self`, and `&mut Self` builder chaining.
-- `Result<(), _>` of any path, and qualified unit aliases like
-  `core::fmt::Result`: the `# Errors` contract already covers it
-  (see [`DOC002`]). A bare unqualified `Result` fires as a value: it
-  may name a user alias returning one.
-
-`bool` returns only remind instead of warning: a good summary often
-covers both outcomes.
-
 ### TEST001 - non-behavioral test name
 
-Test-attributed functions should describe behavior, not use `test`, `test_*`,
-`case_*`, or `test` followed by digits.
+Name the behavior instead of using `test`, `test_*`, `case_*` or `test1`.
 
 Before:
 
 ```rust
 #[test]
-fn test_foo() {
-    assert_eq!(parse("ok"), Ok(()));
+fn test_parse() {
+    // Arrange
+    let input = "008";
+
+    // Act
+    let number = input.parse::<u32>();
+
+    // Assert
+    assert_eq!(number, Ok(8));
 }
 ```
 
@@ -683,107 +709,116 @@ After:
 
 ```rust
 #[test]
-fn parse_should_return_ok_when_input_is_valid() {
-    assert_eq!(parse("ok"), Ok(()));
+fn parse_accepts_leading_zeroes() {
+    // Arrange
+    let input = "008";
+
+    // Act
+    let number = input.parse::<u32>();
+
+    // Assert
+    assert_eq!(number, Ok(8));
 }
 ```
+
+The check recognizes `#[test]`, `#[rstest]`, `#[test_case]` and qualified
+forms such as `#[tokio::test]`.
 
 #### TEST001 CLI output
 
 ```text
 $ rust-llm-tidy --no-config --include TEST001 src/lib.rs
-src/lib.rs:1: warning[TEST001]: test function `test_foo` uses a discouraged test-name pattern.
+src/lib.rs:1: warning[TEST001]: test function `test_parse` uses a discouraged test-name pattern.
 
 Why: Behavioral names help readers understand a test's claim without opening its body.
 
 Suggestions:
 - Rename it to describe the behavior asserted, using `subject_should_expectation`.
-- Add `_when_condition` only for conditional or edge behavior. (fn `test_foo`)
+- Add `_when_condition` only for conditional or edge behavior. (fn `test_parse`)
 ```
-
-`TEST001` is warning-severity, so the run exits 0.
 
 ### TEST002 - test missing its summary comment
 
-Test functions must open with a short comment above their attribute block. A
-`///` doc run or a plain `//` block above them satisfies it.
-
-Detection checks presence only, never wording. A blank line between the
-comment and the attributes does not count.
+Put `//` or `///` directly above the test attributes, with no blank line.
 
 Before:
 
 ```rust
 #[test]
-fn parse_returns_ok_when_input_is_valid() {
-    assert_eq!(parse("ok"), Ok(()));
+fn parse_accepts_leading_zeroes() {
+    // Arrange
+    let input = "008";
+
+    // Act
+    let number = input.parse::<u32>();
+
+    // Assert
+    assert_eq!(number, Ok(8));
 }
 ```
 
 After:
 
 ```rust
-// Verifies the parser accepts a valid input.
+// A leading zero doesn't switch the parser to octal.
 #[test]
-fn parse_returns_ok_when_input_is_valid() {
-    assert_eq!(parse("ok"), Ok(()));
+fn parse_accepts_leading_zeroes() {
+    // Arrange
+    let input = "008";
+
+    // Act
+    let number = input.parse::<u32>();
+
+    // Assert
+    assert_eq!(number, Ok(8));
 }
 ```
+
+This checks for a comment, not its wording.  
+Changing only the test body won't trigger a changed-line reminder.
+
+Rust checks top-level tests and test methods, even in `impl` blocks inside
+ordinary inline modules.  
+It skips free functions in inline modules and tests inside `#[cfg(test)]`
+modules.
 
 #### TEST002 CLI output
 
 ```text
 $ rust-llm-tidy --no-config --all-lines --include TEST002 src/lib.rs
-src/lib.rs:1: reminder[TEST002]: test function `parse_returns_ok_when_input_is_valid` is missing a short explanatory comment above its attributes.
+src/lib.rs:1: reminder[TEST002]: test function `parse_accepts_leading_zeroes` is missing a short explanatory comment above its attributes.
 
 Why: Readers need to understand why this test matters without tracing its body.
 
 Suggestions:
 - Explain the requirement, edge case, or regression the test protects against.
 - Add context rather than restating the test name.
-- Consider Arrange–Act–Assert: setup, action, then assertions, separated by comments. (fn `parse_returns_ok_when_input_is_valid`)
+- Consider Arrange–Act–Assert: setup, action, then assertions, separated by comments. (fn `parse_accepts_leading_zeroes`)
 ```
-
-`TEST002` is reminder-severity, so the run exits 0 and it reports on changed
-lines by default. C# reports the same rule; see [lints for C#].
-
-#### Remarks
-
-Rust checks top-level test functions and test-marked `impl` methods,
-including in `impl` blocks nested in plain inline modules.
-
-Rust does not inspect free functions inside inline modules or anything in
-`#[cfg(test)] mod tests`.
 
 ### MOD001 - oversized module
 
-Warn once when a code file exceeds the line budget (default 500).
+The first line over the limit triggers one warning per file.  
+With the default limit of 500, that's the 501st counted line.
 
-- Count every physical line: blanks, comments, tests. Recognized module
-  headers (leading file comments, `//!` docs, Python's module docstring)
-  stay out of the count by default; item docs and body comments count.
-- Rust excludes top-level `#[cfg(test)] mod` regions and `tests/` paths by
-  default. Other test code counts.
-- Non-code files require the [opt-in below].
-
-Exactly 500 lines passes with the default budget; line 501 triggers the warning.
-The warning points to the first counted line over budget. A final line counts
-with or without a newline; a trailing newline adds no extra line.
-
-Tune the budget through the `module_size.max_lines` config key (default
-500).
+Blank lines, comments and item docs count.  
+The last line counts with or without a final newline.
 
 #### MOD001 counting options
 
 ```yaml
 module_size:
   max_lines: 500
-  include_non_code: false       # include selected config, data, and prose files
-  include_in_file_tests: false  # include Rust's #[cfg(test)] mod regions
-  include_test_files: false     # include Rust files under tests/ directories
-  exclude_module_headers: true  # keep module headers out of the count
-# Other languages always count inline tests and test files.
+  include_non_code: false       # Opt in to selected config, data and prose.
+  include_in_file_tests: false  # Count top-level Rust #[cfg(test)] modules.
+  include_test_files: false     # Count Rust files under tests/.
+  exclude_module_headers: true  # Skip leading file comments and module docs.
 ```
+
+Module headers include Rust `//!` docs and Python module docstrings.  
+Other languages always count tests.
+
+For `.ini` and `.json`, also add the extensions to your config.
 
 #### MOD001 CLI output
 
@@ -821,38 +856,30 @@ Counting:
 - Rust files in `tests/` directories are skipped. (file)
 ```
 
-`MOD001` is warning-severity, so the run exits 0.
-
-#### Remarks
-
-`ini`/`json` require explicit extension selection and gain only MOD001.
-
 ### MOD002 - function-local `use` without `#[cfg]`
 
-Keep `use` declarations at module scope so dependencies are easy to find.
-
-Hoist unconditional imports. Keep an import function-local only if it
-needs conditional compilation, such as for platform-specific code.
-
-- The `use` itself must carry `#[cfg]` to be exempt.
-- An enclosing `#[cfg]` does not exempt the import.
-- `#[cfg_attr(...)]` does not count.
+Move imports outside the function unless the `use` itself has a `#[cfg]`.
 
 Before:
 
 ```rust
-fn load() {
-    use std::io::Read;
+fn inspect(path: &str) {
+    use std::path::Path;
+    println!("{}", Path::new(path).display());
 }
 ```
 
 After:
 
 ```rust
-use std::io::Read;
+use std::path::Path;
 
-fn load() {}
+fn inspect(path: &str) {
+    println!("{}", Path::new(path).display());
+}
 ```
+
+An enclosing `#[cfg]` or a `#[cfg_attr(...)]` on the import doesn't count.
 
 #### MOD002 CLI output
 
@@ -868,23 +895,12 @@ Suggestions:
 Error: found 1 error(s)
 ```
 
-`MOD002` is error-severity, so the run exits non-zero.
-
 ### MOD003 - full namespace qualification in code
 
-Flags paths that include the full namespace;
-partial paths are allowed at any depth.
+Shorten a path when the import keeps its meaning clear.  
+Check that it still resolves to the same item.
 
-Recognized roots:
-
-- `crate::` and absolute `::`
-- Unshadowed `std`, `core`, and `alloc`
-- Visible, unconditional `extern crate` names
-
-Unknown roots and glob-ambiguous crate names stay silent. Imports alone do not
-prove a crate root.
-
-Before (`example.rs`):
+Before:
 
 ```rust
 fn f() { std::sync::Arc::new(1); }
@@ -898,12 +914,21 @@ use std::sync::Arc;
 fn f() { Arc::new(1); }
 ```
 
+An existing `use std::sync::Arc as Shared;` gives `Shared::new(1)` instead.
+
+- The check recognizes `crate::`, `::`, `std`, `core`, `alloc` and names
+  from unconditional `extern crate` declarations.
+- It skips `self::`, `super::`, imported names and paths where a local name
+  or `use ...::*` could change the meaning.
+- It also skips imports, macros, attributes and functions containing `cfg`
+  or `cfg_attr` conditions.
+
+See [C# MOD003] for `using` and namespace aliases.
+
 #### MOD003 CLI output
 
-With a `config.yml` containing `{}`, the local CLI renders:
-
 ```text
-$ cargo run -p rust-llm-tidy-cli -- --config config.yml --include MOD003 example.rs
+$ rust-llm-tidy --no-config --include MOD003 example.rs
 example.rs:1: hint[MOD003]: path `std::sync::Arc::new` includes the full namespace.
 Why: full namespace prefixes give readers longer lines to scan before reaching the item name, making code harder to understand.
 Suggestions:
@@ -913,11 +938,10 @@ Suggestions:
 - Verify the shorter path resolves to the same item; this hint uses syntax, not compiler name resolution. (fn `f`)
 ```
 
-If `use std::sync::Arc;` already exists on line 1 and the same function
-sits on line 3, the first bullet is instead:
+If the file already imports `Arc`:
 
 ```text
-$ cargo run -p rust-llm-tidy-cli -- --config config.yml --include MOD003 example.rs
+$ rust-llm-tidy --no-config --include MOD003 example.rs
 example.rs:3: hint[MOD003]: path `std::sync::Arc::new` includes the full namespace.
 Why: full namespace prefixes give readers longer lines to scan before reaching the item name, making code harder to understand.
 Suggestions:
@@ -927,52 +951,41 @@ Suggestions:
 - Verify the shorter path resolves to the same item; this hint uses syntax, not compiler name resolution. (fn `f`)
 ```
 
-#### Remarks
-
-Hints use existing aliases, such as `Shared::new` for `Arc as Shared`.
-They never fail the run or rewrite source.
-
-MOD003 skips:
-
-- Imports, Rust macros, and attributes.
-- Partial paths, including `self::`, `super::`, imported modules, and aliases.
-- Paths whose shorter name would be ambiguous or shadowed.
-- C# expression receivers not recognized as namespace or type paths.
-- Code guarded by Rust `cfg`/`cfg_attr` or C# `#if`, including the whole
-  function or method containing the condition.
-
-See [C# MOD003] for C# import advice.
-
 ### MOD004 - sole-caller module nesting
 
-Nest code under its only caller so the layout follows call flow.
+If only `load` calls `xbe`, consider moving `xbe` under `load`.
 
-MOD004 suggests nesting a module under its only production caller when
-it is not already there.
-
-Before (`src/`):
+Before:
 
 ```text
 src/lib.rs       mod load; mod xbe;
 src/load/mod.rs  pub fn go() {
-                  crate::xbe::parse_xbe_header(); }
+                     crate::xbe::parse_xbe_header(); }
 src/xbe.rs       pub fn parse_xbe_header() {}
 ```
 
-After, if you accept the hint:
+After:
 
 ```text
-src/lib.rs        mod load;
-src/load/mod.rs   mod xbe; pub fn go() { xbe::parse_xbe_header(); }
-src/load/xbe.rs   pub fn parse_xbe_header() {}
+src/lib.rs       mod load;
+src/load/mod.rs  mod xbe; pub fn go() { xbe::parse_xbe_header(); }
+src/load/xbe.rs  pub fn parse_xbe_header() {}
 ```
+
+Include the caller's first reference in the files you check.  
+That's where the hint appears.
+
+- A caller and its nested modules count as one, even across files.
+- `#[cfg(test)]` code doesn't count as a production caller.
+- The check can miss calls from other crates, through traits or macros,
+  or via `pub use` and short imports like `use xbe::parse_xbe_header`.
+- The CLI warns once per run for a missing `Cargo.toml` and once per crate
+  if it can't find the crate root.
 
 #### MOD004 CLI output
 
-With a `config.yml` containing `{}`, the local CLI renders:
-
 ```text
-$ cargo run -p rust-llm-tidy-cli -- --config config.yml --include MOD004 src/load/mod.rs
+$ rust-llm-tidy --no-config --include MOD004 src/load/mod.rs
 src/load/mod.rs:2: hint[MOD004]: module `crate::xbe` is referenced only by `crate::load` (1 reference).
 Why:
 - Nesting code under its caller makes call flow easier to follow.
@@ -982,61 +995,38 @@ Update references; preserve behavior and public APIs.
 - Keep the current layout if it better supports reuse or readability. (mod `xbe`)
 ```
 
-#### Remarks
-
-- Include the caller's first-reference file or directory to see the finding.
-- A caller spread across several files or nested modules counts as one
-  caller.
-- Re-exports, trait or dynamic dispatch, macros, and unqualified
-  imports can hide a caller.
-- `#[cfg(test)]` code never counts as a caller.
-- The check analyzes each crate alone; cross-crate callers stay
-  invisible.
-- A missing manifest warns once per run; failing root discovery warns
-  per crate.
-
 #### MOD004 in C#
 
-For C#, callers are namespaces in the nearest `.csproj` and its project
-references; folder layout does not matter.
+C# counts namespaces in the nearest `.csproj` and its project references.  
+Unrelated projects can share namespace names without affecting each other.
 
-The check measures each input project and its references separately,
-so same-named namespaces in unrelated projects never silence each
-other.
-
-- Uses inside `[Test]`, `[TestMethod]`, `[Fact]`, or `[Theory]` members
-  never count as callers; other test code may.
-- Hidden uses: aliases except `using static`, `global using`, reflection,
-  string-built names, `nameof`, `dynamic`, implicit extension imports, and
-  source generators.
+- Calls from `[Test]`, `[TestMethod]`, `[Fact]` or `[Theory]` members don't
+  count.  
+  Other tests may count.
+- Check aliases, `global using`, reflection, string-built names, `nameof`,
+  `dynamic`, implicit extension imports and source generators for hidden uses.
 
 ### MOD005 - lone `mod.rs` directory
 
-Suggests replacing a directory containing only `mod.rs` with a sibling module
-file.
-
-Before:
+If the folder contains only `mod.rs`, consider using one file instead:
 
 ```text
-src/lib.rs          mod banana;
-src/banana/mod.rs   fn peel() {}
+Before: src/banana/mod.rs
+After:  src/banana.rs
 ```
 
-After, if you accept the hint:
+Keep `mod banana;` in the parent.  
+The lint reports line 1 but never moves files.
 
-```text
-src/lib.rs          mod banana;
-src/banana.rs       fn peel() {}
-```
+Hidden or ignored files, assets and subdirectories all count.  
+The check skips symlinks and warns on unreadable directories.
 
-Ordinary `mod banana;` declarations in the parent stay unchanged.
+You need a file on disk, but no Cargo manifest.
 
 #### MOD005 CLI output
 
-With a `config.yml` containing `{}`, the local CLI renders:
-
 ```text
-$ cargo run -p rust-llm-tidy-cli -- --config config.yml --include MOD005 src/banana/mod.rs
+$ rust-llm-tidy --no-config --include MOD005 src/banana/mod.rs
 src/banana/mod.rs:1: hint[MOD005]: directory `banana/` contains only `mod.rs`.
 
 Why: This directory adds a navigation step without grouping other files.
@@ -1047,30 +1037,19 @@ Suggestions:
   and explicit references to the old location. Preserve behavior; do not overwrite an existing file. (file)
 ```
 
-#### Remarks
-
-- Checks selected Rust files named exactly `mod.rs`; no Cargo manifest needed.
-- Counts every directory entry, including assets, hidden or ignored files, and
-  subdirectories. The check skips a symlink named `mod.rs`.
-- Reports at line 1. An unreadable directory warns and skips the check.
-- The lint never moves files. Buffer-only linting cannot check directory layout.
-
 ### LEN001 - oversized function or method
 
-Suggests reviewing Rust functions that exceed `method_length.max_lines`
-(default 100).
+Review Rust function bodies over 100 code lines by default.  
+Signatures, blanks and comment-only lines don't count.
 
-Counts body code lines only, excluding signatures, blank lines, and comment-only
-lines.
-
-All functions are checked, including tests and inner functions. Inner-function
-lines also count toward the enclosing function.
+Tests and inner functions count too.  
+An inner function's lines also count toward its enclosing function.
 
 #### LEN001 threshold options
 
 ```yaml
 method_length:
-  max_lines: 100  # hint above this many counted body lines; >= 1.
+  max_lines: 100  # Review functions with more than 100 lines of code.
 ```
 
 #### LEN001 CLI output
@@ -1094,21 +1073,38 @@ Suggestions:
 - Keep the body intact if splitting would make it harder to follow or slower. (fn `merge_all`)
 ```
 
-`LEN001` is hint-severity, so the run exits 0.
-
 ### SYM - configured symbol policies
 
-`SYM` reports text hints across supported text languages and custom or
-built-in symbol hints for Rust and C#.
+Use [symbol rules] to match text, check Rust and C# calls, or exclude
+declarations from checks and edits.
 
-See [symbol rules] for matching, configuration, declaration exclusions,
-and built-in symbols.
+For example, the built-in capacity reminder checks `Vec::new()`:
+
+```rust
+fn example() { let items = Vec::<u8>::new(); }
+```
+
+#### SYM CLI output
+
+```text
+$ rust-llm-tidy --no-config --all-lines --include SYM src/lib.rs
+src/lib.rs:1: reminder[SYM]: PERF001: API performance reminder: `Vec::new()` starts with zero capacity.
+
+Why: filling it afterwards can repeatedly reallocate as it grows.
+
+Suggestions:
+- If the expected element count is known, use `Vec::with_capacity(count)`.
+- Keep `Vec::new()` when the final size is unknown; a wrong guess wastes memory. (call `Vec::<u8>::new`)
+```
 
 ### DUP001 - same-file textual duplication
 
-Reminds when five meaningful lines repeat at three non-overlapping sites.
+By default, this flags five lines repeated in three separate places in one
+file.  
+Only lines with a letter or number count toward the five.
 
-Before: adding `metrics` repeats five fields, despite the different hosts.
+For example, adding `metrics` repeats five settings even though each host
+differs:
 
 ```rust
 let primary = ConnectionOptions {
@@ -1137,7 +1133,7 @@ let metrics = ConnectionOptions {
 };
 ```
 
-After: put those shared defaults in `ConnectionOptions::new(host)`.
+If those defaults belong together, put them in `ConnectionOptions::new`:
 
 ```rust
 let primary = ConnectionOptions::new("primary.internal");
@@ -1145,9 +1141,18 @@ let backup = ConnectionOptions::new("backup.internal");
 let metrics = ConnectionOptions::new("metrics.internal");
 ```
 
+One complete copy must fit inside a single block of changed lines.  
+The other copies can be anywhere in the file.
+
+Use `--all-lines` to check without a diff.
+
+Matching ignores leading and trailing whitespace by default.  
+See the [example config] to change the limits or match whitespace exactly.
+
 #### DUP001 CLI output
 
 ```text
+$ rust-llm-tidy --no-config --include DUP001 input.rs
 input.rs:19: reminder[DUP001]: 5 meaningful lines repeat at 3 non-overlapping sites in this file. Locations: 3-7, 11-15, 19-23.
 
 Why:
@@ -1158,50 +1163,31 @@ Suggestions:
 - A useful refactor may not clear this reminder. That is OK; do not force further changes just to silence it. (source sequence)
 ```
 
-#### Remarks
-
-Matches contiguous text within one changed run, not symbols.
-
-Default matching ignores edge whitespace. See the [example config] for
-thresholds and exact mode.
-
-No automatic fix.
-
-[example config]: ../.rust-llm-tidy.example.yml
-
 ## Config
 
+Use a code to skip one check or `lints` to skip them all:
+
 ```yaml
-# Turn off all linting
 exclude:
-  - rules: [lints]            # paths omitted -> implied ["**"]
-
-# Turn off just missing-docs
-exclude:
-  - rules: [DOC001]
+  - paths: ["tests/**/*.rs"]
+    rules: [DOC001]
+  - paths: ["**/generated/**/*"]
+    rules: [lints]  # Other operations can still edit these files.
 ```
 
-```bash
-# Run only linting for this invocation
-rust-llm-tidy --include lints src
-# Skip linting for this invocation
-rust-llm-tidy --exclude lints src
-```
+To skip all processing, use `exclude_files` instead.  
+See the [example config] for path rules.
 
 ## JSON output
 
+`--json` (also `--output-mode json`) sends one array to stdout instead of
+text diagnostics to stderr.
+
 ```bash
-# Print findings and change records as a single JSON array on stdout
-rust-llm-tidy --output-mode json src
-# `--json` is an alias for `--output-mode json`
-rust-llm-tidy --json src
+rust-llm-tidy --checks-only --include DOC001 --json src/lib.rs
 ```
 
-Every lint finding and change record is printed as one JSON array on stdout,
-in both in-place and `--dry-run` runs.
-
-- Prints `[]` when there are no findings or changes.
-- Still prints the document when the run exits non-zero.
+For the [DOC001] example before the fix:
 
 ```json
 [
@@ -1218,117 +1204,118 @@ in both in-place and `--dry-run` runs.
 ]
 ```
 
-Fields:
+An empty report is `[]`.  
+You still get a report when lint errors or proposed edits fail the run.
 
-- `severity` - `"error"`, `"warning"`, `"hint"`, `"reminder"`, or
-  `"ai_reminder"` for findings,
-  `"success"` for change records (applied or would-be changes)
-- `line` - 1-based reported line; `null` when the record has no
-  specific line (e.g. link/table fixes)
-- `item_name` - item name, `null` when unnamed
-- `title` - friendly title for lint findings,
-  `null` for change records
-- `path`, `code`, `message`, `item_kind` - as in plaintext
-
-In JSON mode the plaintext `path:line: sev[CODE]: ...` diagnostics are not
-printed to stderr. Change records and lint findings are folded into the same
-document, in both in-place and `--dry-run` runs.
+- `path` and `line` locate the finding.  
+  Lines start at 1 or use `null` when no single line applies.
+- `code`, `title` and `message` identify and explain the finding.  
+  Changes have no `title` (`null`).
+- `item_kind` and `item_name` describe the affected item.  
+  Unnamed items have `item_name: null`.
+- `severity` is `error`, `warning`, `hint`, `reminder` or `ai_reminder` for
+  findings and `success` for edits.
 
 ## Hints and reminders
 
-`hint` is an advisory severity for suggestions such as shorter wording.
+Hints suggest improvements.  
+Reminders use [changed lines] by default.
 
-- Hints never gate the exit code; only `error` findings do.
-- Text mode prints them in a separate group at the end, in the usual
-  `path:line: hint[CODE]: ...` shape.
-- JSON mode records them with `severity: "hint"` and the usual lint fields.
-
-Reminders are hints scoped to [changed lines] by default.
-They report as `reminder` in text and JSON output.
-
-`ai_reminder` is guidance for AI language models only, such as steering toward
-an optimal repair. It reports as `ai_reminder`, defaults to changed lines, and
-never fails the run.
-
-Text mode prints it last under `Reminders for AI Language Models`; GitHub
-reports collapse that group.
+Text output groups these separately and puts AI guidance last under
+`Reminders for AI Language Models`.  
+GitHub reports collapse that group.
 
 ## Change reporting
 
-Every run reports the edits each enabled op makes (in-place) or would make
-(`--dry-run`).
+Normal runs report applied edits.  
+`--dry-run` reports proposed edits and exits non-zero if any are needed.
 
-- `--dry-run` previews the changes without writing them.
-- In text mode every edit is one plaintext line on stderr:
+Previews check the original files, so lint findings can differ after a fix.
+
+| Operation | Code      | One record per                             |
+| --------- | --------- | ------------------------------------------ |
+| [tables]  | `FIX`     | File with realigned tables (`line: null`)  |
+| [fences]  | `FIX`     | Changed opening or closing fence line      |
+| [links]   | `FIX`     | Distinct link substitution (`line: null`)  |
+| [reorder] | `REORDER` | Reported item move or member group reorder |
+| [vis]     | `VIS`     | Item with narrower visibility              |
+| [spacing] | `FIX`     | Inserted blank line                        |
+
+For [spacing], the line points to the next member's first comment, attribute
+or declaration in the input.
+
+Text mode prints changes to stderr:
 
 ```text
-src/lib.rs:20: success[REORDER]: rearrange fn a_main from pos 2 to pos 1 (before b_helper) (fn `a_main`)
+src/lib.rs:2: success[REORDER]: rearrange fn run from pos 2 to pos 1 (before helper) (fn `run`)
 ```
 
-The line shape is:
-
-```text
-path:line: success[CODE]: message (item_kind `item_name`)
-```
-
-Fix records are unnamed, so they print like `1: success[FIX]: realign table
-starting at line 1 (table)` without a trailing name. In JSON mode the same
-records appear on stdout as one JSON array with `severity: "success"`:
+[JSON output] includes changes in the same array as findings:
 
 ```json
 [
   {
     "path": "src/lib.rs",
-    "line": 20,
+    "line": 2,
     "severity": "success",
     "code": "REORDER",
-    "message": "rearrange fn a_main from pos 2 to pos 1 (before b_helper)",
+    "message": "rearrange fn run from pos 2 to pos 1 (before helper)",
     "item_kind": "fn",
-    "item_name": "a_main",
+    "item_name": "run",
     "title": null
   }
 ]
 ```
 
-Each operation's concrete output in both modes is shown in its own doc page.
-
-[`DOC001`]: #doc001---missing-documentation
-[`DOC002`]: #doc002---missing-errors-section
-[`DOC003`]: #doc003---vague-errors-section
-[`DOC004`]: #doc004---missing-arguments-section
-[`DOC005`]: #doc005---undocumented-parameter
-[`DOC006`]: #doc006---placeholder-text
-[`DOC008`]: #doc008---error-variants-out-of-alphabetical-order
-[`DOC009`]: #doc009---module-file-without-top-level-docs
-[`DOC010`]: #doc010---doc-sections-out-of-standard-order
-[`DOC011`]: #doc011---missing-returns-section-or-returns-tag
-[`TEXT001`]: ./text-lints.md#text001---oversized-paragraph
-[`TEXT002`]: ./text-lints.md#text002---long-line
-[`TEXT003`]: ./text-lints.md#text003---long-sentence
-[`TEXT004`]: ./text-lints.md#text004---header-opener-shape
-[`TEXT005`]: ./text-lints.md#text005---fenced-code-block-without-a-language-tag
-[`TEXT006`]: ./text-lints.md#text006---verbose-synonyms
-[`TEXT007`]: ./text-lints.md#text007---passive-voice-and-past-behaviour
-[`TEXT008`]: ./text-lints.md#text008---dense-bullet-list
-[`TEXT010`]: ./text-lints.md#text010---documentation-context
-[`TEST001`]: #test001---non-behavioral-test-name
-[`TEST002`]: #test002---test-missing-its-summary-comment
-[`MOD001`]: #mod001---oversized-module
-[`MOD002`]: #mod002---function-local-use-without-cfg
-[`MOD003`]: #mod003---full-namespace-qualification-in-code
-[`MOD004`]: #mod004---sole-caller-module-nesting
-[`MOD005`]: #mod005---lone-modrs-directory
-[C# MOD003]: languages/lints/csharp.md#mod003---full-namespace-qualification-in-code
-[`LEN001`]: #len001---oversized-function-or-method
-[`SYM`]: #sym---configured-symbol-policies
-[`DUP001`]: #dup001---same-file-textual-duplication
-[lints for C#]: ./languages/lints/csharp.md
-[text lints]: ./text-lints.md
-
 ## Library access
 
-Use `rust_llm_tidy::rules::lint`.
+For changed-line reporting, `run` needs `RunOptions::git_changed` or
+`diff_base`.  
+For checks without Git, see [library usage].
 
-[opt-in below]: #mod001-counting-options
-[changed lines]: #reporting-scope
+[DOC001]: #doc001---missing-documentation
+[DOC002]: #doc002---missing-errors-section
+[DOC003]: #doc003---vague-errors-section
+[DOC004]: #doc004---missing-arguments-section
+[DOC005]: #doc005---undocumented-parameter
+[DOC006]: #doc006---placeholder-text
+[DOC008]: #doc008---error-variants-out-of-alphabetical-order
+[DOC009]: #doc009---module-file-without-top-level-docs
+[DOC010]: #doc010---doc-sections-out-of-standard-order
+[section order]: #doc010---doc-sections-out-of-standard-order
+[DOC011]: #doc011---missing-returns-section-or-returns-tag
+[TEXT001]: text-lints.md#text001---oversized-paragraph
+[TEXT002]: text-lints.md#text002---long-line
+[TEXT003]: text-lints.md#text003---long-sentence
+[TEXT004]: text-lints.md#text004---header-opener-shape
+[TEXT005]: text-lints.md#text005---fenced-code-block-without-a-language-tag
+[TEXT006]: text-lints.md#text006---verbose-synonyms
+[TEXT007]: text-lints.md#text007---passive-voice-and-past-behaviour
+[TEXT008]: text-lints.md#text008---dense-bullet-list
+[TEXT009]: text-lints.md#text009---forbidden-characters
+[TEXT010]: text-lints.md#text010---documentation-context
+[TEST001]: #test001---non-behavioral-test-name
+[TEST002]: #test002---test-missing-its-summary-comment
+[MOD001]: #mod001---oversized-module
+[MOD002]: #mod002---function-local-use-without-cfg
+[MOD003]: #mod003---full-namespace-qualification-in-code
+[MOD004]: #mod004---sole-caller-module-nesting
+[MOD005]: #mod005---lone-modrs-directory
+[LEN001]: #len001---oversized-function-or-method
+[SYM]: #sym---configured-symbol-policies
+[DUP001]: #dup001---same-file-textual-duplication
+[C# MOD003]: languages/lints/csharp.md#mod003---full-namespace-qualification-in-code
+[lints for C#]: languages/lints/csharp.md
+[text lints]: text-lints.md
 [symbol rules]: symbol-rules.md
+[example config]: ../.rust-llm-tidy.example.yml
+[changed lines]: #reporting-scope
+[JSON output]: #json-output
+[change reporting]: #change-reporting
+[tables]: tables.md
+[fences]: fences.md
+[links]: links.md
+[reorder]: reorder.md
+[vis]: vis.md
+[spacing]: spacing.md
+[library usage]: ../src/rust-llm-tidy/README.MD

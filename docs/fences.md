@@ -1,32 +1,32 @@
-# `fences` - alternate nested fence delimiters
+# Fences
 
-## What it does
+Use backticks inside a tilde fence, or vice versa, so the inner code block
+doesn't end the outer one early.
 
-When a fenced code block is nested inside another fenced block, the inner
-fence uses the opposite delimiter.
+```bash
+rust-llm-tidy --include fences --dry-run docs
+```
 
-- The delimiter pair is ```` ``` ```` vs ```` ~~~ ````.
-- The outer block then does not close early.
-
-See [text transformation safety] for supported files and comment boundaries.
+The outer fence stays as written.  
+The inner fences keep their length, indentation and language tag.
 
 ## Before
 
 ````markdown
-~~~
-text
+~~~markdown
+Example:
 
-```rust
+~~~rust
 fn main() {}
-```
+~~~
 ~~~
 ````
 
 ## After
 
 ````markdown
-~~~
-text
+~~~markdown
+Example:
 
 ```rust
 fn main() {}
@@ -36,57 +36,20 @@ fn main() {}
 
 ## Config
 
-This page keeps a nested-fence
-before/after example that `fences` would corrupt, so it is excluded:
+To keep a deliberately broken example like this one, exclude its file:
 
 ```yaml
 exclude:
-  - paths:
-      - "docs/fences.md"
-    rules:
-      - fences
+  - paths: ["docs/fences.md"]
+    rules: [fences]
 ```
-
-```bash
-rust-llm-tidy --include fences --dry-run docs
-rust-llm-tidy --exclude fences README.md
-```
-
-## Change output
-
-Every run reports each fence flip it applies (or would apply under `--dry-run`)
-as one record. In text mode the record prints to stderr:
-
-```text
-README.md:3: success[FIX]: flip nested fence at line 3 (fence)
-```
-
-In JSON mode the same record appears on stdout with `severity: "success"`:
-
-```json
-[
-  {
-    "path": "README.md",
-    "line": 3,
-    "severity": "success",
-    "code": "FIX",
-    "message": "flip nested fence at line 3",
-    "item_kind": "fence",
-    "item_name": null,
-    "title": null
-  }
-]
-```
-
-See [Change reporting] for the shared format.
-
-[Change reporting]: ./lints.md#change-reporting
 
 ## Library access
 
-`rust_llm_tidy::rules::transform::fix_fences` is a low-level text engine,
-not a safe arbitrary-source API.
+`rust_llm_tidy::rules::transform::fix_fences` works on text.  
+For source files, use `tidy_source` to limit edits to standalone comments.
 
-See [text transformation safety].
+[Text transformation safety] · [Change reporting]
 
-[text transformation safety]: ../README.MD#text-transformation-safety
+[Text transformation safety]: ../README.MD#text-transformation-safety
+[Change reporting]: lints.md#change-reporting

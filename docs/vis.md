@@ -1,72 +1,56 @@
-# `vis` - narrow bare `pub` in restricted-visibility modules
+# Vis: who can use a Rust item?
 
-## What it does
-
-Items in a limited-visibility module (`pub(crate) mod`, `pub(super) mod`, ...)
-written as `pub` are narrowed to match the module.
-
-- `pub(crate) mod` items become `pub(crate)`.
-- `pub(super) mod` items become `pub(super)`.
-- Exception: names re-exported (`pub use`) keep `pub`; they're public API.
-
-By default it sees the whole crate - reads the module tree and re-exports once,
-applies to each file. Files outside `src/` (tests, benches, fixtures) work
-alone, checking only their own re-exports.
-
-```rust,ignore
-// Before
-pub(crate) mod m {
-    pub fn f() {}
-}
-
-// After
-pub(crate) mod m {
-    pub(crate) fn f() {}
-}
-```
-
-## Config
-
-```yaml
-exclude:
-  - paths: ["src/exports/**/*.rs"]
-    rules: [vis]
-```
+Inside a `pub(crate)` module, `vis` changes `pub fn` to `pub(crate) fn`.  
+This makes it clear that only code in this crate can call the function.
 
 ```bash
 rust-llm-tidy --include vis --dry-run src/lib.rs
-rust-llm-tidy --exclude vis src
 ```
 
-## Change output
+## Before
 
-Every run reports each item it narrows (or would narrow under `--dry-run`) as
-one record. In text mode every record prints to stderr:
-
-```text
-src/lib.rs:3: success[VIS]: narrow visibility of `f` at line 3 (fn `f`)
+```rust
+pub(crate) mod settings {
+    pub fn load() {}
+}
 ```
 
-In JSON mode the records appear on stdout with `severity: "success"`:
+## After
 
-```json
-[
-  {
-    "path": "src/lib.rs",
-    "line": 3,
-    "severity": "success",
-    "code": "VIS",
-    "message": "narrow visibility of `f` at line 3",
-    "item_kind": "fn",
-    "item_name": "f",
-    "title": null
-  }
-]
+```rust
+pub(crate) mod settings {
+    pub(crate) fn load() {}
+}
 ```
 
-See [Change reporting] for the shared format.
-[Change reporting]: ./lints.md#change-reporting
+In a `pub(super)` module, the function becomes `pub(super)` instead.
+
+## What stays public
+
+If you expose `load` with `pub use`, other crates can call it.  
+In this example, `vis` leaves `pub fn load` alone:
+
+```rust
+pub(crate) mod settings {
+    pub fn load() {}
+}
+
+pub use settings::load;
+```
+
+- The CLI looks for `pub use` across the crate when it can find its modules.  
+  For standalone files, it checks only the file itself.
+- With `pub use settings::*`, the tool leaves every named `pub` item in the
+  crate alone.
+- The rule skips `impl` members, `macro_rules!` definitions and items that
+  already use `pub(...)`.
 
 ## Library access
 
-Use `rust_llm_tidy::rules::transform::visibility::rust`.
+Enable `RunOptions::cargo_discovery` for crate-wide checks.  
+Otherwise, `run` treats each file independently.
+
+[Library usage] · [Change reporting]
+
+[Library usage]: ../src/rust-llm-tidy/README.MD
+[Change reporting]: lints.md#change-reporting

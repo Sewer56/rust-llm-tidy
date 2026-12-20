@@ -1,19 +1,44 @@
-# `reorder` for C# - review-friendly member order
+# Reorder for C#
 
-## What it does
+Group members by kind and put methods before the helpers they call.
 
-Reorders the members of C# types into a review-friendly order,
-so you can review code by chronologically reading it from top to
-bottom.
+```bash
+rust-llm-tidy --include reorder --dry-run OrderService.cs
+```
+
+## Before
+
+```csharp
+class OrderService
+{
+    public void Run() { Prepare(); Apply(); }
+    void Apply() { }
+    void Prepare() { }
+    public int Total { get; set; }
+}
+```
+
+## After
+
+```csharp
+class OrderService
+{
+    public int Total { get; set; }
+    public void Run() { Prepare(); Apply(); }
+    void Prepare() { }
+    void Apply() { }
+}
+```
 
 ## Top-level order
 
-- Namespaces keep source order: `namespace Demo.Services;`
-- Type declarations keep source order: `class Service { }`, `record Point(...)`
-- Preprocessor directives keep source order: `#if DEBUG ... #endif`
-- Top-level statements keep source order: `await Run();`
+`using` directives come first, in their original order, including inside
+namespaces.  
+Namespaces, top-level types and statements keep their relative order.
 
 ## Member order inside a type
+
+Members keep their order within each group except methods.
 
 ```csharp
 using System;
@@ -49,68 +74,20 @@ public class Service
 }
 ```
 
-- Namespace bodies apply the same table.
-- A nested type moves as one member; its own members keep their order.
-- A type whose members do not each sit on their own lines (compact
-  one-line bodies) keeps its member order.
+## What stays in place
 
-## Pinned and protected
-
-- A member's blank lines and `///` doc comments travel with it.
-- Nothing moves across a preprocessor conditional (`#if`/`#else`/
-  `#endif`); a body holding any preprocessor directive stays whole.
-- Files with parse errors, or that the preprocessor-region scan rejects,
-  degrade to a no-op: zero change records, no write.
-- Reordering is idempotent: a second run emits zero change records.
-
-## Before
-
-```csharp
-using System;
-
-namespace Demo.Services;
-
-public class OrderService
-{
-    public void Run() { Prepare(); Apply(); }
-
-    void Apply() { }
-
-    void Prepare() { }
-
-    public int Total { get; set; }
-
-    private readonly int _id;
-}
-using System.IO;
-```
-
-## After
-
-```csharp
-using System;
-using System.IO;
-
-namespace Demo.Services;
-
-public class OrderService
-{
-
-    private readonly int _id;
-
-    public int Total { get; set; }
-
-    public void Run() { Prepare(); Apply(); }
-
-    void Prepare() { } // helpers in the order they are called
-
-    void Apply() { }
-}
-```
-
-Each member keeps the blank lines that preceded it in the source.
+- Leading blank lines, comments and attributes move with the member.
+- Nested types move as a unit, keeping their own member order.
+- A type keeps its member order if it contains directives like `#if` or if
+  two members share a line.
+- The tool skips files it can't parse or where it can't tell which code
+  belongs to a `#if` block.
 
 ## Library access
 
-Use `rust_llm_tidy::tidy_source` with the `reorder` operation and `cs`
-extension.
+Call `tidy_source` with the `cs` extension and `reorder` in `include`.
+
+[Reorder for Rust] · [Change reporting]
+
+[Reorder for Rust]: ../../reorder.md
+[Change reporting]: ../../lints.md#change-reporting
