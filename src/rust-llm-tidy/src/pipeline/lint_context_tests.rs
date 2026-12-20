@@ -241,6 +241,7 @@ fn filter_should_apply_severity_defaults_without_a_snapshot(
         severity,
         code: "DOC001",
         message: "finding".into(),
+        guidance: None,
         line: 1,
         item_kind: "fn".into(),
         item_name: None,

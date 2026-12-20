@@ -99,7 +99,8 @@ fn reminders_should_report_constructor_guidance(
 
     assert_eq!(result.hints.len(), 1);
     let diagnostic = &result.hints[0].diagnostic;
-    assert_eq!(diagnostic.message, rule.message.as_deref().unwrap());
+    let guidance = diagnostic.guidance.as_deref().unwrap();
+    assert_eq!(guidance, rule.message.as_deref().unwrap());
     assert_eq!(
         diagnostic.title.as_deref(),
         Some("PERF001: API performance reminder")
@@ -112,8 +113,8 @@ fn reminders_should_report_constructor_guidance(
         diagnostic.item_kind,
         if ext == "rs" { "call" } else { "creation" }
     );
-    assert!(diagnostic.message.contains("\n\nWhy: "));
-    assert!(diagnostic.message.contains("\n\nSuggestions:\n- "));
+    assert!(guidance.contains("\n\nWhy: "));
+    assert!(guidance.contains("\n\nSuggestions:\n- "));
 }
 
 #[rstest]

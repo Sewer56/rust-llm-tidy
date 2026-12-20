@@ -43,11 +43,3 @@ pub(crate) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
     diags.extend(forbidden_characters::diagnostics(doc, defaults()));
     diags
 }
-
-/// Format the finding, human-facing reason, and concrete rewrite suggestions.
-fn bulleted(summary: &str, why: &str, bullets: &[String]) -> String {
-    format!(
-        "{summary}\nWhy: {why}\nSuggestions:\n  - {}",
-        bullets.join("\n  - ")
-    )
-}

@@ -10,6 +10,7 @@
 use crate::config::DuplicationConfig;
 use crate::input::changed_lines::ChangedLines;
 use crate::reporting::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 use crate::rules::registry::CODE_DUPLICATION;
 use ahash::AHashMap;
 use core::fmt::Write;
@@ -170,14 +171,18 @@ fn diagnostic(group: &Group, anchor: usize, sites: &[usize]) -> Diagnostic {
         }
         let _ = write!(message, "{}-{}", start + 1, start + group.length);
     }
-    message.push_str(
-        ".\n\nWhy:\n- Less repeated code is easier to audit and keep consistent.\n\nSuggestions:\n- Consider a constructor or helper if it preserves behavior, contracts, and performance.\n- A useful refactor may not clear this reminder. That is OK; do not force further changes just to silence it."
-    );
+    message.push('.');
 
     Diagnostic {
         severity: Severity::Reminder,
         code: CODE_DUPLICATION,
-        title: None,
+        title: Some("same-file textual duplication".into()),
+        guidance: Some(
+            guidance(include_str!(
+                "../rust/DUP001-same-file-textual-duplication.md"
+            ))
+            .into(),
+        ),
         message,
         line: anchor + 1,
         item_kind: "source sequence".into(),

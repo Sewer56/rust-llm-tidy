@@ -115,7 +115,7 @@ text diagnostics to stderr.
 rust-llm-tidy --checks-only --include DOC001 --json src/lib.rs
 ```
 
-For the [DOC001] example before the fix:
+[DOC001] before the fix (abridged):
 
 ```json
 [
@@ -124,7 +124,8 @@ For the [DOC001] example before the fix:
     "line": 1,
     "severity": "error",
     "code": "DOC001",
-    "message": "non-private item is missing a doc comment.\n\nWhy: Readers need its purpose and contract without tracing the implementation.\n\nSuggestions:\n- Add `///` docs describing its purpose and actual contract, based on the implementation and relevant callers.",
+    "message": "non-private item is missing a doc comment.",
+    "guidance": "Document non-private items...",
     "item_kind": "fn",
     "item_name": "load",
     "title": "missing documentation"
@@ -137,8 +138,9 @@ You still get a report when lint errors or proposed edits fail the run.
 
 - `path` and `line` locate the finding.  
     - Lines start at 1 or use `null` when multiple.
-- `code`, `title` and `message` identify and explain the finding.  
-    - Changes have no `title` (`null`).
+- `code`, `title` and `message` identify and explain the finding.
+    - Changes have `title: null`.
+- `guidance` is optional Markdown shared by findings of the same lint.
 - `item_kind` and `item_name` describe the affected item.  
     - Unnamed items have `item_name: null`.
 - `severity` is `error`, `warning`, `hint`, `reminder` or `ai_reminder` for
@@ -172,36 +174,36 @@ For changed-line reporting, `run` needs `RunOptions::git_changed` or
 `diff_base`.  
 For checks without Git, see [library usage].
 
-[DOC001]: lints/rust/DOC001-missing-documentation.md
-[DOC002]: lints/rust/DOC002-missing-errors-section.md
-[DOC003]: lints/rust/DOC003-vague-errors-section.md
-[DOC004]: lints/rust/DOC004-missing-arguments-section.md
-[DOC005]: lints/rust/DOC005-undocumented-parameter.md
-[DOC006]: lints/rust/DOC006-placeholder-text.md
-[DOC008]: lints/rust/DOC008-error-variants-out-of-alphabetical-order.md
-[DOC009]: lints/rust/DOC009-module-file-without-top-level-docs.md
-[DOC010]: lints/rust/DOC010-doc-sections-out-of-standard-order.md
-[DOC011]: lints/rust/DOC011-missing-returns-section-or-returns-tag.md
-[TEXT001]: lints/text/TEXT001-oversized-paragraph.md
-[TEXT002]: lints/text/TEXT002-long-line.md
-[TEXT003]: lints/text/TEXT003-long-sentence.md
-[TEXT004]: lints/text/TEXT004-header-opener-shape.md
-[TEXT005]: lints/text/TEXT005-fenced-code-block-without-a-language-tag.md
-[TEXT006]: lints/text/TEXT006-verbose-synonyms.md
-[TEXT007]: lints/text/TEXT007-passive-voice-and-past-behaviour.md
-[TEXT008]: lints/text/TEXT008-dense-bullet-list.md
-[TEXT009]: lints/text/TEXT009-forbidden-characters.md
-[TEXT010]: lints/text/TEXT010-documentation-context.md
-[TEST001]: lints/rust/TEST001-non-behavioral-test-name.md
-[TEST002]: lints/rust/TEST002-test-missing-its-summary-comment.md
-[MOD001]: lints/rust/MOD001-oversized-module.md
-[MOD002]: lints/rust/MOD002-function-local-use-without-cfg.md
-[MOD003]: lints/rust/MOD003-full-namespace-qualification-in-code.md
-[MOD004]: lints/rust/MOD004-sole-caller-module-nesting.md
-[MOD005]: lints/rust/MOD005-lone-modrs-directory.md
-[LEN001]: lints/rust/LEN001-oversized-function-or-method.md
-[SYM]: lints/rust/SYM-configured-symbol-policies.md
-[DUP001]: lints/rust/DUP001-same-file-textual-duplication.md
+[DOC001]: ../src/rust-llm-tidy/src/rules/lint/rust/DOC001-missing-documentation.md
+[DOC002]: ../src/rust-llm-tidy/src/rules/lint/rust/DOC002-missing-errors-section.md
+[DOC003]: ../src/rust-llm-tidy/src/rules/lint/rust/DOC003-vague-errors-section.md
+[DOC004]: ../src/rust-llm-tidy/src/rules/lint/rust/DOC004-missing-arguments-section.md
+[DOC005]: ../src/rust-llm-tidy/src/rules/lint/rust/DOC005-undocumented-parameter.md
+[DOC006]: ../src/rust-llm-tidy/src/rules/lint/rust/DOC006-placeholder-text.md
+[DOC008]: ../src/rust-llm-tidy/src/rules/lint/rust/DOC008-error-variants-out-of-alphabetical-order.md
+[DOC009]: ../src/rust-llm-tidy/src/rules/lint/rust/DOC009-module-file-without-top-level-docs.md
+[DOC010]: ../src/rust-llm-tidy/src/rules/lint/rust/DOC010-doc-sections-out-of-standard-order.md
+[DOC011]: ../src/rust-llm-tidy/src/rules/lint/rust/DOC011-missing-returns-section-or-returns-tag.md
+[TEXT001]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT001-oversized-paragraph.md
+[TEXT002]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT002-long-line.md
+[TEXT003]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT003-long-sentence.md
+[TEXT004]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT004-header-opener-shape.md
+[TEXT005]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT005-fenced-code-block-without-a-language-tag.md
+[TEXT006]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT006-verbose-synonyms.md
+[TEXT007]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT007-passive-voice-and-past-behaviour.md
+[TEXT008]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT008-dense-bullet-list.md
+[TEXT009]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT009-forbidden-characters.md
+[TEXT010]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT010-documentation-context.md
+[TEST001]: ../src/rust-llm-tidy/src/rules/lint/rust/TEST001-non-behavioral-test-name.md
+[TEST002]: ../src/rust-llm-tidy/src/rules/lint/rust/TEST002-test-missing-its-summary-comment.md
+[MOD001]: ../src/rust-llm-tidy/src/rules/lint/rust/MOD001-oversized-module.md
+[MOD002]: ../src/rust-llm-tidy/src/rules/lint/rust/MOD002-function-local-use-without-cfg.md
+[MOD003]: ../src/rust-llm-tidy/src/rules/lint/rust/MOD003-full-namespace-qualification-in-code.md
+[MOD004]: ../src/rust-llm-tidy/src/rules/lint/rust/MOD004-sole-caller-module-nesting.md
+[MOD005]: ../src/rust-llm-tidy/src/rules/lint/rust/MOD005-lone-modrs-directory.md
+[LEN001]: ../src/rust-llm-tidy/src/rules/lint/rust/LEN001-oversized-function-or-method.md
+[SYM]: ../src/rust-llm-tidy/src/rules/lint/rust/SYM-configured-symbol-policies.md
+[DUP001]: ../src/rust-llm-tidy/src/rules/lint/rust/DUP001-same-file-textual-duplication.md
 [lints for C#]: languages/lints/csharp.md
 [text lints]: text-lints.md
 [example config]: ../.rust-llm-tidy.example.yml

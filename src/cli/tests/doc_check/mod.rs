@@ -93,16 +93,14 @@ fn all_reports_remaining_doc_gaps() {
 /// Assert that `stderr` contains the given diagnostic code and optional item
 /// name.
 fn assert_has_diagnostic(stderr: &str, code: &str, item_name: Option<&str>) {
+    // A name in a shared example isn't a finding.
+    let marker = format!("[{code}]:");
     assert!(
-        stderr.contains(code),
-        "stderr should contain {code}, got:\n{stderr}"
+        stderr
+            .lines()
+            .any(|line| line.contains(&marker) && item_name.is_none_or(|name| line.contains(name))),
+        "missing {code} for {item_name:?}:\n{stderr}"
     );
-    if let Some(name) = item_name {
-        assert!(
-            stderr.contains(name),
-            "stderr should mention `{name}`, got:\n{stderr}"
-        );
-    }
 }
 
 /// A non-existent path is rejected.

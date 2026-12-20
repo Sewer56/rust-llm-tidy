@@ -12,18 +12,13 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         return Vec::new();
     }
 
-    vec![
-        decl.diagnostic(
-            Severity::Warning,
-            CODE_DOC_PLACEHOLDER,
-            "placeholder text",
-            "doc comment contains placeholder text (TODO/FIXME/TBD).\n\n\
-         Why: Placeholders leave readers without an explanation of current behavior.\n\n\
-         Suggestions:\n\
-         - Replace the placeholder with an accurate description of the existing contract."
-                .to_string(),
-        ),
-    ]
+    vec![decl.diagnostic(
+        Severity::Warning,
+        CODE_DOC_PLACEHOLDER,
+        "placeholder text",
+        include_str!("DOC006-placeholder-text.md"),
+        "doc comment contains placeholder text (TODO/FIXME/TBD).".to_string(),
+    )]
 }
 
 fn contains_placeholder(line: &str) -> bool {
@@ -61,10 +56,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            "doc comment contains placeholder text (TODO/FIXME/TBD).\n\n\
-             Why: Placeholders leave readers without an explanation of current behavior.\n\n\
-             Suggestions:\n\
-             - Replace the placeholder with an accurate description of the existing contract."
+            "doc comment contains placeholder text (TODO/FIXME/TBD)."
         );
     }
 }

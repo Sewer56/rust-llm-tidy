@@ -11,7 +11,7 @@
 use crate::languages::LanguageBackend;
 use crate::reporting::{Diagnostic, Severity};
 use crate::rules::lint::CODE_MISSING_MODULE_DOCS;
-use crate::rules::lint::doc009_missing_module_docs::HEADER_GUIDANCE;
+use crate::rules::lint::doc009_missing_module_docs::header_guidance;
 use crate::rules::lint::run_region_checks;
 use crate::rules::transform::reorder::Permutation;
 use crate::source::ParseResult;
@@ -42,11 +42,8 @@ impl LanguageBackend for PythonBackend {
                 title: Some("module file without top-level docs".into()),
                 severity: Severity::Error,
                 code: CODE_MISSING_MODULE_DOCS,
-                message: indoc::formatdoc! {"
-                    module file is missing a module docstring.
-
-                    {HEADER_GUIDANCE}
-                    - Add a module docstring as the first statement."},
+                message: "module file is missing a module docstring.".into(),
+                guidance: Some(header_guidance().into()),
                 line: 1,
                 item_kind: "file".to_string(),
                 item_name: None,

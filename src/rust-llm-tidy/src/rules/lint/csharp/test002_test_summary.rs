@@ -33,13 +33,9 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         Severity::Reminder,
         CODE_TEST_SUMMARY,
         "test missing its summary comment",
+        include_str!("TEST002-test-missing-its-summary-comment.md"),
         format!(
-            "test method `{name}` is missing a short explanatory comment above its attributes.\n\n\
-             Why: Readers need to understand why this test matters without tracing its body.\n\n\
-             Suggestions:\n\
-             - Explain the requirement, edge case, or regression the test protects against.\n\
-             - Add context rather than restating the test name.\n\
-             - Consider Arrange–Act–Assert: setup, action, then assertions, separated by comments."
+            "test method `{name}` is missing a short explanatory comment above its attributes."
         ),
     )]
 }
@@ -123,12 +119,7 @@ mod tests {
         assert_eq!(diags.len(), 1);
         assert_eq!(
             diags[0].message,
-            "test method `Loads` is missing a short explanatory comment above its attributes.\n\n\
-             Why: Readers need to understand why this test matters without tracing its body.\n\n\
-             Suggestions:\n\
-             - Explain the requirement, edge case, or regression the test protects against.\n\
-             - Add context rather than restating the test name.\n\
-             - Consider Arrange–Act–Assert: setup, action, then assertions, separated by comments."
+            "test method `Loads` is missing a short explanatory comment above its attributes."
         );
     }
 

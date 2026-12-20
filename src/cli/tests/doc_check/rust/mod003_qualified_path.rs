@@ -74,10 +74,8 @@ fn cli_should_only_flag_full_path_when_module_import_exists() {
 
     assert_eq!(exit, 0, "{stderr}");
     assert_eq!(stderr.matches("hint[MOD003]").count(), 1, "{stderr}");
-    assert!(stderr.contains("path `std::fs::create_dir_all` includes the full namespace."));
-    assert!(stderr.contains(
-        "If clear at the call site, use `fs::create_dir_all`; `fs` is already imported."
-    ));
+    assert!(stderr.contains("`std::fs::create_dir_all`:"));
+    assert!(stderr.contains("use `fs::create_dir_all`; `fs` is already imported."));
 }
 
 /// First occurrences identify full qualification and provide import advice.
@@ -128,30 +126,9 @@ fn cli_should_render_first_occurrence_hint(
 
     assert_eq!(exit, 0, "{stderr}");
     assert_eq!(stderr.matches("hint[MOD003]").count(), 1, "{stderr}");
-    assert!(
-        stderr.contains(&format!("path `{path}` includes the full namespace.")),
-        "{stderr}"
-    );
+    assert!(stderr.contains(&format!("`{path}`:")), "{stderr}");
     assert!(stderr.contains(import_advice), "{stderr}");
     assert!(stderr.contains(&format!("use `{replacement}`")), "{stderr}");
-    assert_eq!(
-        stderr.lines().filter(|line| line.starts_with("- ")).count(),
-        4
-    );
-    assert!(stderr.contains("- If clear at the call site,"), "{stderr}");
-    assert!(
-        stderr
-            .contains("Why: full namespace prefixes give readers longer lines to scan before reaching the item name, making code harder to understand."),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains("- Import a parent module if the bare name loses context: for example, import `std::process` and use `process::id()`, not `id()`."),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains(
-            "- Keep the full path if shortening would reduce clarity or create a name conflict."
-        ),
-        "{stderr}"
-    );
+    assert!(stderr.contains("Keep the full path if shortening would reduce clarity"));
+    assert!(stderr.contains("Verify the shorter path resolves to the same"));
 }

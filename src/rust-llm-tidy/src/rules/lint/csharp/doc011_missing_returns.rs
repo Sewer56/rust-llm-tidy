@@ -26,27 +26,11 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
     let (severity, message) = match kind {
         ReturnKind::Bool => (
             Severity::Reminder,
-            "Method returns `bool` but has no `<returns>` tag.\n\n\
-             Why: Readers should not have to inspect the implementation to understand what `true` \
-             and `false` mean.\n\n\
-             Suggestions:\n\
-             - No change is needed if the method name or summary already makes both outcomes \
-             clear.\n\
-             - Otherwise, consider a short `<returns>` tag explaining when the method returns \
-             `true` and when it returns `false`."
-                .to_string(),
+            "Method returns `bool` but has no `<returns>` tag.".to_string(),
         ),
         ReturnKind::Value => (
             Severity::Warning,
-            "Method returns a value but has no `<returns>` tag.\n\n\
-             Why: Readers need to understand what the returned value represents, not just its \
-             type.\n\n\
-             Suggestions:\n\
-             - Add a `<returns>` tag explaining what the value represents and any special cases \
-             callers need to handle.\n\
-             - Describe only existing behavior. Do not invent guarantees or change the \
-             implementation to satisfy this lint."
-                .to_string(),
+            "Method returns a value but has no `<returns>` tag.".to_string(),
         ),
         ReturnKind::NoValue | ReturnKind::SelfValue | ReturnKind::ResultUnit => return Vec::new(),
     };
@@ -55,6 +39,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         severity,
         CODE_MISSING_RETURNS,
         "missing `<returns>` tag",
+        include_str!("DOC011-missing-returns-tag.md"),
         message,
     )]
 }
@@ -83,14 +68,7 @@ mod tests {
         assert_eq!(diagnostic.title.as_deref(), Some("missing `<returns>` tag"));
         assert_eq!(
             diagnostic.message,
-            "Method returns a value but has no `<returns>` tag.\n\n\
-             Why: Readers need to understand what the returned value represents, not just its \
-             type.\n\n\
-             Suggestions:\n\
-             - Add a `<returns>` tag explaining what the value represents and any special cases \
-             callers need to handle.\n\
-             - Describe only existing behavior. Do not invent guarantees or change the \
-             implementation to satisfy this lint."
+            "Method returns a value but has no `<returns>` tag."
         );
     }
 
@@ -103,14 +81,7 @@ mod tests {
         assert_eq!(diagnostic.severity, Severity::Reminder);
         assert_eq!(
             diagnostic.message,
-            "Method returns `bool` but has no `<returns>` tag.\n\n\
-             Why: Readers should not have to inspect the implementation to understand what `true` \
-             and `false` mean.\n\n\
-             Suggestions:\n\
-             - No change is needed if the method name or summary already makes both outcomes \
-             clear.\n\
-             - Otherwise, consider a short `<returns>` tag explaining when the method returns \
-             `true` and when it returns `false`."
+            "Method returns `bool` but has no `<returns>` tag."
         );
     }
 

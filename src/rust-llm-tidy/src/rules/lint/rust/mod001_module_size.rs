@@ -19,11 +19,10 @@
 //! test-aware count to [`diagnostic`].
 //!
 //! Diagnostics encourage cohesive splits rather than mechanical line
-//! reduction. [`diagnostic`] states why size matters, then suggests split
-//! patterns; the Rust rule appends its own advice and counting notes.
+//! reduction. Rust findings include the effective test-counting policy.
 
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_MODULE_SIZE;
+use crate::rules::lint::{CODE_MODULE_SIZE, guidance};
 use crate::source::ParseResult;
 use crate::text::comments;
 use core::fmt::Write;
@@ -82,7 +81,7 @@ pub(crate) fn check_with_options(
 
     if include_in_file_tests {
         return check(&parsed.source, "rs", max_lines, exclude_module_headers)
-            .map(|finding| with_rust_guidance(finding, true, include_test_files, header > 0));
+            .map(|finding| with_test_counts(finding, true, include_test_files));
     }
 
     // The header span covers its lines' bytes without the final newline,
@@ -115,7 +114,7 @@ pub(crate) fn check_with_options(
     };
 
     (non_test_lines > max_lines).then(|| {
-        with_rust_guidance(
+        with_test_counts(
             diagnostic(
                 non_test_lines,
                 crossing_line.unwrap_or(1),
@@ -124,7 +123,6 @@ pub(crate) fn check_with_options(
             ),
             false,
             include_test_files,
-            header > 0,
         )
     })
 }
@@ -180,29 +178,10 @@ pub(super) fn diagnostic(
         title: Some("oversized module".into()),
         severity: Severity::Warning,
         code: CODE_MODULE_SIZE,
-        message: indoc::formatdoc! {"
-            file has {lines} lines{exclusions},
-            over the {max_lines}-line budget (module_size.max_lines).
-            Why:
-            - Large files make readers search farther and keep more context in mind.
-            - Focused modules help readers find responsibilities without scanning unrelated code.
-            - Large files cost LLMs more input tokens when read in full and leave less
-              context for other relevant code.
-            Suggestions:
-            - Consider keeping entry points and orchestration near the top level, with
-              implementation details in focused child modules.
-            - Group code by responsibility, such as parsing or validation. Domain names
-              usually explain more than catch-all names like `utils`.
-            - Let orchestration read as calls to clear operations, such as `parse_imports`
-              or `validate_config`.
-            - Free functions suit stateless work. Methods suit behavior that manages a
-              type's state.
-            - Keep closely related code together. A split need not add new types,
-              forwarding wrappers, or a wider public API.
-            - Preserve behavior and performance across the split. Avoid needless
-              allocations, clones, or repeated work just to cross module boundaries.
-            - Update overview docs to explain responsibilities and point readers to the
-              entry points. Keep useful documentation; a split should not remove it."},
+        guidance: Some(guidance(include_str!("MOD001-oversized-module.md")).into()),
+        message: format!(
+            "file has {lines} lines{exclusions}, over the {max_lines}-line budget (module_size.max_lines)."
+        ),
         line: crossing_line,
         item_kind: "file".to_string(),
         item_name: None,
@@ -218,12 +197,11 @@ fn is_tests_path(path: &Path) -> bool {
         .any(|component| component.as_os_str() == OsStr::new("tests"))
 }
 
-/// Add Rust-specific split advice and the effective test-counting policies.
-fn with_rust_guidance(
+/// State the effective Rust test-counting policies.
+fn with_test_counts(
     mut finding: Diagnostic,
     include_in_file_tests: bool,
     include_test_files: bool,
-    excludes_header: bool,
 ) -> Diagnostic {
     let regions = if include_in_file_tests {
         "counted"
@@ -235,24 +213,9 @@ fn with_rust_guidance(
     } else {
         "skipped"
     };
-    let headers = if excludes_header {
-        "\n- Module headers are excluded from the count."
-    } else {
-        ""
-    };
-
-    indoc::writedoc!(
+    write!(
         finding.message,
-        "
-
-        - In Rust, the module root (`mod.rs` or `foo.rs`) is the usual home for
-          those entry points.
-        - Selective re-exports can expose child-module entry points without a
-          forwarding wrapper.
-        Counting:
-        - Top-level `#[cfg(test)]` test modules are {regions}.
-          Other lines count, including comments and blank lines.
-        - Rust files in `tests/` directories are {files}.{headers}"
+        " Inline tests {regions}; test files {files}."
     )
     .expect("writing to a String cannot fail");
     finding
@@ -353,11 +316,10 @@ mod tests {
         if let Some(finding) = finding {
             assert_eq!(finding.code, CODE_MODULE_SIZE);
             assert_eq!(finding.severity, Severity::Warning);
-            assert!(finding.message.starts_with("file has 3 lines,\n"));
-            assert!(finding.message.contains(
-                "- Preserve behavior and performance across the split. Avoid needless\n  \
-                 allocations, clones, or repeated work just to cross module boundaries."
-            ));
+            assert!(finding.message.starts_with("file has 3 lines, "));
+            let advice = finding.guidance.as_deref().unwrap();
+            assert!(advice.contains("Preserve behavior and performance across the split"));
+            assert!(advice.contains("allocations, clones, or repeated work"));
             assert_eq!(finding.item_kind, "file");
             assert!(finding.item_name.is_none());
         }
@@ -386,7 +348,7 @@ mod tests {
             let counted = source.lines().count() - header;
             assert!(
                 finding.message.starts_with(&format!(
-                    "file has {counted} lines outside module headers,\n"
+                    "file has {counted} lines outside module headers, "
                 )),
                 "{}",
                 finding.message
@@ -428,8 +390,7 @@ mod tests {
         assert!(diagnostic.item_name.is_none());
         assert!(
             diagnostic.message.starts_with(
-                "file has 3 lines outside `#[cfg(test)]` mod regions,\n\
-                 over the 2-line budget (module_size.max_lines).\n"
+                "file has 3 lines outside `#[cfg(test)]` mod regions, over the 2-line budget (module_size.max_lines)."
             ),
             "the Rust warning must explain the test exclusion: {}",
             diagnostic.message
@@ -596,7 +557,7 @@ mod tests {
 
         assert!(
             diagnostic.message.starts_with(
-                "file has 3 lines outside `#[cfg(test)]` mod regions and module headers,\n"
+                "file has 3 lines outside `#[cfg(test)]` mod regions and module headers, "
             ),
             "{}",
             diagnostic.message
@@ -630,7 +591,7 @@ mod tests {
         assert!(
             diagnostic
                 .message
-                .starts_with("file has 3 lines outside module headers,\n"),
+                .starts_with("file has 3 lines outside module headers, "),
             "{}",
             diagnostic.message
         );
@@ -649,7 +610,7 @@ mod tests {
 
         assert!(
             diagnostic.message.starts_with(
-                "file has 3 lines outside `#[cfg(test)]` mod regions and module headers,\n"
+                "file has 3 lines outside `#[cfg(test)]` mod regions and module headers, "
             ),
             "{}",
             diagnostic.message
@@ -669,7 +630,7 @@ mod tests {
         assert!(
             diagnostic
                 .message
-                .starts_with("file has 4 lines outside `#[cfg(test)]` mod regions,\n"),
+                .starts_with("file has 4 lines outside `#[cfg(test)]` mod regions, "),
             "{}",
             diagnostic.message
         );
@@ -690,7 +651,7 @@ mod tests {
         assert!(
             diagnostic
                 .message
-                .starts_with("file has 4 lines outside `#[cfg(test)]` mod regions,\n"),
+                .starts_with("file has 4 lines outside `#[cfg(test)]` mod regions, "),
             "{}",
             diagnostic.message
         );

@@ -12,7 +12,7 @@ use self::syntax::{
     is_scope, leaf_text, scoped_segments,
 };
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_QUALIFIED_PATH;
+use crate::rules::lint::{CODE_QUALIFIED_PATH, guidance};
 use crate::source::ItemKind;
 use imports::{collect_use, use_path};
 use tree_sitter::Node;
@@ -241,7 +241,7 @@ impl<'a> Walker<'a> {
             self.suggestion_under(matched, &segments, node.start_byte())
                 .map(|suggestion| {
                     format!(
-                        "- If clear at the call site, use `{}`; `{}` is already imported.",
+                        "use `{}`; `{}` is already imported.",
                         suggestion.replacement, suggestion.short
                     )
                 })
@@ -254,7 +254,7 @@ impl<'a> Walker<'a> {
                 .any(|frame| frame_mentions(frame, short, node.start_byte()));
             (!shadowed).then(|| {
                 let replacement = &path[imported.len() - short.len()..];
-                format!("- If clear at the call site, add `use {imported};` at module scope and use `{replacement}`.")
+                format!("add `use {imported};` and use `{replacement}`.")
             })
         };
 
@@ -263,15 +263,13 @@ impl<'a> Walker<'a> {
                 title: Some("full namespace qualification in code".into()),
                 severity: Severity::Hint,
                 code: CODE_QUALIFIED_PATH,
-                message: format!(
-                    "path `{path}` includes the full namespace.\n\
-                     Why: full namespace prefixes give readers longer lines to scan before reaching the item name, making code harder to understand.\n\
-                     Suggestions:\n\
-                     {advice}\n\
-                     - Import a parent module if the bare name loses context: for example, import `std::process` and use `process::id()`, not `id()`.\n\
-                     - Keep the full path if shortening would reduce clarity or create a name conflict.\n\
-                     - Verify the shorter path resolves to the same item; this hint uses syntax, not compiler name resolution."
+                guidance: Some(
+                    guidance(include_str!(
+                        "../MOD003-full-namespace-qualification-in-code.md"
+                    ))
+                    .into(),
                 ),
+                message: format!("`{path}`: {advice}"),
                 line,
                 item_kind: kind.to_string(),
                 item_name: name.map(str::to_string),

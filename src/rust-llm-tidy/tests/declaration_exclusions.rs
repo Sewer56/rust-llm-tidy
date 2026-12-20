@@ -20,7 +20,7 @@ fn buffer_should_respect_symbol_hint_scope_overrides(#[case] matcher: &str) {
     let report = tidy_source("fn load() { custom(); }", "rs", &options).unwrap();
 
     assert_eq!(report.diagnostics.len(), 1);
-    assert_eq!(report.diagnostics[0].message, "finding");
+    assert_eq!(report.diagnostics[0].guidance.as_deref(), Some("finding"));
 }
 
 // Failure boundaries.

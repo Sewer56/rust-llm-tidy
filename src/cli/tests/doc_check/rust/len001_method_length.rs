@@ -93,22 +93,8 @@ fn len001_should_follow_the_resolved_budget(
 fn len001_should_render_the_full_hint_in_text_and_json() {
     let source = fn_with_body_lines(4);
     let config = "method_length:\n  max_lines: 3\n";
-    let expected = indoc::indoc! {"
-        fn `oversized` has 4 body lines (blank and comment-only lines excluded),
-        over the 3-line budget (method_length.max_lines).
-        Why:
-        - Long functions can make readers track too much control flow and local state.
-        - Named, cohesive steps can help readers follow the flow without tracking every detail.
-        Suggestions:
-        - Consider extracting cohesive steps into functions named for what they do,
-          so the outer function reads as an overview of the flow.
-        - Keep closely related work together. Avoid new types, forwarding wrappers,
-          or a wider public API solely to shorten the body.
-        - Preserve behavior and performance. Avoid extra allocations, cloning, or
-          repeated work; measure performance-sensitive changes.
-        - Mark extracted functions as `#[inline]` if needed.
-        - Inner functions still count toward the enclosing body.
-        - Keep the body intact if splitting would make it harder to follow or slower."};
+    let expected =
+        "fn `oversized` has 4 body lines, over the 3-line budget (method_length.max_lines).";
 
     let output = run(&source, "source.rs", config, &["--include", "LEN001"]);
     let json_output = run(
@@ -126,6 +112,9 @@ fn len001_should_render_the_full_hint_in_text_and_json() {
     assert_eq!(records.len(), 1);
     assert_eq!(records[0]["code"], "LEN001");
     assert_eq!(records[0]["severity"], "hint");
+    let advice = records[0]["guidance"].as_str().unwrap();
+    assert!(advice.contains("Keep the body intact if splitting"));
+    assert!(stderr.contains(advice));
     assert_eq!(records[0]["message"], expected);
     let message = records[0]["message"].as_str().unwrap();
     assert!(

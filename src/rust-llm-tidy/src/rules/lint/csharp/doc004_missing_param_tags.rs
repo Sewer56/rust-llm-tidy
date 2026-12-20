@@ -16,19 +16,13 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         return Vec::new();
     }
 
-    vec![
-        decl.diagnostic(
-            Severity::Warning,
-            CODE_MISSING_ARGUMENTS,
-            "missing `# Arguments` section",
-            "member with parameters is missing `<param>` doc tags.\n\n\
-         Why: Readers need parameter roles and constraints to supply appropriate inputs.\n\n\
-         Suggestions:\n\
-         - Add a `<param name=\"...\">` tag for each declared parameter, describing \
-         its role and any constraints supported by the existing contract."
-                .to_string(),
-        ),
-    ]
+    vec![decl.diagnostic(
+        Severity::Warning,
+        CODE_MISSING_ARGUMENTS,
+        "missing `<param>` tags",
+        include_str!("DOC004-missing-param-tags.md"),
+        "member with parameters is missing `<param>` doc tags.".to_string(),
+    )]
 }
 
 #[cfg(test)]
@@ -48,11 +42,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            "member with parameters is missing `<param>` doc tags.\n\n\
-             Why: Readers need parameter roles and constraints to supply appropriate inputs.\n\n\
-             Suggestions:\n\
-             - Add a `<param name=\"...\">` tag for each declared parameter, describing \
-             its role and any constraints supported by the existing contract."
+            "member with parameters is missing `<param>` doc tags."
         );
     }
 }

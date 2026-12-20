@@ -6,7 +6,7 @@
 
 use super::{find_arguments_section, is_pub_fn_with_params};
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_MISSING_ARGUMENTS;
+use crate::rules::lint::{CODE_MISSING_ARGUMENTS, guidance};
 use crate::source::SourceItem;
 
 /// `DOC004` - `pub fn` with parameters must have an `# Arguments` section.
@@ -31,12 +31,8 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         title: Some("missing `# Arguments` section".into()),
         severity: Severity::Warning,
         code: CODE_MISSING_ARGUMENTS,
-        message: "pub fn with parameters is missing a `# Arguments` doc section.\n\n\
-                  Why: Readers need parameter roles and constraints to supply appropriate inputs.\n\n\
-                  Suggestions:\n\
-                  - Add a `# Arguments` section describing the existing parameters and their actual roles and constraints.\n\
-                  - Do not change the signature or behavior to satisfy this lint."
-            .to_string(),
+        guidance: Some(guidance(include_str!("DOC004-missing-arguments-section.md")).into()),
+        message: "pub fn with parameters is missing a `# Arguments` doc section.".to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
@@ -62,11 +58,7 @@ mod tests {
         assert_eq!(diags[0].severity, Severity::Warning);
         assert_eq!(
             diags[0].message,
-            "pub fn with parameters is missing a `# Arguments` doc section.\n\n\
-             Why: Readers need parameter roles and constraints to supply appropriate inputs.\n\n\
-             Suggestions:\n\
-             - Add a `# Arguments` section describing the existing parameters and their actual roles and constraints.\n\
-             - Do not change the signature or behavior to satisfy this lint."
+            "pub fn with parameters is missing a `# Arguments` doc section."
         );
     }
 

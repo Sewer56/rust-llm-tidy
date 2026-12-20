@@ -4,8 +4,8 @@
 //!
 //! - `suggestions` - the shorter-wording dictionary.
 
-use super::bulleted;
 use crate::reporting::diagnostic::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 use crate::rules::registry::CODE_VERBOSE_SYNONYMS;
 use crate::text::measurement::{Document, StrippedLine};
 
@@ -97,21 +97,12 @@ fn first_suggestion(
 
 /// Report dictionary wording and a possible rewrite, not an automatic fix.
 fn synonym_diagnostic(line: &StrippedLine, before: &str, after: &str) -> Diagnostic {
-    let bullets = [
-        format!("Before: `{before}`"),
-        format!("After: {after}"),
-        "Preserve meaning and adjust grammar to fit.".to_string(),
-        "Use the alternative only if it preserves technical meaning, uncertainty, and required wording.".to_string(),
-    ];
     Diagnostic {
         title: Some("verbose synonym".into()),
         severity: Severity::Hint,
         code: CODE_VERBOSE_SYNONYMS,
-        message: bulleted(
-            &format!("wording has a simpler alternative: `{before}`."),
-            "Unnecessary formal wording and framing can make the point harder to understand.",
-            &bullets,
-        ),
+        message: format!("`{before}` → {after}"),
+        guidance: Some(guidance(include_str!("../TEXT006-verbose-synonyms.md")).into()),
         line: line.number,
         item_kind: "file".to_string(),
         item_name: None,
@@ -171,14 +162,7 @@ mod tests {
             assert_eq!(found[0].line, 4, "term {term}");
             assert_eq!(
                 found[0].message,
-                format!(
-                    "wording has a simpler alternative: `{term}`.\n\
-                     Why: Unnecessary formal wording and framing can make the point harder to understand.\n\
-                     Suggestions:\n  - Before: `{term}`\n  \
-                     - After: {after}\n  \
-                     - Preserve meaning and adjust grammar to fit.\n  \
-                     - Use the alternative only if it preserves technical meaning, uncertainty, and required wording."
-                ),
+                format!("`{term}` → {after}"),
                 "term {term}"
             );
         }
@@ -245,13 +229,10 @@ mod tests {
             let found = codes(&diags, CODE_VERBOSE_SYNONYMS);
             assert_eq!(found.len(), 1, "{source}");
             assert!(
-                found[0].message.contains(&format!("Before: `{before}`")),
+                found[0].message.contains(&format!("`{before}`")),
                 "{source}"
             );
-            assert!(
-                found[0].message.contains(&format!("After: {after}")),
-                "{source}"
-            );
+            assert!(found[0].message.contains(&format!("→ {after}")), "{source}");
         }
     }
 
@@ -276,7 +257,7 @@ mod tests {
             let found = codes(&diags, CODE_VERBOSE_SYNONYMS);
             assert_eq!(found.len(), 1, "{source}");
             assert!(
-                found[0].message.contains(&format!("Before: `{expected}`")),
+                found[0].message.contains(&format!("`{expected}`")),
                 "{source}"
             );
         }
@@ -338,7 +319,7 @@ mod tests {
 
             let found = codes(&diags, CODE_VERBOSE_SYNONYMS);
             assert_eq!(found.len(), 1, "{source}");
-            assert!(found[0].message.contains("Before: `prior to`"), "{source}");
+            assert!(found[0].message.contains("`prior to`"), "{source}");
         }
     }
 
@@ -362,7 +343,7 @@ mod tests {
         let found = codes(&diags, CODE_VERBOSE_SYNONYMS);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 2);
-        assert!(found[0].message.contains("Before: `prior to`"));
+        assert!(found[0].message.contains("`prior to`"));
     }
 
     // A non-doc line ends the region: span state does not carry into the
@@ -401,7 +382,7 @@ mod tests {
         let found = codes(&diags, CODE_VERBOSE_SYNONYMS);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 1);
-        assert!(found[0].message.contains("Before: `utilize`"));
-        assert!(found[0].message.contains("After: `use`"));
+        assert!(found[0].message.contains("`utilize`"));
+        assert!(found[0].message.contains("→ `use`"));
     }
 }

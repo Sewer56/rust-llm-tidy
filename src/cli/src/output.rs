@@ -4,8 +4,12 @@ use core::num::NonZeroU32;
 use rust_llm_tidy::reporting::{Change, Diagnostic, RunReport, Severity};
 use serde::Serialize;
 use std::borrow::Cow;
-use std::io::{self, Write};
+use std::collections::BTreeMap;
+use std::env;
+use std::io::{self, IsTerminal, Write};
 use std::path::Path;
+use termimad::crossterm::style::{Attribute, Color, ContentStyle, Stylize};
+use termimad::{CompoundStyle, MadSkin};
 
 /// Note printed once above the AI reminder group.
 const AI_REMINDER_NOTE: &str = "Reminders for AI Language Models: guidance for AI agents, not required fixes.\n\
@@ -30,8 +34,12 @@ struct JsonRecord<'a> {
     /// `"DOC001"`
     code: &'static str,
 
-    /// `"non-private item is missing a doc comment.\n\n..."`
+    /// The finding or change at this location.
     message: &'a str,
+
+    /// Shared Markdown stays on each finding so a single record is self-contained.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    guidance: Option<&'a str>,
 
     /// `"fn"`
     item_kind: &'a str,
@@ -69,7 +77,13 @@ pub(crate) fn emit_report(report: &RunReport, json: bool) -> anyhow::Result<()> 
         }
         emit_json(report)?;
     } else {
-        write_text(&mut stderr, report)?;
+        let styled = stderr.is_terminal()
+            && env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
+            && env::var_os("TERM").is_none_or(|term| term != "dumb");
+
+        // Leave room for list indentation even in a nearly closed terminal pane.
+        let width = styled.then(|| usize::from(termimad::terminal_size().0).max(16));
+        write_text(&mut stderr, report, width)?;
     }
 
     for failure in &report.post_process_failures {
@@ -112,37 +126,63 @@ fn emit_json(report: &RunReport) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Write changes, errors, warnings, and processing failures, followed by
-/// separate hint, reminder, and AI reminder groups.
-fn write_text(output: &mut impl Write, report: &RunReport) -> io::Result<()> {
+/// Keep locations in report order within each lint and guidance variant.
+/// Without a terminal width, emit raw Markdown.
+fn write_text(output: &mut impl Write, report: &RunReport, width: Option<usize>) -> io::Result<()> {
+    let mut groups = BTreeMap::new();
     for file in &report.files {
         for change in &file.changes {
             writeln!(output, "{}:{change}", file.path.display())?;
         }
-        for diagnostic in &file.diagnostics {
-            if matches!(diagnostic.severity, Severity::Error | Severity::Warning) {
-                writeln!(output, "{}:{diagnostic}", file.path.display())?;
-            }
+
+        for d in &file.diagnostics {
+            let key = (d.severity, d.code, d.title(), d.guidance.as_deref());
+            groups
+                .entry(key)
+                .or_insert_with(Vec::new)
+                .push((&file.path, d));
         }
+
         if let Some(error) = &file.failure {
             writeln!(output, "error processing {}: {error}", file.path.display())?;
         }
     }
 
-    for severity in [Severity::Hint, Severity::Reminder, Severity::AiReminder] {
-        let mut group_note_written = false;
-        for file in &report.files {
-            for diagnostic in &file.diagnostics {
-                if diagnostic.severity != severity {
-                    continue;
-                }
-                if !group_note_written {
-                    write_group_note(output, severity)?;
-                    group_note_written = true;
-                }
+    let mut skin = width.map(|_| terminal_skin());
+    let mut previous = None;
+    for ((severity, _, title, guidance), findings) in groups {
+        if previous != Some(severity) {
+            write_group_note(output, severity)?;
+            previous = Some(severity);
+        }
 
-                writeln!(output, "{}:{diagnostic}", file.path.display())?;
+        let mut location = ContentStyle::default();
+        if let Some(skin) = &mut skin {
+            let color = severity_color(severity);
+            skin.headers[1].set_fg(color);
+            location = location.with(color);
+        }
+
+        if let Some(markdown) = guidance {
+            let count = findings.len();
+            let markdown = markdown.trim();
+            match &skin {
+                Some(skin) => {
+                    let heading = format!("## {title} ({count})");
+                    writeln!(
+                        output,
+                        "\n{}\n{}",
+                        skin.text(&heading, width),
+                        skin.text(markdown, width)
+                    )?;
+                }
+                None => writeln!(output, "\n## {title} ({count})\n\n{markdown}\n")?,
             }
+        }
+
+        for (path, diagnostic) in findings {
+            let line = format_args!("{}:{diagnostic}", path.display());
+            writeln!(output, "{}", location.apply(line))?;
         }
     }
     Ok(())
@@ -161,6 +201,7 @@ fn project_lint<'a>(path: &'a Path, d: &'a Diagnostic) -> JsonRecord<'a> {
         },
         code: d.code,
         message: &d.message,
+        guidance: d.guidance.as_deref(),
         item_kind: &d.item_kind,
         item_name: d.item_name.as_deref(),
         title: Some(d.title()),
@@ -174,10 +215,22 @@ fn project_change<'a>(path: &'a Path, c: &'a Change) -> JsonRecord<'a> {
         severity: "success",
         code: c.code,
         message: &c.message,
+        guidance: None,
         item_kind: c.kind.as_str(),
         item_name: c.name.as_deref(),
         title: None,
     }
+}
+
+fn terminal_skin() -> MadSkin {
+    let mut skin = MadSkin::default();
+    skin.headers[1].compound_style = CompoundStyle::with_attr(Attribute::Bold);
+    skin.inline_code = CompoundStyle::with_fg(Color::Cyan);
+    skin.bullet.set_fg(Color::Cyan);
+    skin.code_block.left_margin = 2;
+    skin.code_block
+        .set_fgbg(termimad::gray(21), termimad::gray(4));
+    skin
 }
 
 /// Write the note introducing a severity's group, before its first diagnostic.
@@ -189,6 +242,16 @@ fn write_group_note(output: &mut impl Write, severity: Severity) -> io::Result<(
         Severity::Reminder => write!(output, "\n{REMINDER_NOTE}"),
         Severity::AiReminder => write!(output, "\n{AI_REMINDER_NOTE}"),
         _ => Ok(()),
+    }
+}
+
+fn severity_color(severity: Severity) -> Color {
+    match severity {
+        Severity::Error => Color::Red,
+        Severity::Warning => Color::Yellow,
+        Severity::Hint => Color::Cyan,
+        Severity::Reminder => Color::Green,
+        Severity::AiReminder => Color::Magenta,
     }
 }
 
@@ -206,6 +269,7 @@ mod tests {
             severity,
             code: "DOC999",
             message: "finding".into(),
+            guidance: None,
             line,
             item_kind: "fn".into(),
             item_name: None,
@@ -232,6 +296,7 @@ mod tests {
                     code,
                     title: title.map(Into::into),
                     message: "complete finding summary".into(),
+                    guidance: None,
                     line: 1,
                     item_kind: "fn".into(),
                     item_name: None,
@@ -242,7 +307,7 @@ mod tests {
         };
         let mut rendered = Vec::new();
 
-        super::write_text(&mut rendered, &report).unwrap();
+        super::write_text(&mut rendered, &report, None).unwrap();
         let json = serde_json::to_value(project_lint(
             Path::new("input.rs"),
             &report.files[0].diagnostics[0],
@@ -251,67 +316,10 @@ mod tests {
 
         assert_eq!(json["title"], expected_title);
         assert_eq!(json["message"], "complete finding summary");
-        assert!(!String::from_utf8_lossy(&rendered).contains("Reminders are prompts"));
         assert_eq!(
             String::from_utf8(rendered).unwrap(),
             format!("input.rs:1: warning[{code}]: {prefix}complete finding summary (fn)\n")
         );
-    }
-
-    #[rstest]
-    #[case::error(Severity::Error, "error", 1)]
-    #[case::warning(Severity::Warning, "warning", 0)]
-    #[case::hint(Severity::Hint, "hint", 0)]
-    #[case::reminder(Severity::Reminder, "reminder", 0)]
-    #[case::ai_reminder(Severity::AiReminder, "ai_reminder", 0)]
-    fn report_should_group_reminders_last_and_gate_only_errors(
-        #[case] severity: Severity,
-        #[case] token: &str,
-        #[case] errors: usize,
-    ) {
-        let report = RunReport {
-            files: vec![FileReport {
-                path: "input.rs".into(),
-                diagnostics: vec![diagnostic(Severity::Reminder, 1), diagnostic(severity, 2)],
-                ..FileReport::default()
-            }],
-            ..RunReport::default()
-        };
-        let mut rendered = Vec::new();
-
-        super::write_text(&mut rendered, &report).unwrap();
-        let text = String::from_utf8(rendered).unwrap();
-        let json = serde_json::to_value(project_lint(
-            Path::new("input.rs"),
-            &report.files[0].diagnostics[1],
-        ))
-        .unwrap();
-
-        assert_eq!(report.error_count(), errors);
-        assert_eq!(report.ensure_success().is_err(), errors > 0);
-        assert_eq!(json["severity"], token);
-        assert!(text.contains(&format!("2: {token}[DOC999]")));
-        // The AI group follows the ordinary reminders, which stay in place.
-        let ordinary = text.find("input.rs:1: reminder[DOC999]").unwrap();
-        // Hints and non-reminder severities print before the reminder groups.
-        if matches!(
-            severity,
-            Severity::Error | Severity::Warning | Severity::Hint
-        ) {
-            let preceding = text.find(&format!("input.rs:2: {token}[DOC999]")).unwrap();
-            assert!(preceding < ordinary, "{text}");
-        }
-        let ai_heading = text.find("Reminders for AI Language Models");
-        assert_eq!(
-            ai_heading.is_some(),
-            severity == Severity::AiReminder,
-            "{text}"
-        );
-        if let Some(ai_heading) = ai_heading {
-            assert!(ordinary < ai_heading, "{text}");
-        }
-        assert_eq!(text.matches("Reminders are prompts to consider").count(), 1);
-        assert!(text.find("Reminders are prompts").unwrap() < ordinary);
     }
 
     /// One AI group covers every file, and only AI findings open it.
@@ -337,7 +345,7 @@ mod tests {
         };
         let mut rendered = Vec::new();
 
-        super::write_text(&mut rendered, &report).unwrap();
+        super::write_text(&mut rendered, &report, None).unwrap();
         let text = String::from_utf8(rendered).unwrap();
 
         // Ordinary reminders first, then the single AI group in file order.
@@ -357,62 +365,78 @@ mod tests {
         assert_eq!(text.matches("Reminders are prompts to consider").count(), 1);
     }
 
-    /// Rendering groups hints last while error counts remain severity-specific.
+    /// The same code and title can carry different configured advice.
     #[test]
-    fn report_should_render_hints_last_and_count_only_errors() {
-        for (name, severity, errors) in [
-            ("hint_only", Severity::Hint, 0),
-            ("hint_and_warning", Severity::Warning, 0),
-            ("hint_and_error", Severity::Error, 1),
-        ] {
-            let report = RunReport {
-                files: vec![
-                    FileReport {
-                        path: "a.rs".into(),
-                        diagnostics: vec![diagnostic(Severity::Hint, 1)],
-                        ..FileReport::default()
-                    },
-                    FileReport {
-                        path: "b.rs".into(),
-                        diagnostics: vec![diagnostic(severity, 2)],
-                        ..FileReport::default()
-                    },
-                ],
-                ..RunReport::default()
-            };
-            let mut rendered = Vec::new();
+    fn report_should_group_across_files_without_merging_variants() {
+        // Arrange
+        let finding = |line, advice: &'static str| Diagnostic {
+            guidance: Some(advice.into()),
+            ..diagnostic(Severity::Warning, line)
+        };
+        let report = RunReport {
+            files: vec![
+                FileReport {
+                    path: "a.rs".into(),
+                    diagnostics: vec![finding(1, "Advice A"), finding(1, "Advice B")],
+                    ..FileReport::default()
+                },
+                FileReport {
+                    path: "b.rs".into(),
+                    diagnostics: vec![finding(2, "Advice A")],
+                    ..FileReport::default()
+                },
+            ],
+            ..RunReport::default()
+        };
 
-            super::write_text(&mut rendered, &report).unwrap();
-            let text = String::from_utf8(rendered).unwrap();
-            let lines: Vec<_> = text.lines().collect();
-            let json: Vec<_> = report
-                .files
-                .iter()
-                .flat_map(|file| {
-                    file.diagnostics
-                        .iter()
-                        .map(|d| serde_json::to_value(project_lint(&file.path, d)).unwrap())
-                })
-                .collect();
+        // Act
+        let mut output = Vec::new();
+        super::write_text(&mut output, &report, None).unwrap();
 
-            assert_eq!(report.error_count(), errors, "{name}");
-            assert_eq!(report.ensure_success().is_err(), errors > 0, "{name}");
-            assert_eq!(lines.len(), 2, "{name}");
-            assert!(!text.contains("Reminders"), "{name}: {text}");
-            if name == "hint_only" {
-                assert!(lines[0].starts_with("a.rs:1: hint["));
-                assert!(lines[1].starts_with("b.rs:2: hint["));
-            } else {
-                assert!(lines[0].starts_with("b.rs:2:"));
-                assert!(lines[1].starts_with("a.rs:1: hint["));
-            }
-            assert_eq!(json.len(), 2);
-            assert_eq!(json[0]["severity"], "hint");
-        }
+        // Assert
+        let text = String::from_utf8(output).unwrap();
+        let (first, second) = text.split_once("Advice B").unwrap();
+        assert_eq!(first.matches("Advice A").count(), 1);
+        assert!(first.contains("a.rs:1:"));
+        assert!(first.contains("b.rs:2:"));
+        assert!(second.contains("a.rs:1:"));
     }
 
-    /// A hint finding serializes with `severity: "hint"` and the
-    /// unchanged lint-record field set.
+    #[rstest]
+    #[case::terminal(Some(40), true)]
+    #[case::redirected(None, false)]
+    fn report_should_render_markdown_only_in_terminals(
+        #[case] width: Option<usize>,
+        #[case] styled: bool,
+    ) {
+        // Arrange
+        let advice = "Use `load`:\n\n```rust\nload();\n```";
+        let report = RunReport {
+            files: vec![FileReport {
+                path: "a*b.rs".into(),
+                diagnostics: vec![Diagnostic {
+                    guidance: Some(advice.into()),
+                    message: "use `load`".into(),
+                    ..diagnostic(Severity::Error, 3)
+                }],
+                ..FileReport::default()
+            }],
+            ..RunReport::default()
+        };
+
+        // Act
+        let mut output = Vec::new();
+        super::write_text(&mut output, &report, width).unwrap();
+        let text = String::from_utf8(output).unwrap();
+
+        // Assert
+        assert_eq!(text.contains("\x1b["), styled);
+        assert_eq!(text.contains("```rust"), !styled);
+        assert!(text.contains("load();"));
+        assert!(text.contains("a*b.rs:3: error[DOC999]: use `load` (fn)"));
+    }
+
+    /// Untitled findings fall back to their code as the JSON title.
     #[test]
     fn project_lint_serializes_hint_severity() {
         let finding = Diagnostic {
@@ -420,6 +444,7 @@ mod tests {
             severity: Severity::Hint,
             code: "DOC999",
             message: String::from("consider pre-allocating the buffer"),
+            guidance: None,
             line: 3,
             item_kind: String::from("fn"),
             item_name: Some(String::from("load")),

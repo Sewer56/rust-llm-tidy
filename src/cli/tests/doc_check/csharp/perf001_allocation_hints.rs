@@ -28,7 +28,7 @@ fn capacity_reminders_should_render_builtin_guidance() {
     assert_eq!(exit, 0);
     assert_eq!(
         stderr
-            .matches("reminder[SYM]: PERF001: API performance reminder:")
+            .matches("## PERF001: API performance reminder (1)")
             .count(),
         3
     );

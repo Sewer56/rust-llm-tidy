@@ -160,11 +160,11 @@ mod tests {
     #[rstest]
     #[case::missing(
         "class C { void M() { System.Console.WriteLine(1); } }",
-        "- If `System` is a namespace and the result is clear, add `using System;` at namespace or file scope and use `Console.WriteLine`."
+        "if `System` is a namespace, add `using System;` and use `Console.WriteLine`."
     )]
     #[case::aliased(
         "using Log = System.Console; class C { void M() { System.Console.WriteLine(1); } }",
-        "- If clear at the use site, use `Log.WriteLine`; `Log` is already imported."
+        "use `Log.WriteLine`; `Log` is already imported."
     )]
     fn check_should_explain_first_occurrence(#[case] source: &str, #[case] advice: &str) {
         let diagnostics = lint(source);
@@ -173,15 +173,7 @@ mod tests {
         assert_eq!(diagnostics[0].severity, Severity::Hint);
         assert_eq!(
             diagnostics[0].message,
-            format!(
-                "path `System.Console.WriteLine` includes the full namespace.\n\
-                 Why: full namespace prefixes give readers longer lines to scan before reaching the item name, making code harder to understand.\n\
-                 Suggestions:\n\
-                 {advice}\n\
-                 - Retain namespace or type context when needed; use a type alias if the proposed import targets a containing type, not a namespace.\n\
-                 - Keep the full path if shortening would reduce clarity or create a name conflict.\n\
-                 - Verify the shorter path resolves to the same symbol; this hint uses syntax, not compiler name resolution."
-            )
+            format!("`System.Console.WriteLine`: {advice}")
         );
     }
 
@@ -206,11 +198,15 @@ mod tests {
 
         assert_eq!(diagnostics.len(), 1);
         assert!(diagnostics[0].message.contains(&format!(
-            "- If `{namespace}` is a namespace and the result is clear, add `using {namespace};` at namespace or file scope and use `{replacement}`."
+            "if `{namespace}` is a namespace, add `using {namespace};` and use `{replacement}`."
         )));
-        assert!(diagnostics[0].message.contains(
-            "use a type alias if the proposed import targets a containing type, not a namespace."
-        ));
+        assert!(
+            diagnostics[0]
+                .guidance
+                .as_deref()
+                .unwrap()
+                .contains("use a type alias")
+        );
     }
 
     /// Static property chains retain their type and property segments.
@@ -347,13 +343,7 @@ mod tests {
         assert_eq!(
             diagnostics[0].message,
             format!(
-                "path `{path}` includes the full namespace.\n\
-                 Why: full namespace prefixes give readers longer lines to scan before reaching the item name, making code harder to understand.\n\
-                 Suggestions:\n\
-                 - If `{import}` is a namespace and the result is clear, add `using {import};` at namespace or file scope and use `{replacement}`.\n\
-                 - Retain namespace or type context when needed; use a type alias if the proposed import targets a containing type, not a namespace.\n\
-                 - Keep the full path if shortening would reduce clarity or create a name conflict.\n\
-                 - Verify the shorter path resolves to the same symbol; this hint uses syntax, not compiler name resolution."
+                "`{path}`: if `{import}` is a namespace, add `using {import};` and use `{replacement}`."
             )
         );
     }
@@ -806,7 +796,7 @@ mod tests {
 
         assert_eq!(diags.len(), 1);
         assert!(diags[0].message.contains(&format!(
-            "- If clear at the use site, use `{replacement}`; `{imported}` is already imported."
+            "use `{replacement}`; `{imported}` is already imported."
         )));
     }
 

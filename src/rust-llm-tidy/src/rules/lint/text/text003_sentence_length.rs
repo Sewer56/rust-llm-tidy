@@ -1,6 +1,7 @@
 //! TEXT003: sentence length limit over the plaintext analysis.
 
 use crate::reporting::diagnostic::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 use crate::rules::registry::CODE_SENTENCE_LENGTH;
 use crate::text::measurement::{Document, Paragraph};
 
@@ -9,8 +10,6 @@ use crate::text::measurement::{Document, Paragraph};
 const CLOSERS: [char; 3] = ['"', '\'', ')'];
 /// Maximum sentence length in words before TEXT003 fires.
 const SENTENCE_LIMIT: usize = 25;
-/// Recommended sentence length in words, stated in the guidance.
-const SENTENCE_RECOMMENDED: usize = 14;
 
 /// TEXT003 diagnostics for `doc`: one Warning per sentence over the word
 /// limit, in source order.
@@ -121,26 +120,12 @@ fn finish_sentence(
 /// TEXT003 Warning for one over-limit sentence, reported at its start
 /// line with sentence-splitting guidance.
 fn sentence_diagnostic(line: usize, words: usize) -> Diagnostic {
-    let bullets = [
-        "Split this sentence where the idea changes.".to_string(),
-        format!("Keep sentences to {SENTENCE_LIMIT} words or fewer."),
-        format!("Aim for {SENTENCE_RECOMMENDED} words when the meaning allows."),
-        "Preserve meaning, conditions, and guarantees.".to_string(),
-    ];
-
     Diagnostic {
         title: Some("long sentence".into()),
         severity: Severity::Warning,
         code: CODE_SENTENCE_LENGTH,
-        message: format!(
-            "sentence is {words} words long.\n\
-              Why:\n  - Long sentences can be harder to understand.\n  \
-              - According to a study, readers understand about 90% at \
-              {SENTENCE_RECOMMENDED} words per sentence.\n  \
-              - It reports under 10% at 43 words.\n\
-             Suggestions:\n  - {}",
-            bullets.join("\n  - ")
-        ),
+        message: format!("sentence is {words} words long."),
+        guidance: Some(guidance(include_str!("TEXT003-long-sentence.md")).into()),
         line,
         item_kind: "file".to_string(),
         item_name: None,
@@ -170,7 +155,7 @@ mod tests {
     // ── TEXT003: sentence length ──
 
     // Over-limit sentence -> TEXT003 Warning with a word-count summary
-    // plus attributed comprehension figures and meaning-preserving guidance.
+    // plus meaning-preserving guidance.
     #[test]
     fn text_checks_should_preserve_meaning_when_splitting_long_sentence() {
         let source = format!("/// {}\n", sentence(SENTENCE_LIMIT + 1, '.'));
@@ -183,24 +168,14 @@ mod tests {
         assert_eq!(found[0].line, 1);
         assert_eq!(
             found[0].message,
-            format!(
-                concat!(
-                    "sentence is {} words long.\n",
-                    "Why:\n",
-                    "  - Long sentences can be harder to understand.\n",
-                    "  - According to a study, readers understand about 90% at {} words per sentence.\n",
-                    "  - It reports under 10% at 43 words.\n",
-                    "Suggestions:\n",
-                    "  - Split this sentence where the idea changes.\n",
-                    "  - Keep sentences to {} words or fewer.\n",
-                    "  - Aim for {} words when the meaning allows.\n",
-                    "  - Preserve meaning, conditions, and guarantees."
-                ),
-                SENTENCE_LIMIT + 1,
-                SENTENCE_RECOMMENDED,
-                SENTENCE_LIMIT,
-                SENTENCE_RECOMMENDED
-            )
+            format!("sentence is {} words long.", SENTENCE_LIMIT + 1)
+        );
+        assert!(
+            found[0]
+                .guidance
+                .as_deref()
+                .unwrap()
+                .contains("Preserve meaning, conditions, and guarantees.")
         );
     }
 

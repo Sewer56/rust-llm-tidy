@@ -212,54 +212,17 @@ fn mod001_should_explain_focused_module_boundaries(
 ) {
     let config =
         format!("module_size:\n  max_lines: 1\n  include_in_file_tests: {include_in_file_tests}\n");
-    let mut expected = indoc::formatdoc! {"
-        warning[MOD001]: file has 2 lines{exclusions},
-        over the 1-line budget (module_size.max_lines).
-        Why:
-        - Large files make readers search farther and keep more context in mind.
-        - Focused modules help readers find responsibilities without scanning unrelated code.
-        - Large files cost LLMs more input tokens when read in full and leave less
-          context for other relevant code.
-        Suggestions:
-        - Consider keeping entry points and orchestration near the top level, with
-          implementation details in focused child modules.
-        - Group code by responsibility, such as parsing or validation. Domain names
-          usually explain more than catch-all names like `utils`.
-        - Let orchestration read as calls to clear operations, such as `parse_imports`
-          or `validate_config`.
-        - Free functions suit stateless work. Methods suit behavior that manages a
-          type's state.
-        - Keep closely related code together. A split need not add new types,
-          forwarding wrappers, or a wider public API.
-        - Preserve behavior and performance across the split. Avoid needless
-          allocations, clones, or repeated work just to cross module boundaries.
-        - Update overview docs to explain responsibilities and point readers to the
-          entry points. Keep useful documentation; a split should not remove it."};
-    if path.ends_with(".rs") {
-        let regions = if include_in_file_tests {
-            "counted"
-        } else {
-            "excluded"
-        };
-
-        expected.push_str(&indoc::formatdoc! {"
-
-            - In Rust, the module root (`mod.rs` or `foo.rs`) is the usual home for
-              those entry points.
-            - Selective re-exports can expose child-module entry points without a
-              forwarding wrapper.
-            Counting:
-            - Top-level `#[cfg(test)]` test modules are {regions}.
-              Other lines count, including comments and blank lines.
-            - Rust files in `tests/` directories are skipped."});
-    }
-    expected.push_str(" (file)");
+    let expected = format!(
+        "warning[MOD001]: file has 2 lines{exclusions}, over the 1-line budget (module_size.max_lines)."
+    );
 
     let output = run("\n\n", path, &config, &["--include", "MOD001"]);
 
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     assert!(stderr.contains(&expected), "{stderr}");
+    assert!(stderr.contains("Group code by responsibility"));
+    assert!(stderr.contains("Preserve behavior and performance"));
 }
 
 /// Rust warnings explain test counting without exposing configuration keys.
@@ -283,14 +246,7 @@ fn mod001_should_explain_test_counting_in_plain_language(
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     assert!(
-        stderr.contains(&format!(
-            "Top-level `#[cfg(test)]` test modules are {regions}.\n  \
-             Other lines count, including comments and blank lines."
-        )),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains(&format!("Rust files in `tests/` directories are {files}.")),
+        stderr.contains(&format!("Inline tests {regions}; test files {files}.")),
         "{stderr}"
     );
     assert!(!stderr.contains("module_size.include_"), "{stderr}");
@@ -466,7 +422,7 @@ fn mod001_should_warn_once_for_oversized_code(#[case] path: &str) {
         "{stderr}"
     );
     assert!(
-        stderr.contains(&format!("file has {over_budget} lines,\n")),
+        stderr.contains(&format!("file has {over_budget} lines, ")),
         "{stderr}"
     );
     assert!(!stderr.contains("#[cfg(test)]"), "{stderr}");

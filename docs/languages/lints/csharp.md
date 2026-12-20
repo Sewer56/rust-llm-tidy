@@ -77,37 +77,15 @@ public class Loader
 The method findings point to the first `///` line above `Load`.  
 Keep tags in [DOC010] order, with `<returns>` before `<exception>`.
 
-#### CLI output
+#### Findings
+
+The CLI also shows the guidance for each group. Here are just the locations:
 
 ```text
-$ rust-llm-tidy --no-config --include DOC001 --include DOC002 --include DOC004 --include DOC011 Loader.cs
-Loader.cs:1: error[DOC001]: non-private item is missing a doc comment.
-
-Why: Readers need its purpose and contract without tracing the implementation.
-
-Suggestions:
-- Add `/// <summary>` docs describing its purpose and supported contract. (class `Loader`)
-Loader.cs:3: error[DOC002]: member that can throw is missing an `<exception>` doc tag.
-
-Why: Readers need to understand possible failures and when they occur.
-
-Suggestions:
-- Trace its throws and calls.
-- Document each exception that can escape with `<exception cref="Type">` and the specific condition that causes it.
-- Do not invent exceptions or change behavior to satisfy this lint. (fn `Load`)
-Loader.cs:3: warning[DOC004]: member with parameters is missing `<param>` doc tags.
-
-Why: Readers need parameter roles and constraints to supply appropriate inputs.
-
-Suggestions:
-- Add a `<param name="...">` tag for each declared parameter, describing its role and any constraints supported by the existing contract. (fn `Load`)
-Loader.cs:3: warning[DOC011]: Method returns a value but has no `<returns>` tag.
-
-Why: Readers need to understand what the returned value represents, not just its type.
-
-Suggestions:
-- Add a `<returns>` tag explaining what the value represents and any special cases callers need to handle.
-- Describe only existing behavior. Do not invent guarantees or change the implementation to satisfy this lint. (fn `Load`)
+Loader.cs:1: error[DOC001]: non-private item is missing a doc comment. (class `Loader`)
+Loader.cs:3: error[DOC002]: member that can throw is missing an `<exception>` doc tag. (fn `Load`)
+Loader.cs:3: warning[DOC004]: member with parameters is missing `<param>` doc tags. (fn `Load`)
+Loader.cs:3: warning[DOC011]: Method returns a value but has no `<returns>` tag. (fn `Load`)
 Error: found 2 error(s)
 ```
 
@@ -127,19 +105,19 @@ Use `run` for checks that need project references.
 
 [reporting scope]: ../../lints.md#reporting-scope
 [all codes]: ../../lints.md#codes
-[DOC001]: ../../lints/csharp/DOC001-missing-documentation.md
-[DOC002]: ../../lints/csharp/DOC002-missing-exception-tag.md
-[DOC003]: ../../lints/csharp/DOC003-vague-exception-tag.md
-[DOC004]: ../../lints/csharp/DOC004-missing-param-tags.md
-[DOC005]: ../../lints/csharp/DOC005-undocumented-parameter.md
-[DOC006]: ../../lints/csharp/DOC006-placeholder-text.md
-[DOC010]: ../../lints/csharp/DOC010-doc-sections-out-of-standard-order.md
-[DOC011]: ../../lints/csharp/DOC011-missing-returns-tag.md
-[TEST001]: ../../lints/csharp/TEST001-non-behavioral-test-name.md
-[TEST002]: ../../lints/csharp/TEST002-test-missing-its-summary-comment.md
-[MOD003]: ../../lints/csharp/MOD003-full-namespace-qualification-in-code.md
-[MOD004]: ../../lints/csharp/MOD004-sole-caller-namespace-placement.md
-[SYM]: ../../lints/csharp/SYM-symbol-rules.md
+[DOC001]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/DOC001-missing-documentation.md
+[DOC002]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/DOC002-missing-exception-tag.md
+[DOC003]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/DOC003-vague-exception-tag.md
+[DOC004]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/DOC004-missing-param-tags.md
+[DOC005]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/DOC005-undocumented-parameter.md
+[DOC006]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/DOC006-placeholder-text.md
+[DOC010]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/DOC010-doc-sections-out-of-standard-order.md
+[DOC011]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/DOC011-missing-returns-tag.md
+[TEST001]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/TEST001-non-behavioral-test-name.md
+[TEST002]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/TEST002-test-missing-its-summary-comment.md
+[MOD003]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/MOD003-full-namespace-qualification-in-code.md
+[MOD004]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/MOD004-sole-caller-namespace-placement.md
+[SYM]: ../../../src/rust-llm-tidy/src/rules/lint/csharp/SYM-symbol-rules.md
 [XML doc text]: #xml-doc-text
 [text lints]: ../../text-lints.md
-[TEXT009]: ../../lints/text/TEXT009-forbidden-characters.md
+[TEXT009]: ../../../src/rust-llm-tidy/src/rules/lint/text/TEXT009-forbidden-characters.md

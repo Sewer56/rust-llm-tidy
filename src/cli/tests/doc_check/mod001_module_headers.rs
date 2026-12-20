@@ -41,7 +41,7 @@ fn mod001_should_exclude_module_headers_by_default(
     assert!(output.status.success(), "{stderr}");
     assert!(stderr.contains(":3: warning[MOD001]"), "{stderr}");
     assert!(
-        stderr.contains(&format!("file has 2 lines{exclusions}\n")),
+        stderr.contains(&format!("file has 2 lines{exclusions} over")),
         "{stderr}"
     );
 }
@@ -64,7 +64,7 @@ fn mod001_should_exclude_rust_test_modules_by_default(#[case] path: &str) {
 }
 
 /// Rust warnings explain the header exclusion exactly when a header was
-/// excluded: the guidance gains its bullet only then.
+/// excluded from that specific count.
 #[rstest]
 #[case::with_header("//! Docs.\nfn value() {}\nfn other() {}\n", true)]
 #[case::without_header("fn value() {}\nfn other() {}\n", false)]
@@ -82,6 +82,6 @@ fn mod001_should_explain_module_header_exclusion_when_present(
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     assert!(stderr.contains("warning[MOD001]"), "{stderr}");
-    let bullet = "\n- Module headers are excluded from the count.";
-    assert_eq!(stderr.contains(bullet), explains, "{stderr}");
+    let exclusions = "and module headers,";
+    assert_eq!(stderr.contains(exclusions), explains, "{stderr}");
 }

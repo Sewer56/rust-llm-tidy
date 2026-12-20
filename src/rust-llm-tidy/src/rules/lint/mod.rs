@@ -44,6 +44,17 @@ pub fn run_text_checks(source: &str, ext: &str) -> Vec<Diagnostic> {
     text::diagnostics(&measurement::analyze(source, ext))
 }
 
+/// Borrow examples and advice without page metadata or reference material.
+fn guidance(page: &'static str) -> &'static str {
+    let (_, body) = page
+        .split_once("<!-- guidance -->")
+        .expect("missing guidance start");
+    let (body, _) = body
+        .split_once("<!-- /guidance -->")
+        .expect("missing guidance end");
+    body.trim()
+}
+
 fn is_placeholder(word: &str) -> bool {
     word.eq_ignore_ascii_case("todo")
         || word.eq_ignore_ascii_case("fixme")

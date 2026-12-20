@@ -18,21 +18,13 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         return Vec::new();
     }
 
-    vec![
-        decl.diagnostic(
-            Severity::Warning,
-            CODE_VAGUE_ERRORS,
-            "vague `# Errors` section",
-            "`<exception>` doc tags name no concrete exception type (`cref`).\n\n\
-         Why: Concrete exception types help readers connect failure conditions to handling code.\n\n\
-         Suggestions:\n\
-         - Verify the member and its calls.\n\
-         - Set each `cref` to the actual exception type that can escape.\n\
-         - Describe the specific condition that causes each exception.\n\
-         - Do not invent exceptions or change behavior to satisfy this lint."
-                .to_string(),
-        ),
-    ]
+    vec![decl.diagnostic(
+        Severity::Warning,
+        CODE_VAGUE_ERRORS,
+        "vague `<exception>` tag",
+        include_str!("DOC003-vague-exception-tag.md"),
+        "`<exception>` doc tags name no concrete exception type (`cref`).".to_string(),
+    )]
 }
 
 #[cfg(test)]
@@ -58,13 +50,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            "`<exception>` doc tags name no concrete exception type (`cref`).\n\n\
-             Why: Concrete exception types help readers connect failure conditions to handling code.\n\n\
-             Suggestions:\n\
-             - Verify the member and its calls.\n\
-             - Set each `cref` to the actual exception type that can escape.\n\
-             - Describe the specific condition that causes each exception.\n\
-             - Do not invent exceptions or change behavior to satisfy this lint."
+            "`<exception>` doc tags name no concrete exception type (`cref`)."
         );
     }
 }

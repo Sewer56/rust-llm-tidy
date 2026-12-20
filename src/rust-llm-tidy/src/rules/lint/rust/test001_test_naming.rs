@@ -5,7 +5,7 @@
 //! pattern (`test_*`, `case_*`, `test` + digits).
 
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_TEST_NAMING;
+use crate::rules::lint::{CODE_TEST_NAMING, guidance};
 use crate::source::SourceItem;
 
 /// `TEST001` - test functions should use behavioral names.
@@ -35,13 +35,8 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         title: Some("non-behavioral test name".into()),
         severity: Severity::Warning,
         code: CODE_TEST_NAMING,
-        message: format!(
-            "test function `{name}` uses a discouraged test-name pattern.\n\n\
-             Why: Behavioral names help readers understand a test's claim without opening its body.\n\n\
-             Suggestions:\n\
-             - Rename it to describe the behavior asserted, using `subject_should_expectation`.\n\
-             - Add `_when_condition` only for conditional or edge behavior."
-        ),
+        guidance: Some(guidance(include_str!("TEST001-non-behavioral-test-name.md")).into()),
+        message: format!("test function `{name}` uses a discouraged test-name pattern."),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: Some(name.to_string()),
@@ -96,11 +91,7 @@ mod tests {
         assert_eq!(diags[0].severity, Severity::Warning);
         assert_eq!(
             diags[0].message,
-            "test function `test_foo` uses a discouraged test-name pattern.\n\n\
-             Why: Behavioral names help readers understand a test's claim without opening its body.\n\n\
-             Suggestions:\n\
-             - Rename it to describe the behavior asserted, using `subject_should_expectation`.\n\
-             - Add `_when_condition` only for conditional or edge behavior."
+            "test function `test_foo` uses a discouraged test-name pattern."
         );
     }
 

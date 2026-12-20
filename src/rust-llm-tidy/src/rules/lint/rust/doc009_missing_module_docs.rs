@@ -8,7 +8,7 @@
 
 use crate::reporting::{Diagnostic, Severity};
 use crate::rules::lint::CODE_MISSING_MODULE_DOCS;
-use crate::rules::lint::doc009_missing_module_docs::HEADER_GUIDANCE;
+use crate::rules::lint::doc009_missing_module_docs::header_guidance;
 use crate::source::ParseResult;
 
 /// `DOC009` - module files must carry `//!` top-level docs.
@@ -51,14 +51,8 @@ pub(super) fn check(parsed: &ParseResult) -> Vec<Diagnostic> {
         title: Some("module file without top-level docs".into()),
         severity: Severity::Error,
         code: CODE_MISSING_MODULE_DOCS,
-        message: indoc::formatdoc! {"
-            module file is missing `//!` module docs.
-
-            {HEADER_GUIDANCE}
-            - Add `//!` docs before the first top-level item.
-            - For a module root (`mod.rs`, or `foo.rs` with child modules), identify
-              main entry points and relevant child-module responsibilities.
-            - Keep this change to header writing; do not move code."},
+        message: "module file is missing `//!` module docs.".into(),
+        guidance: Some(header_guidance().into()),
         line: 1,
         item_kind: "file".to_string(),
         item_name: None,
@@ -89,16 +83,16 @@ mod tests {
         assert_eq!(diags[0].line, 1);
         assert_eq!(diags[0].item_kind, "file");
         assert_eq!(diags[0].item_name, None);
-        assert!(
-            diags[0]
-                .message
-                .starts_with("module file is missing `//!` module docs.\n\nWhy:")
+        assert_eq!(
+            diags[0].message,
+            "module file is missing `//!` module docs."
         );
-        assert!(diags[0].message.contains("\n\nSuggestions:\n"));
         assert!(
             diags[0]
-                .message
-                .contains("- Add `//!` docs before the first top-level item.")
+                .guidance
+                .as_deref()
+                .unwrap()
+                .contains("do not move code")
         );
     }
 

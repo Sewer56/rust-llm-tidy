@@ -1,7 +1,7 @@
 //! TEXT004: header opener shape over the plaintext analysis.
 
-use super::bulleted;
 use crate::reporting::diagnostic::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 use crate::rules::registry::CODE_HEADER_OPENER;
 use crate::text::measurement::{Document, Paragraph, ParagraphKind, StrippedLine};
 
@@ -60,7 +60,7 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
                      {OPENER_CHAR_LIMIT}."
                 )
             };
-            diags.push(opener_diagnostic(para, &summary, over_chars));
+            diags.push(opener_diagnostic(para, summary));
         }
     }
     diags
@@ -125,33 +125,13 @@ fn sentence_count(text: &str) -> usize {
 }
 
 /// TEXT004 Warning for one opener paragraph, reported at its first line.
-fn opener_diagnostic(para: &Paragraph, summary: &str, over_chars: bool) -> Diagnostic {
-    let mut bullets = vec![
-        "Lead with the main point, ideally in one short sentence.".to_string(),
-        format!("Keep a plain opener to {OPENER_CHAR_LIMIT} measured chars or fewer."),
-        "Move supporting details below the opener without losing necessary \
-          information."
-            .to_string(),
-        "Use bullets for distinct facts, one fact per bullet.".to_string(),
-        "Keep a connected explanation in a separate short paragraph.".to_string(),
-    ];
-    if over_chars {
-        bullets.push(
-            "Put links on a separate line. A URL alone, or one word followed by a URL, \
-             does not count toward the opener's character limit."
-                .to_string(),
-        );
-    }
-
+fn opener_diagnostic(para: &Paragraph, summary: String) -> Diagnostic {
     Diagnostic {
         title: Some("header opener shape".into()),
         severity: Severity::Warning,
         code: CODE_HEADER_OPENER,
-        message: bulleted(
-            summary,
-            "A long opener delays the main point and makes the section harder to scan.",
-            &bullets,
-        ),
+        message: summary,
+        guidance: Some(guidance(include_str!("TEXT004-header-opener-shape.md")).into()),
         line: para.first_line,
         item_kind: "file".to_string(),
         item_name: None,
@@ -407,7 +387,7 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 3);
         assert!(found[0].message.starts_with("opener paragraph is 1"),);
-        assert!(found[0].message.contains("chars long; maximum is 160.\n"));
+        assert!(found[0].message.contains("chars long; maximum is 160."));
     }
 
     // A bullet opener is exempt from the char budget: only the sentence
@@ -465,13 +445,12 @@ mod tests {
     // The summary reports the sentence count against the limit, with the
     // guidance bullets.
     #[rstest]
-    #[case::sentences("Sentence. ".repeat(OPENER_SENTENCE_LIMIT + 1), "opener paragraph has", false)]
-    #[case::chars("x".repeat(OPENER_CHAR_LIMIT + 1), "opener paragraph is", true)]
-    #[case::both("Sentence. ".repeat(20), "opener paragraph has", true)]
+    #[case::sentences("Sentence. ".repeat(OPENER_SENTENCE_LIMIT + 1), "opener paragraph has")]
+    #[case::chars("x".repeat(OPENER_CHAR_LIMIT + 1), "opener paragraph is")]
+    #[case::both("Sentence. ".repeat(20), "opener paragraph has")]
     fn text_checks_should_explain_opener_cause_and_guidance(
         #[case] source: String,
         #[case] summary: &str,
-        #[case] link_guidance: bool,
     ) {
         // Act
         let diags = run_text_checks(&source, "md");
@@ -479,18 +458,10 @@ mod tests {
         // Assert
         let found = codes(&diags, CODE_HEADER_OPENER);
         assert_eq!(found.len(), 1);
-        let msg = &found[0].message;
-        assert!(msg.starts_with(summary));
-        assert!(msg.contains("\nWhy: A long opener delays the main point and makes the section harder to scan.\nSuggestions:\n  - "));
-        assert!(msg.contains("main point"));
-        assert!(msg.contains("one fact per bullet"));
-        assert_eq!(
-            msg.contains(
-                "Put links on a separate line. A URL alone, or one word followed by a URL, \
-                          does not count toward the opener's character limit."
-            ),
-            link_guidance,
-        );
+        assert!(found[0].message.starts_with(summary));
+        let advice = found[0].guidance.as_deref().unwrap();
+        assert!(advice.contains("main point"));
+        assert!(advice.contains("one fact per bullet"));
     }
 
     // The sentence count itself is unit-pinned on the helper.

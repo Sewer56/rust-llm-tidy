@@ -85,7 +85,13 @@ fn exclusion_should_suppress_the_reminder() {
 #[test]
 fn reminder_should_carry_the_documentation_guidance() {
     let diagnostics = audit("docs/setup.md", BLANK_OPENER, None);
-    let message = &diagnostics[0].message;
+    let message = diagnostics[0]
+        .guidance
+        .as_deref()
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
 
     for expected in [
         "If this is end-user documentation, explain usage and relevant outcomes.",

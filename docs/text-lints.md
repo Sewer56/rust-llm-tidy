@@ -98,13 +98,13 @@ The lower-level `run_text_checks` and `run_region_checks` functions in
 
 [all codes]: lints.md#codes
 [reporting scope]: lints.md#reporting-scope
-[TEXT001]: lints/text/TEXT001-oversized-paragraph.md
-[TEXT002]: lints/text/TEXT002-long-line.md
-[TEXT003]: lints/text/TEXT003-long-sentence.md
-[TEXT004]: lints/text/TEXT004-header-opener-shape.md
-[TEXT005]: lints/text/TEXT005-fenced-code-block-without-a-language-tag.md
-[TEXT006]: lints/text/TEXT006-verbose-synonyms.md
-[TEXT007]: lints/text/TEXT007-passive-voice-and-past-behaviour.md
-[TEXT008]: lints/text/TEXT008-dense-bullet-list.md
-[TEXT009]: lints/text/TEXT009-forbidden-characters.md
-[TEXT010]: lints/text/TEXT010-documentation-context.md
+[TEXT001]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT001-oversized-paragraph.md
+[TEXT002]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT002-long-line.md
+[TEXT003]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT003-long-sentence.md
+[TEXT004]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT004-header-opener-shape.md
+[TEXT005]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT005-fenced-code-block-without-a-language-tag.md
+[TEXT006]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT006-verbose-synonyms.md
+[TEXT007]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT007-passive-voice-and-past-behaviour.md
+[TEXT008]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT008-dense-bullet-list.md
+[TEXT009]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT009-forbidden-characters.md
+[TEXT010]: ../src/rust-llm-tidy/src/rules/lint/text/TEXT010-documentation-context.md

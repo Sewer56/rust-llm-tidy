@@ -1,12 +1,10 @@
 //! TEXT001: paragraph and bullet size limits over the plaintext analysis.
 
-use super::bulleted;
 use crate::reporting::diagnostic::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 use crate::rules::registry::CODE_PARAGRAPH_SIZE;
-use crate::text::measurement::{Document, Paragraph, ParagraphKind};
+use crate::text::measurement::{Document, ParagraphKind};
 
-/// Recommended maximum bullet length, stated in the shortening guidance.
-const BULLET_RECOMMENDED: usize = 160;
 /// Maximum measured paragraph size before TEXT001 fires.
 const PARAGRAPH_LIMIT: usize = 240;
 
@@ -18,67 +16,22 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
         if para.size <= PARAGRAPH_LIMIT {
             continue;
         }
-        diags.push(match para.kind {
-            ParagraphKind::Plain => paragraph_diagnostic(para),
-            ParagraphKind::Bullet => bullet_diagnostic(para),
+        let (severity, kind) = match para.kind {
+            ParagraphKind::Plain => (Severity::Error, "paragraph"),
+            ParagraphKind::Bullet => (Severity::Warning, "bullet"),
+        };
+        diags.push(Diagnostic {
+            title: Some("oversized paragraph".into()),
+            severity,
+            code: CODE_PARAGRAPH_SIZE,
+            message: format!("{kind} is {} chars long.", para.size),
+            guidance: Some(guidance(include_str!("TEXT001-oversized-paragraph.md")).into()),
+            line: para.first_line,
+            item_kind: "file".into(),
+            item_name: None,
         });
     }
     diags
-}
-
-/// TEXT001 Error for an over-limit plain paragraph, reported at its first line.
-fn paragraph_diagnostic(para: &Paragraph) -> Diagnostic {
-    let bullets = [
-        "Split it at the nearest idea change with a blank line.".to_string(),
-        format!("Keep each paragraph to {PARAGRAPH_LIMIT} chars or fewer."),
-        "Convert list-like paragraphs into bullets.".to_string(),
-        format!(
-            "Aim for one fact or checkable action per bullet, ideally at most \
-             {BULLET_RECOMMENDED} chars."
-        ),
-        "Move supporting remarks into their own sections; preserve necessary information, contracts, and code identifiers."
-            .to_string(),
-        "The check skips code blocks, tables, headings, signature lines, and link definitions."
-            .to_string(),
-    ];
-    Diagnostic {
-        title: Some("oversized paragraph".into()),
-        severity: Severity::Error,
-        code: CODE_PARAGRAPH_SIZE,
-        message: bulleted(
-            &format!("paragraph is {} chars long.", para.size),
-            "Dense paragraphs make it harder to find an idea and keep its context in mind.",
-            &bullets,
-        ),
-        line: para.first_line,
-        item_kind: "file".to_string(),
-        item_name: None,
-    }
-}
-
-/// TEXT001 Warning for an over-limit bullet, with shortening guidance.
-fn bullet_diagnostic(para: &Paragraph) -> Diagnostic {
-    let bullets = [
-        "Split distinct facts or actions into separate bullets.".to_string(),
-        format!(
-            "Aim for one fact or checkable action per bullet, ideally at most \
-             {BULLET_RECOMMENDED} chars; the limit is {PARAGRAPH_LIMIT}."
-        ),
-        "Preserve necessary information, contracts, and code identifiers.".to_string(),
-    ];
-    Diagnostic {
-        title: Some("oversized paragraph".into()),
-        severity: Severity::Warning,
-        code: CODE_PARAGRAPH_SIZE,
-        message: bulleted(
-            &format!("bullet is {} chars long.", para.size),
-            "Long bullets make individual facts and actions harder to scan.",
-            &bullets,
-        ),
-        line: para.first_line,
-        item_kind: "file".to_string(),
-        item_name: None,
-    }
 }
 
 #[cfg(test)]
@@ -111,24 +64,11 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].severity, Severity::Error);
         assert_eq!(found[0].line, 1);
-        let msg = &found[0].message;
-        assert!(
-            msg.starts_with("paragraph is "),
-            "message must open with the measurement"
-        );
-        assert!(msg.contains("chars long.\n"));
-        assert!(msg.contains("\nWhy: Dense paragraphs make it harder to find an idea and keep its context in mind.\nSuggestions:\n  - "));
-        assert!(msg.contains(&format!(
-            "Keep each paragraph to {PARAGRAPH_LIMIT} chars or fewer."
-        )));
-        assert!(msg.contains("blank line"));
-        assert!(msg.contains("bullets"));
-        assert!(msg.contains(&format!("ideally at most {BULLET_RECOMMENDED} chars")));
-        assert!(msg.contains("one fact or checkable action"));
-        assert!(msg.contains("preserve necessary information, contracts, and code identifiers"));
-        assert!(msg.contains(
-            "The check skips code blocks, tables, headings, signature lines, and link definitions."
-        ));
+        assert!(found[0].message.starts_with("paragraph is "));
+        assert!(found[0].message.ends_with("chars long."));
+        let advice = found[0].guidance.as_deref().unwrap();
+        assert!(advice.contains("Split it at the nearest idea change"));
+        assert!(advice.contains(&format!("{PARAGRAPH_LIMIT} chars or fewer")));
     }
 
     // Paragraph at or under the limit is silent.
@@ -184,13 +124,11 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].severity, Severity::Warning);
         assert_eq!(found[0].line, 1);
-        let msg = &found[0].message;
-        assert!(msg.starts_with("bullet is "));
-        assert!(msg.contains("\nWhy: Long bullets make individual facts and actions harder to scan.\nSuggestions:\n  - "));
-        assert!(msg.contains("Split distinct facts or actions into separate bullets."));
-        assert!(msg.contains(&format!("ideally at most {BULLET_RECOMMENDED} chars")));
-        assert!(msg.contains(&format!("the limit is {PARAGRAPH_LIMIT}")));
-        assert!(msg.contains("Preserve necessary information, contracts, and code identifiers."));
+        assert!(found[0].message.starts_with("bullet is "));
+        assert!(found[0].message.ends_with("chars long."));
+        let advice = found[0].guidance.as_deref().unwrap();
+        assert!(advice.contains("Split distinct facts or actions"));
+        assert!(advice.contains(&format!("{PARAGRAPH_LIMIT} chars or fewer")));
     }
 
     // Bullet within the limit is silent.

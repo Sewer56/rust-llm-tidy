@@ -42,14 +42,7 @@ fn cli_should_report_hint_without_edits_when_mod_is_alone(
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     assert!(
-        stderr.contains(
-            "mod.rs:1: hint[MOD005]: directory `banana/` contains only `mod.rs`.\n\n\
-             Why: This directory adds a navigation step without grouping other files.\n\n\
-             Suggestions:\n\
-             - Consider moving `banana/mod.rs` to `banana.rs` and removing the empty directory.\n\
-             - Check relative `include!`, `include_str!`, `include_bytes!`, and `#[path]` paths,\n  \
-               and explicit references to the old location. Preserve behavior; do not overwrite an existing file. (file)"
-        ),
+        stderr.contains("mod.rs:1: hint[MOD005]: directory `banana/` contains only `mod.rs`. Consider `banana.rs`."),
         "{stderr}"
     );
     assert_eq!(stderr.matches("hint[MOD005]").count(), 1);

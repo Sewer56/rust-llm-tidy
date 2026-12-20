@@ -152,47 +152,47 @@ mod tests {
     #[case::missing(
         "fn f() { std::sync::Arc::new(1); }",
         "std::sync::Arc::new",
-        "- If clear at the call site, add `use std::sync::Arc;` at module scope and use `Arc::new`."
+        "add `use std::sync::Arc;` and use `Arc::new`."
     )]
     #[case::imported(
         "use std::sync::Arc; fn f() { std::sync::Arc::new(1); }",
         "std::sync::Arc::new",
-        "- If clear at the call site, use `Arc::new`; `Arc` is already imported."
+        "use `Arc::new`; `Arc` is already imported."
     )]
     #[case::aliased(
         "use std::sync::Arc as Shared; fn f() { std::sync::Arc::new(1); }",
         "std::sync::Arc::new",
-        "- If clear at the call site, use `Shared::new`; `Shared` is already imported."
+        "use `Shared::new`; `Shared` is already imported."
     )]
     #[case::absolute(
         "fn f() { ::vendor::net::Client::new(); }",
         "::vendor::net::Client::new",
-        "- If clear at the call site, add `use ::vendor::net::Client;` at module scope and use `Client::new`."
+        "add `use ::vendor::net::Client;` and use `Client::new`."
     )]
     #[case::absolute_imported(
         "use ::std::sync::Arc; fn f() { ::std::sync::Arc::new(1); }",
         "::std::sync::Arc::new",
-        "- If clear at the call site, use `Arc::new`; `Arc` is already imported."
+        "use `Arc::new`; `Arc` is already imported."
     )]
     #[case::absolute_crate_import(
         "use ::std; fn f() { ::std::sync::Arc::new(1); }",
         "::std::sync::Arc::new",
-        "- If clear at the call site, add `use ::std::sync::Arc;` at module scope and use `Arc::new`."
+        "add `use ::std::sync::Arc;` and use `Arc::new`."
     )]
     #[case::mixed_full_and_partial(
         "use std::fs; fn f() { std::fs::create_dir_all(\"a\"); fs::create_dir_all(\"b\"); }",
         "std::fs::create_dir_all",
-        "- If clear at the call site, use `fs::create_dir_all`; `fs` is already imported."
+        "use `fs::create_dir_all`; `fs` is already imported."
     )]
     #[case::process_id_missing(
         "fn f() { std::process::id(); }",
         "std::process::id",
-        "- If clear at the call site, add `use std::process::id;` at module scope and use `id`."
+        "add `use std::process::id;` and use `id`."
     )]
     #[case::process_id_imported(
         "use std::process::id; fn f() { std::process::id(); }",
         "std::process::id",
-        "- If clear at the call site, use `id`; `id` is already imported."
+        "use `id`; `id` is already imported."
     )]
     fn check_should_explain_first_occurrence(
         #[case] source: &str,
@@ -203,18 +203,7 @@ mod tests {
 
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0].severity, Severity::Hint);
-        assert_eq!(
-            diagnostics[0].message,
-            format!(
-                "path `{path}` includes the full namespace.\n\
-                 Why: full namespace prefixes give readers longer lines to scan before reaching the item name, making code harder to understand.\n\
-                 Suggestions:\n\
-                 {advice}\n\
-                 - Import a parent module if the bare name loses context: for example, import `std::process` and use `process::id()`, not `id()`.\n\
-                 - Keep the full path if shortening would reduce clarity or create a name conflict.\n\
-                 - Verify the shorter path resolves to the same item; this hint uses syntax, not compiler name resolution."
-            )
-        );
+        assert_eq!(diagnostics[0].message, format!("`{path}`: {advice}"));
     }
 
     /// Only explicit roots receive advice; partial and uncertain paths stay unchanged.

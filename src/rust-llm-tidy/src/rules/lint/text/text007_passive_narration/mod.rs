@@ -57,8 +57,8 @@
 //! - `passive` - be-verb and participle tables with passive matching.
 //! - `prose` - word collection that skips code and link targets.
 
-use super::bulleted;
 use crate::reporting::diagnostic::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 #[cfg(test)]
 use crate::rules::lint::run_text_checks;
 #[cfg(test)]
@@ -108,7 +108,7 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
             continue;
         }
         if let Some(summary) = find_offense(trimmed, &mut code_delimiter) {
-            diags.push(diagnostic(line, &summary));
+            diags.push(diagnostic(line, summary));
         }
     }
 
@@ -155,31 +155,17 @@ fn find_offense(line: &str, code_delimiter: &mut usize) -> Option<String> {
 }
 
 /// One TEXT007 diagnostic; `summary` names the finding class and trigger.
-fn diagnostic(line: &StrippedLine, summary: &str) -> Diagnostic {
-    let bullets = [
-        "Check the implementation before rewriting; this heuristic can flag valid state descriptions and runtime history."
-            .to_string(),
-        "For passive actions, name the actor and action when known; do not invent an actor or change the meaning."
-            .to_string(),
-        "For implementation history, state verified current behavior in present tense; remove old/new comparisons and redundant `now` or `currently` labels."
-            .to_string(),
-        "Delete sentences only when they contain implementation history alone; do not invent replacement behavior."
-            .to_string(),
-        "Preserve valid state descriptions, runtime history, exact conditions, guarantees, limitations, and code identifiers."
-            .to_string(),
-        "Keep implementation history out of comments and API docs, including internals, tests, and helpers. \
-         Use release or migration notes only for a genuine public-API compatibility concern."
-            .to_string(),
-    ];
-
+fn diagnostic(line: &StrippedLine, summary: String) -> Diagnostic {
     Diagnostic {
         title: Some("passive construction".into()),
         severity: Severity::AiReminder,
         code: CODE_PASSIVE_NARRATION,
-        message: bulleted(
-            summary,
-            "Passive actions can obscure who does what. Readers usually need current behavior, not implementation history.",
-            &bullets,
+        message: summary,
+        guidance: Some(
+            guidance(include_str!(
+                "../TEXT007-passive-voice-and-past-behaviour.md"
+            ))
+            .into(),
         ),
         line: line.number,
         item_kind: "file".to_string(),
@@ -437,29 +423,12 @@ mod tests {
     #[case::passive("Errors are returned by the scanner.")]
     #[case::history("The scanner formerly accepted empty names.")]
     fn text_checks_should_explain_current_behavior_rewrite_when_reporting(#[case] source: &str) {
-        let expected = concat!(
-            "\nWhy: Passive actions can obscure who does what. ",
-            "Readers usually need current behavior, not implementation history.\nSuggestions:",
-            "\n  - Check the implementation before rewriting; ",
-            "this heuristic can flag valid state descriptions and runtime history.",
-            "\n  - For passive actions, name the actor and action when known; ",
-            "do not invent an actor or change the meaning.",
-            "\n  - For implementation history, state verified current behavior in present tense; ",
-            "remove old/new comparisons and redundant `now` or `currently` labels.",
-            "\n  - Delete sentences only when they contain implementation history alone; ",
-            "do not invent replacement behavior.",
-            "\n  - Preserve valid state descriptions, runtime history, exact conditions, ",
-            "guarantees, limitations, and code identifiers.",
-            "\n  - Keep implementation history out of comments and API docs, ",
-            "including internals, tests, and helpers.",
-            " Use release or migration notes only for a genuine ",
-            "public-API compatibility concern.",
-        );
-
         let found = one_line(source);
 
         assert_eq!(found.len(), 1, "{source:?}");
-        assert!(found[0].message.ends_with(expected), "{}", found[0].message);
+        let advice = found[0].guidance.as_deref().unwrap();
+        assert!(advice.contains("Check the implementation before rewriting"));
+        assert!(advice.contains("do not invent an actor"));
     }
 
     // Comment lines and multi-line docs warn per measured source line.

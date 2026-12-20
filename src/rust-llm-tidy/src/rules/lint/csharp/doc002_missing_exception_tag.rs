@@ -19,20 +19,13 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         return Vec::new();
     }
 
-    vec![
-        decl.diagnostic(
-            Severity::Error,
-            CODE_MISSING_ERRORS,
-            "missing `# Errors` section",
-            "member that can throw is missing an `<exception>` doc tag.\n\n\
-         Why: Readers need to understand possible failures and when they occur.\n\n\
-         Suggestions:\n\
-         - Trace its throws and calls.\n\
-         - Document each exception that can escape with `<exception cref=\"Type\">` and the specific condition that causes it.\n\
-         - Do not invent exceptions or change behavior to satisfy this lint."
-                .to_string(),
-        ),
-    ]
+    vec![decl.diagnostic(
+        Severity::Error,
+        CODE_MISSING_ERRORS,
+        "missing `<exception>` tag",
+        include_str!("DOC002-missing-exception-tag.md"),
+        "member that can throw is missing an `<exception>` doc tag.".to_string(),
+    )]
 }
 
 #[cfg(test)]
@@ -55,12 +48,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            "member that can throw is missing an `<exception>` doc tag.\n\n\
-             Why: Readers need to understand possible failures and when they occur.\n\n\
-             Suggestions:\n\
-             - Trace its throws and calls.\n\
-             - Document each exception that can escape with `<exception cref=\"Type\">` and the specific condition that causes it.\n\
-             - Do not invent exceptions or change behavior to satisfy this lint."
+            "member that can throw is missing an `<exception>` doc tag."
         );
     }
 }

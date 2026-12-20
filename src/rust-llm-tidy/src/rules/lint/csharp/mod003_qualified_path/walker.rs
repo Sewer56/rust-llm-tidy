@@ -11,7 +11,7 @@ use self::syntax::{
 };
 use super::ROOT_SEGMENTS;
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_QUALIFIED_PATH;
+use crate::rules::lint::{CODE_QUALIFIED_PATH, guidance};
 use crate::source::ItemKind;
 use std::collections::HashSet;
 use tree_sitter::Node;
@@ -259,7 +259,7 @@ impl<'a> Walker<'a> {
             self.suggestion_under(matched, &segments, node.start_byte())
                 .map(|suggestion| {
                     format!(
-                        "- If clear at the use site, use `{}`; `{}` is already imported.",
+                        "use `{}`; `{}` is already imported.",
                         suggestion.replacement, suggestion.short
                     )
                 })
@@ -279,7 +279,7 @@ impl<'a> Walker<'a> {
             (!shadowed).then(|| {
                 let namespace = format!("{prefix}{}", segments[..imported_len - 1].join("."));
                 let replacement = segments[imported_len - 1..].join(".");
-                format!("- If `{namespace}` is a namespace and the result is clear, add `using {namespace};` at namespace or file scope and use `{replacement}`.")
+                format!("if `{namespace}` is a namespace, add `using {namespace};` and use `{replacement}`.")
             })
         };
 
@@ -288,15 +288,13 @@ impl<'a> Walker<'a> {
                 title: Some("full namespace qualification in code".into()),
                 severity: Severity::Hint,
                 code: CODE_QUALIFIED_PATH,
-                message: format!(
-                    "path `{path}` includes the full namespace.\n\
-                     Why: full namespace prefixes give readers longer lines to scan before reaching the item name, making code harder to understand.\n\
-                     Suggestions:\n\
-                     {advice}\n\
-                     - Retain namespace or type context when needed; use a type alias if the proposed import targets a containing type, not a namespace.\n\
-                     - Keep the full path if shortening would reduce clarity or create a name conflict.\n\
-                     - Verify the shorter path resolves to the same symbol; this hint uses syntax, not compiler name resolution."
+                guidance: Some(
+                    guidance(include_str!(
+                        "../MOD003-full-namespace-qualification-in-code.md"
+                    ))
+                    .into(),
                 ),
+                message: format!("`{path}`: {advice}"),
                 line,
                 item_kind: kind.to_string(),
                 item_name: name.map(str::to_string),

@@ -94,6 +94,7 @@ fn csharp_json_output_matches_the_documented_record_shape() {
             "severity",
             "code",
             "message",
+            "guidance",
             "item_kind",
             "item_name",
             "title",
@@ -104,7 +105,7 @@ fn csharp_json_output_matches_the_documented_record_shape() {
     );
     assert_eq!(array[0]["severity"], "warning");
     assert_eq!(array[0]["code"], "DOC004");
-    assert_eq!(array[0]["title"], "missing `# Arguments` section");
+    assert_eq!(array[0]["title"], "missing `<param>` tags");
     assert_eq!(array[0]["item_kind"], "fn");
     assert_eq!(array[0]["item_name"], "Greet");
     assert!(array[0]["line"].as_u64().is_some_and(|l| l >= 1));
@@ -447,6 +448,7 @@ fn json_output_reports_all_findings() {
                 "severity",
                 "code",
                 "message",
+                "guidance",
                 "item_kind",
                 "item_name",
                 "title"

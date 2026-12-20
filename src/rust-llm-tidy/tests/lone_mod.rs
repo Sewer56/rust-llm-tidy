@@ -60,12 +60,14 @@ fn run_should_honor_selection_when_directory_contains_only_mod(
         assert_eq!(finding.line, 1);
         assert_eq!(
             finding.message,
-            "directory `banana/` contains only `mod.rs`.\n\n\
-             Why: This directory adds a navigation step without grouping other files.\n\n\
-             Suggestions:\n\
-             - Consider moving `banana/mod.rs` to `banana.rs` and removing the empty directory.\n\
-             - Check relative `include!`, `include_str!`, `include_bytes!`, and `#[path]` paths,\n  \
-               and explicit references to the old location. Preserve behavior; do not overwrite an existing file."
+            "directory `banana/` contains only `mod.rs`. Consider `banana.rs`."
+        );
+        assert!(
+            finding
+                .guidance
+                .as_deref()
+                .unwrap()
+                .contains("do not overwrite")
         );
     }
     assert_eq!(fs::read_to_string(&path).unwrap(), source);

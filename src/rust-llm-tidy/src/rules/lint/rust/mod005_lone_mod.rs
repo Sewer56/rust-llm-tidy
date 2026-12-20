@@ -1,6 +1,7 @@
 //! Suggest flattening a directory containing only a regular `mod.rs` file.
 
 use crate::reporting::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 use crate::rules::registry::CODE_MOD005;
 use std::ffi::OsStr;
 use std::fs;
@@ -58,15 +59,9 @@ pub(crate) fn check(path: &Path) -> io::Result<Option<Diagnostic>> {
     Ok(Some(Diagnostic {
         severity: Severity::Hint,
         code: CODE_MOD005,
-        title: None,
-        message: format!(
-            "directory `{name}/` contains only `mod.rs`.\n\n\
-             Why: This directory adds a navigation step without grouping other files.\n\n\
-             Suggestions:\n\
-             - Consider moving `{name}/mod.rs` to `{name}.rs` and removing the empty directory.\n\
-             - Check relative `include!`, `include_str!`, `include_bytes!`, and `#[path]` paths,\n  \
-               and explicit references to the old location. Preserve behavior; do not overwrite an existing file."
-        ),
+        title: Some("lone `mod.rs` directory".into()),
+        guidance: Some(guidance(include_str!("MOD005-lone-modrs-directory.md")).into()),
+        message: format!("directory `{name}/` contains only `mod.rs`. Consider `{name}.rs`."),
         line: 1,
         item_kind: "file".into(),
         item_name: None,

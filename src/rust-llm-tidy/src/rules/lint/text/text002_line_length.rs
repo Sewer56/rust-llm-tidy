@@ -1,8 +1,8 @@
 //! TEXT002: line length limit over the plaintext analysis.
 
-use super::bulleted;
 use super::urls;
 use crate::reporting::diagnostic::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 use crate::rules::registry::CODE_LINE_LENGTH;
 use crate::text::measurement::{Document, StrippedLine};
 use crate::text::measurement::{is_decorative_border, is_link_reference_definition};
@@ -53,24 +53,12 @@ fn measured_length(trimmed: &str) -> usize {
 
 /// TEXT002 Warning for one over-limit line; `len` is its measured length.
 fn line_length_diagnostic(line: &StrippedLine, len: usize) -> Diagnostic {
-    let bullets = [
-        format!("Wrap prose at word boundaries to {LINE_LIMIT} chars or fewer per line."),
-        "Preserve paragraph and list structure; do not split code identifiers, code spans, or URLs."
-            .to_string(),
-        "A URL at the end of the line is excluded from the count; URLs mid-line count."
-            .to_string(),
-        "Code blocks, table rows, and link definitions are exempt.".to_string(),
-        "Borders are ignored.".to_string(),
-    ];
     Diagnostic {
         title: Some("long line".into()),
         severity: Severity::Warning,
         code: CODE_LINE_LENGTH,
-        message: bulleted(
-            &format!("line is {len} chars long."),
-            "Long lines are harder to follow in narrow editors and side-by-side reviews.",
-            &bullets,
-        ),
+        message: format!("line is {len} chars long."),
+        guidance: Some(guidance(include_str!("TEXT002-long-line.md")).into()),
         line: line.number,
         item_kind: "file".to_string(),
         item_name: None,
@@ -101,18 +89,16 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].severity, Severity::Warning);
         assert_eq!(found[0].line, 1);
-        let msg = &found[0].message;
-        assert!(msg.starts_with(&format!("line is {} chars long.", LINE_LIMIT + 1)));
-        assert!(msg.contains("\nWhy: Long lines are harder to follow in narrow editors and side-by-side reviews.\nSuggestions:\n  - "));
-        assert!(msg.contains(&format!(
-            "Wrap prose at word boundaries to {LINE_LIMIT} chars or fewer per line."
+        assert_eq!(
+            found[0].message,
+            format!("line is {} chars long.", LINE_LIMIT + 1)
+        );
+        let advice = found[0].guidance.as_deref().unwrap();
+        assert!(advice.contains(&format!(
+            "Wrap text at word boundaries to {LINE_LIMIT} characters"
         )));
-        assert!(msg.contains("Preserve paragraph and list structure"));
-        assert!(msg.contains("do not split code identifiers, code spans, or URLs"));
-        assert!(msg.contains(
-            "A URL at the end of the line is excluded from the count; URLs mid-line count"
-        ));
-        assert!(msg.contains("Code blocks, table rows, and link definitions are exempt"));
+        assert!(advice.contains("Preserve paragraph and list structure"));
+        assert!(advice.contains("A URL at the end of the line"));
     }
 
     // A line of exactly 80 chars passes.

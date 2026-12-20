@@ -5,7 +5,7 @@
 
 use super::{find_errors_section, is_pub_result_fn, section_body};
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_VAGUE_ERRORS;
+use crate::rules::lint::{CODE_VAGUE_ERRORS, guidance};
 use crate::source::SourceItem;
 
 /// Treat any `::` path in the section as evidence of a concrete error.
@@ -28,14 +28,8 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         title: Some("vague `# Errors` section".into()),
         severity: Severity::Warning,
         code: CODE_VAGUE_ERRORS,
-        message: "`# Errors` section has no `::` path naming a concrete error variant.\n\n\
-                  Why: Concrete error names help readers connect failure conditions to handling code.\n\n\
-                  Suggestions:\n\
-                  - Document each error the implementation can return and its specific trigger.\n\
-                  - Use variant paths where they exist.\n\
-                  - If the error type has no variants or the function cannot fail, document that contract.\n\
-                  - Do not invent variants or change behavior to silence this warning."
-            .to_string(),
+        guidance: Some(guidance(include_str!("DOC003-vague-errors-section.md")).into()),
+        message: "`# Errors` section has no `::` path naming a concrete error variant.".to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
@@ -63,13 +57,7 @@ mod tests {
         assert_eq!(diags[0].severity, Severity::Warning);
         assert_eq!(
             diags[0].message,
-            "`# Errors` section has no `::` path naming a concrete error variant.\n\n\
-             Why: Concrete error names help readers connect failure conditions to handling code.\n\n\
-             Suggestions:\n\
-             - Document each error the implementation can return and its specific trigger.\n\
-             - Use variant paths where they exist.\n\
-             - If the error type has no variants or the function cannot fail, document that contract.\n\
-             - Do not invent variants or change behavior to silence this warning."
+            "`# Errors` section has no `::` path naming a concrete error variant."
         );
     }
 

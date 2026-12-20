@@ -73,7 +73,7 @@ pub(crate) struct Cli {
 
     /// Lint output format selector.
     ///
-    /// - `text` (default): prints plaintext diagnostics to stderr.
+    /// - `text` (default): prints diagnostics to stderr, styled in terminals.
     /// - `json`: prints a single JSON array of lint findings and dry-run
     ///   change records to stdout.
     #[arg(long, value_name = "MODE", default_value = "text")]

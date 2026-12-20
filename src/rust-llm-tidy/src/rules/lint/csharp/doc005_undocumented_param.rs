@@ -28,12 +28,9 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         Severity::Warning,
         CODE_UNDOCUMENTED_PARAM,
         "undocumented parameter",
+        include_str!("DOC005-undocumented-parameter.md"),
         format!(
-            "parameter(s) not documented in `<param>` tags: `{}`.\n\n\
-             Why: Omitted parameters leave readers guessing how to supply those inputs.\n\n\
-             Suggestions:\n\
-             - Add a `<param name=\"...\">` tag for each listed parameter, describing \
-             its role and any constraints supported by the existing contract.",
+            "parameter(s) not documented in `<param>` tags: `{}`.",
             missing.join("`, `")
         ),
     )]
@@ -62,11 +59,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            "parameter(s) not documented in `<param>` tags: `format`, `limit`.\n\n\
-             Why: Omitted parameters leave readers guessing how to supply those inputs.\n\n\
-             Suggestions:\n\
-             - Add a `<param name=\"...\">` tag for each listed parameter, describing \
-             its role and any constraints supported by the existing contract."
+            "parameter(s) not documented in `<param>` tags: `format`, `limit`."
         );
     }
 }

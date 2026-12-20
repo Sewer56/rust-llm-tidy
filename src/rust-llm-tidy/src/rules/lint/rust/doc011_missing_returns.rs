@@ -8,21 +8,13 @@
 
 use super::RETURNS_HEADERS;
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_MISSING_RETURNS;
+use crate::rules::lint::{CODE_MISSING_RETURNS, guidance};
 use crate::source::{ReturnKind, SourceItem, VisibilityTier};
 
 /// Message for a `bool`-returning `pub fn` without a `# Returns` section.
-const BOOL_MESSAGE: &str = "Function returns `bool` but has no `# Returns` section.\n\n\
-     Why: Readers should not have to inspect the implementation to understand what `true` and `false` mean.\n\n\
-     Suggestions:\n\
-     - No change is needed if the function name or summary already makes both outcomes clear.\n\
-     - Otherwise, consider a short `# Returns` section explaining when the function returns `true` and when it returns `false`.";
+const BOOL_MESSAGE: &str = "Function returns `bool` but has no `# Returns` section.";
 /// Message for a value-returning `pub fn` without a `# Returns` section.
-const VALUE_MESSAGE: &str = "Function returns a value but has no `# Returns` section.\n\n\
-     Why: Readers need to understand what the returned value represents, not just its type.\n\n\
-     Suggestions:\n\
-     - Add a `# Returns` section explaining what the value represents and any special cases callers need to handle.\n\
-     - Describe only existing behavior. Do not invent guarantees or change the implementation to satisfy this lint.";
+const VALUE_MESSAGE: &str = "Function returns a value but has no `# Returns` section.";
 
 /// `DOC011` - `pub fn` returning a documented-value type must have a
 /// `# Returns` section.
@@ -58,6 +50,12 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         title: Some("missing `# Returns` section".into()),
         severity,
         code: CODE_MISSING_RETURNS,
+        guidance: Some(
+            guidance(include_str!(
+                "DOC011-missing-returns-section-or-returns-tag.md"
+            ))
+            .into(),
+        ),
         message: message.to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),

@@ -184,7 +184,7 @@ fn hints_should_keep_first_match_and_its_scope() {
     let hint = &result.hints[0];
     assert_eq!(hint.diagnostic.code, CODE_SYM);
     assert_eq!(hint.diagnostic.severity, Severity::Reminder);
-    assert_eq!(hint.diagnostic.message, "first");
+    assert_eq!(hint.diagnostic.guidance.as_deref(), Some("first"));
     assert_eq!(hint.scope, Some(ReportingScope::All));
 }
 

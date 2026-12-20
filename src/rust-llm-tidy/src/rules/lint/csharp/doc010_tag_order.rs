@@ -4,11 +4,6 @@ use super::Declaration;
 use crate::reporting::{Diagnostic, Severity};
 use crate::rules::lint::CODE_SECTION_ORDER;
 
-/// Standard tag order: `inheritdoc`, `summary`, `typeparam`, `param`,
-/// `returns`, `value`, `exception`, `remarks`, `example`, `seealso`.
-const CANONICAL_ORDER: &str = "`inheritdoc`, `summary`, `typeparam`, `param`, `returns`, \
-     `value`, `exception`, `remarks`, `example`, `seealso`";
-
 /// `DOC010` - doc tags must follow the standard reading order.
 ///
 /// Fires once on any non-private declaration whose recognized doc tags
@@ -37,12 +32,10 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
                 Severity::Error,
                 CODE_SECTION_ORDER,
                 "XML doc tags out of canonical order",
+                include_str!("DOC010-doc-sections-out-of-standard-order.md"),
                 format!(
                     "XML doc tags out of canonical order: found `<{later}>` before \
-                     `<{earlier}>`.\n\n\
-                     Why: A consistent tag order is easier for the reader to review.\n\n\
-                     Suggestions:\n\
-                     - Move the tags into canonical order: {CANONICAL_ORDER}.",
+                     `<{earlier}>`.",
                     earlier = canonical_tag(rank),
                     later = canonical_tag(before),
                 ),
@@ -129,12 +122,7 @@ class C {\
         assert_eq!(found.len(), 1);
         assert_eq!(
             found[0].message,
-            "XML doc tags out of canonical order: found `<exception>` before `<param>`.\n\n\
-             Why: A consistent tag order is easier for the reader to review.\n\n\
-             Suggestions:\n\
-             - Move the tags into canonical order: `inheritdoc`, `summary`, \
-             `typeparam`, `param`, `returns`, `value`, `exception`, `remarks`, \
-             `example`, `seealso`."
+            "XML doc tags out of canonical order: found `<exception>` before `<param>`."
         );
     }
 
@@ -251,6 +239,15 @@ class C {\
                 .collect::<Vec<_>>()
                 .join("`, `")
         );
-        assert_eq!(CANONICAL_ORDER, derived);
+        let advice = crate::rules::lint::guidance(include_str!(
+            "DOC010-doc-sections-out-of-standard-order.md"
+        ));
+        assert!(
+            advice
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains(&derived)
+        );
     }
 }

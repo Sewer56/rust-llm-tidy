@@ -6,7 +6,7 @@
 
 use super::is_documentable;
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_MISSING_DOCS;
+use crate::rules::lint::{CODE_MISSING_DOCS, guidance};
 use crate::source::{SourceItem, VisibilityTier};
 
 /// `DOC001` - non-private documentable items must have a `///` doc comment.
@@ -40,12 +40,8 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         title: Some("missing documentation".into()),
         severity: Severity::Error,
         code: CODE_MISSING_DOCS,
-        message: "non-private item is missing a doc comment.\n\n\
-                  Why: Readers need its purpose and contract without tracing the implementation.\n\n\
-                  Suggestions:\n\
-                  - Add `///` docs describing its \
-                  purpose and actual contract, based on the implementation and relevant callers."
-            .to_string(),
+        guidance: Some(guidance(include_str!("DOC001-missing-documentation.md")).into()),
+        message: "non-private item is missing a doc comment.".to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
@@ -71,11 +67,7 @@ mod tests {
         assert_eq!(diags[0].severity, Severity::Error);
         assert_eq!(
             diags[0].message,
-            "non-private item is missing a doc comment.\n\n\
-             Why: Readers need its purpose and contract without tracing the implementation.\n\n\
-             Suggestions:\n\
-             - Add `///` docs describing its \
-             purpose and actual contract, based on the implementation and relevant callers."
+            "non-private item is missing a doc comment."
         );
     }
 

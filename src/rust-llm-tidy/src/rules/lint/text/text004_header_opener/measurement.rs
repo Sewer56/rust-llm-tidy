@@ -220,7 +220,13 @@ mod tests {
                     .message
                     .starts_with("opener paragraph is 161 chars long;")
             );
-            assert!(found[0].message.contains("Put links on a separate line."));
+            assert!(
+                found[0]
+                    .guidance
+                    .as_deref()
+                    .unwrap()
+                    .contains("Put links on a separate line.")
+            );
         }
     }
 

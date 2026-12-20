@@ -162,8 +162,8 @@ Neither filter adds files to the run.
 
 ### Hint output
 
-Supply a nonblank `title` and `message` for each hint.  
-The CLI prints the title first.
+Each hint needs a nonblank `title` and `message`.
+The CLI shows both once per group.
 
 - `severity`: `reminder` (default), `hint`, `warning`, `error` or
   `ai_reminder`. Only `error` fails the check.

@@ -5,7 +5,7 @@
 
 use super::{contains_word, find_arguments_section, is_pub_fn_with_params, section_body};
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_UNDOCUMENTED_PARAM;
+use crate::rules::lint::{CODE_UNDOCUMENTED_PARAM, guidance};
 use crate::source::SourceItem;
 
 /// `DOC005` - `# Arguments` section must mention every parameter name.
@@ -42,12 +42,9 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         title: Some("undocumented parameter".into()),
         severity: Severity::Warning,
         code: CODE_UNDOCUMENTED_PARAM,
+        guidance: Some(guidance(include_str!("DOC005-undocumented-parameter.md")).into()),
         message: format!(
-            "parameter(s) not documented in the `# Arguments` section: `{}`.\n\n\
-             Why: Omitted parameters leave readers guessing how to supply those inputs.\n\n\
-             Suggestions:\n\
-             - Describe these existing parameters and their actual roles and constraints.\n\
-             - Do not add parameters or change behavior to satisfy this lint.",
+            "parameter(s) not documented in the `# Arguments` section: `{}`.",
             undocumented.join("`, `")
         ),
         line: item.start_line(),
@@ -76,11 +73,7 @@ mod tests {
         assert_eq!(diags[0].code, CODE_UNDOCUMENTED_PARAM);
         assert_eq!(
             diags[0].message,
-            "parameter(s) not documented in the `# Arguments` section: `fmt`.\n\n\
-             Why: Omitted parameters leave readers guessing how to supply those inputs.\n\n\
-             Suggestions:\n\
-             - Describe these existing parameters and their actual roles and constraints.\n\
-             - Do not add parameters or change behavior to satisfy this lint."
+            "parameter(s) not documented in the `# Arguments` section: `fmt`."
         );
     }
 

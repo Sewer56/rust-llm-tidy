@@ -7,11 +7,9 @@
 
 use super::{ARGUMENTS_HEADERS, RETURNS_HEADERS};
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_SECTION_ORDER;
+use crate::rules::lint::{CODE_SECTION_ORDER, guidance};
 use crate::source::{SourceItem, VisibilityTier};
 
-const CANONICAL_ORDER: &str = "`# Arguments`, `# Returns`, `# Examples`, \
-     `# Errors`, `# Panics`, `# Safety`, `# Remarks`";
 /// In rank order, with the name shown in diagnostics first in each group.
 const SECTION_HEADERS: &[&[&str]] = &[
     ARGUMENTS_HEADERS,
@@ -23,7 +21,7 @@ const SECTION_HEADERS: &[&[&str]] = &[
     &["# Remarks", "# Notes", "# Note"],
 ];
 
-/// Report the first out-of-order pair using canonical names, even for aliases.
+/// Report the first out-of-order pair using standard names, even for aliases.
 pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
     if item.visibility() != Some(VisibilityTier::Pub) {
         return Vec::new();
@@ -42,12 +40,11 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
                 title: Some("doc sections out of canonical order".into()),
                 severity: Severity::Error,
                 code: CODE_SECTION_ORDER,
+                guidance: Some(
+                    guidance(include_str!("DOC010-doc-sections-out-of-standard-order.md")).into(),
+                ),
                 message: format!(
-                    "sections out of canonical order: found `{}` before `{}`.\n\n\
-                     Why: A consistent section order is easier for the reader to \
-                     review.\n\n\
-                     Suggestions:\n\
-                     - Move the sections into canonical order: {CANONICAL_ORDER}.",
+                    "sections out of canonical order: found `{}` before `{}`.",
                     SECTION_HEADERS[prev][0], SECTION_HEADERS[rank][0],
                 ),
                 line: item.start_line(),
@@ -101,11 +98,7 @@ mod tests {
         assert_eq!(diags[0].line, parse_one(&source).start_line());
         assert_eq!(
             diags[0].message,
-            "sections out of canonical order: found `# Errors` before `# Arguments`.\n\n\
-             Why: A consistent section order is easier for the reader to review.\n\n\
-             Suggestions:\n\
-             - Move the sections into canonical order: `# Arguments`, `# Returns`, \
-             `# Examples`, `# Errors`, `# Panics`, `# Safety`, `# Remarks`."
+            "sections out of canonical order: found `# Errors` before `# Arguments`."
         );
     }
 
@@ -210,6 +203,13 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("`, `")
         );
-        assert_eq!(CANONICAL_ORDER, derived);
+        let advice = guidance(include_str!("DOC010-doc-sections-out-of-standard-order.md"));
+        assert!(
+            advice
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains(&derived)
+        );
     }
 }

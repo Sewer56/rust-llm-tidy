@@ -7,6 +7,7 @@
 use crate::rules::registry::{CODE_FORBIDDEN_CHARACTERS, CODE_SYM};
 use core::fmt;
 use serde::Deserialize;
+use std::borrow::Cow;
 
 /// A single documentation check finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,12 +20,14 @@ pub struct Diagnostic {
 
     /// Producer-owned title; absent falls back to `code` in [`Self::title`].
     ///
-    /// Plaintext prefixes `SYM` and `TEXT009` messages with this title; other
-    /// diagnostics already carry a complete finding summary in `message`.
+    /// The CLI shows the title once above the shared guidance.
     pub title: Option<Box<str>>,
 
-    /// Human-readable description of the problem.
+    /// What happened at this location, including any specific fix.
     pub message: String,
+
+    /// Markdown advice shared by findings of the same rule and variant.
+    pub guidance: Option<Cow<'static, str>>,
 
     /// 1-based line number where the item starts.
     pub line: usize,
@@ -52,7 +55,7 @@ pub struct Diagnostic {
 ///
 /// Both reminder severities report only on changed input lines by default.
 /// Errors, warnings, and hints default to whole-file reporting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
     /// A gating finding (missing docs, missing `# Errors` section).
@@ -95,7 +98,8 @@ impl fmt::Display for Diagnostic {
             Severity::AiReminder => "ai_reminder",
         };
         write!(f, "{}: {sev}[{}]: ", self.line, self.code)?;
-        if matches!(self.code, CODE_SYM | CODE_FORBIDDEN_CHARACTERS)
+        if self.guidance.is_none()
+            && matches!(self.code, CODE_SYM | CODE_FORBIDDEN_CHARACTERS)
             && let Some(title) = &self.title
         {
             write!(f, "{title}: ")?;
@@ -117,6 +121,7 @@ mod tests {
             severity: Severity::Warning,
             code,
             message: String::new(),
+            guidance: None,
             line: 1,
             item_kind: "fn".to_string(),
             item_name: None,
@@ -147,6 +152,7 @@ mod tests {
             severity: Severity::Hint,
             code: "DOC999",
             message: "consider pre-allocating the buffer".to_string(),
+            guidance: None,
             line: 3,
             item_kind: "fn".to_string(),
             item_name: Some("load".to_string()),

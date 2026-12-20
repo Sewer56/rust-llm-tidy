@@ -10,7 +10,7 @@
 //! `#[cfg]` attribute; enclosing `#[cfg]` never exempts it.
 
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_MOD002;
+use crate::rules::lint::{CODE_MOD002, guidance};
 use crate::source::ParseResult;
 
 /// Keep dependencies easy to find by flagging local imports without `#[cfg]`.
@@ -82,15 +82,8 @@ fn check_use<'a>(node: tree_sitter::Node<'a>, source: &str, out: &mut Vec<Diagno
         title: Some("fn-local `use` without `#[cfg]`".into()),
         severity: Severity::Error,
         code: CODE_MOD002,
-        message: indoc::indoc! {"
-            function-local `use` lacks its own `#[cfg]`.
-            Why: readers can find module-scope imports without searching function bodies.
-            Suggestions:
-            - Move it to the containing module's imports, keeping visibility private.
-              Preserve its target and alias; check for name or trait-method conflicts.
-            - Preserve any enclosing compilation conditions when moving it.
-              Keep it local if needed, with the real `#[cfg]` condition on the `use`."}
-        .to_string(),
+        message: "function-local `use` lacks its own `#[cfg]`.".into(),
+        guidance: Some(guidance(include_str!("MOD002-function-local-use-without-cfg.md")).into()),
         line: node.start_position().row + 1,
         item_kind: "use".to_string(),
         item_name: None,
@@ -161,13 +154,7 @@ mod tests {
         assert_eq!(diags[0].line, 2);
         assert_eq!(
             diags[0].message,
-            "function-local `use` lacks its own `#[cfg]`.\n\
-             Why: readers can find module-scope imports without searching function bodies.\n\
-             Suggestions:\n\
-             - Move it to the containing module's imports, keeping visibility private.\n  \
-             Preserve its target and alias; check for name or trait-method conflicts.\n\
-             - Preserve any enclosing compilation conditions when moving it.\n  \
-             Keep it local if needed, with the real `#[cfg]` condition on the `use`."
+            "function-local `use` lacks its own `#[cfg]`."
         );
     }
 

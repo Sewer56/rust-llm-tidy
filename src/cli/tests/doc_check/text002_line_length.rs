@@ -86,3 +86,29 @@ fn md_trailing_url_stays_within_budget() {
         "a trailing URL must not fire TEXT002, got:\n{stderr}"
     );
 }
+
+/// Each JSON record stands alone. Text shares the Markdown between locations.
+#[test]
+fn report_should_share_examples_without_losing_measurements() {
+    // Arrange
+    let path = temp_md(&format!("{}\n{}\n", "x".repeat(81), "y".repeat(87)));
+
+    // Act
+    let text = run_command(&["--include", "TEXT002"], &path);
+    let json = run_command(&["--include", "TEXT002", "--json"], &path);
+
+    // Assert
+    let stderr = String::from_utf8(text.stderr).unwrap();
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(findings.len(), 2);
+    let guidance = findings[0]["guidance"].as_str().unwrap();
+    assert_eq!(findings[1]["guidance"], guidance);
+    assert!(guidance.contains("Before:"));
+    assert!(guidance.contains("After:"));
+    assert_eq!(stderr.matches(guidance).count(), 1);
+    assert!(stderr.contains("## long line (2)"));
+    assert_eq!(findings[0]["message"], "line is 81 chars long.");
+    assert_eq!(findings[1]["message"], "line is 87 chars long.");
+    assert!(stderr.contains(":1: warning[TEXT002]: line is 81 chars long. (file)"));
+    assert!(stderr.contains(":2: warning[TEXT002]: line is 87 chars long. (file)"));
+}

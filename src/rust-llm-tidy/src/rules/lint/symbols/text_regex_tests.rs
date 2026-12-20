@@ -52,7 +52,7 @@ fn hints_should_preserve_original_lines_and_first_rule_at_same_start() {
         .map(|hint| {
             (
                 hint.diagnostic.line,
-                hint.diagnostic.message.as_str(),
+                hint.diagnostic.guidance.as_deref().unwrap(),
                 hint.diagnostic.item_name.as_deref(),
             )
         })

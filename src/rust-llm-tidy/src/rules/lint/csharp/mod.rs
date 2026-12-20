@@ -106,6 +106,7 @@ impl Declaration<'_> {
         severity: Severity,
         code: &'static str,
         title: &str,
+        page: &'static str,
         message: String,
     ) -> Diagnostic {
         Diagnostic {
@@ -113,6 +114,7 @@ impl Declaration<'_> {
             severity,
             code,
             message,
+            guidance: Some(super::guidance(page).into()),
             line: self.line,
             item_kind: self.kind.as_str().to_string(),
             item_name: self.name.clone(),

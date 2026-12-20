@@ -41,6 +41,7 @@
 
 use crate::languages::csharp::analysis::namespace_refs::{NamespaceEdge, NamespaceRefIndex};
 use crate::reporting::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 use crate::rules::lint::sole_caller::SoleCallerFindings;
 use crate::rules::registry::CODE_MOD004;
 use ahash::AHashMap;
@@ -191,16 +192,11 @@ fn diagnostic(
     Diagnostic {
         severity: Severity::Hint,
         code: CODE_MOD004,
+        guidance: Some(guidance(include_str!("MOD004-sole-caller-namespace-placement.md")).into()),
         title: Some("sole-caller namespace placement".into()),
         message: format!(
             "namespace `{namespace_path}` is referenced only by `{caller_path}` \
-             ({references}).\n\
-             Why:\n\
-             - Nesting code under its caller makes call flow easier to follow.\n\
-             Suggestions:\n\
-             - Consider nesting `{namespace_path}` as `{nested}`, with folders to match.\n\
-             Update references; preserve behavior and public APIs.\n\
-             - Keep the current layout if it better supports reuse or readability."
+             ({references}). Consider `{nested}`."
         ),
         line: first.line,
         item_kind: "namespace".to_string(),
@@ -289,13 +285,7 @@ mod tests {
         assert_eq!(d.title(), "sole-caller namespace placement");
         assert_eq!(
             d.message,
-            "namespace `App.Core` is referenced only by `App.Run` (1 reference).\n\
-             Why:\n\
-             - Nesting code under its caller makes call flow easier to follow.\n\
-             Suggestions:\n\
-             - Consider nesting `App.Core` as `App.Run.Core`, with folders to match.\n\
-             Update references; preserve behavior and public APIs.\n\
-             - Keep the current layout if it better supports reuse or readability."
+            "namespace `App.Core` is referenced only by `App.Run` (1 reference). Consider `App.Run.Core`."
         );
     }
 

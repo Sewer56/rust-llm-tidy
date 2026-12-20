@@ -102,6 +102,7 @@ mod tests {
             code: CODE_MOD004,
             title: None,
             message: String::new(), // unused by assertions; no capacity needed
+            guidance: None,
             line: 1,
             item_kind: "mod".to_string(),
             item_name: Some(name.to_string()),

@@ -6,7 +6,7 @@
 
 use super::{find_errors_section, is_pub_result_fn, section_body};
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_ERROR_VARIANT_ORDER;
+use crate::rules::lint::{CODE_ERROR_VARIANT_ORDER, guidance};
 use crate::source::{ParseResult, SourceItem};
 use tree_sitter::Node;
 
@@ -70,13 +70,13 @@ pub(super) fn check(item: &SourceItem, enums: &[DeclaredEnum<'_>]) -> Vec<Diagno
         title: Some("error variants out of alphabetical order".into()),
         severity: Severity::Error,
         code: CODE_ERROR_VARIANT_ORDER,
-        message: format!(
-            "`# Errors` lists variants of `{error_enum}` out of alphabetical order.\n\n\
-             Why: Alphabetical entries help readers locate a known error variant.\n\n\
-             Suggestions:\n\
-             - Reorder the documented entries by variant name, keeping each trigger with its variant.\n\
-             - Do not reorder the enum or change error behavior."
+        guidance: Some(
+            guidance(include_str!(
+                "DOC008-error-variants-out-of-alphabetical-order.md"
+            ))
+            .into(),
         ),
+        message: format!("`# Errors` lists variants of `{error_enum}` out of alphabetical order."),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
@@ -215,11 +215,7 @@ mod tests {
         assert_eq!(diags[0].severity, Severity::Error);
         assert_eq!(
             diags[0].message,
-            "`# Errors` lists variants of `Error` out of alphabetical order.\n\n\
-             Why: Alphabetical entries help readers locate a known error variant.\n\n\
-             Suggestions:\n\
-             - Reorder the documented entries by variant name, keeping each trigger with its variant.\n\
-             - Do not reorder the enum or change error behavior."
+            "`# Errors` lists variants of `Error` out of alphabetical order."
         );
     }
 

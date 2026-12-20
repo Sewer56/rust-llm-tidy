@@ -5,7 +5,7 @@
 
 use super::is_documentable;
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::{CODE_DOC_PLACEHOLDER, is_placeholder};
+use crate::rules::lint::{CODE_DOC_PLACEHOLDER, guidance, is_placeholder};
 use crate::source::SourceItem;
 
 /// Report placeholder words in a documentable item's rustdoc.
@@ -23,12 +23,8 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         title: Some("placeholder text".into()),
         severity: Severity::Warning,
         code: CODE_DOC_PLACEHOLDER,
-        message: "doc comment contains placeholder text (TODO/FIXME/TBD).\n\n\
-                  Why: Placeholders leave readers without an explanation of current behavior.\n\n\
-                  Suggestions:\n\
-                  - Replace it with \
-                  documentation of the implemented behavior, not a promise of future behavior."
-            .to_string(),
+        guidance: Some(guidance(include_str!("DOC006-placeholder-text.md")).into()),
+        message: "doc comment contains placeholder text (TODO/FIXME/TBD).".to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
@@ -58,11 +54,7 @@ mod tests {
         assert_eq!(diags[0].code, CODE_DOC_PLACEHOLDER);
         assert_eq!(
             diags[0].message,
-            "doc comment contains placeholder text (TODO/FIXME/TBD).\n\n\
-             Why: Placeholders leave readers without an explanation of current behavior.\n\n\
-             Suggestions:\n\
-             - Replace it with \
-             documentation of the implemented behavior, not a promise of future behavior."
+            "doc comment contains placeholder text (TODO/FIXME/TBD)."
         );
     }
 

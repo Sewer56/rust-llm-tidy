@@ -188,7 +188,11 @@ fn reminders_should_select_builtins_without_disabling_custom_rules(
             .count(),
         arrays
     );
-    assert!(records.iter().any(|record| record["title"] == "Custom API" && record["message"] == "custom guidance"));
+    assert!(
+        records.iter().any(
+            |record| record["title"] == "Custom API" && record["guidance"] == "custom guidance"
+        )
+    );
 }
 
 #[rstest]
@@ -240,7 +244,7 @@ fn symbol_reminders_should_render_documented_messages_in_all_lines_audit(
     assert_eq!(records.len(), 1);
     assert_eq!(records[0]["code"], "SYM");
     assert_eq!(records[0]["severity"], "reminder");
-    assert_eq!(records[0]["message"], message);
+    assert_eq!(records[0]["guidance"], message);
     assert_eq!(records[0]["title"], "Initialization");
     assert_eq!(records[0]["line"], 1);
     assert_eq!(

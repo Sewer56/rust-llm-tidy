@@ -150,31 +150,9 @@ fn cli_should_render_first_occurrence_hint(
 
     assert_eq!(exit, 0, "{stderr}");
     assert_eq!(stderr.matches("hint[MOD003]").count(), 1, "{stderr}");
-    assert!(
-        stderr.contains(&format!("path `{path}` includes the full namespace.")),
-        "{stderr}"
-    );
+    assert!(stderr.contains(&format!("`{path}`:")), "{stderr}");
     assert!(stderr.contains(import_advice), "{stderr}");
     assert!(stderr.contains(&format!("use `{replacement}`")), "{stderr}");
-    assert_eq!(
-        stderr.lines().filter(|line| line.starts_with("- ")).count(),
-        4
-    );
-    assert!(stderr.contains("- If "), "{stderr}");
-    assert!(
-        stderr.contains(
-            "Why: full namespace prefixes give readers longer lines to scan before reaching the item name, making code harder to understand."
-        ),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains("- Retain namespace or type context when needed; use a type alias if the proposed import targets a containing type, not a namespace."),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains(
-            "- Keep the full path if shortening would reduce clarity or create a name conflict."
-        ),
-        "{stderr}"
-    );
+    assert!(stderr.contains("Keep the full path if shortening would reduce clarity"));
+    assert!(stderr.contains("Verify the shorter path resolves to the same"));
 }

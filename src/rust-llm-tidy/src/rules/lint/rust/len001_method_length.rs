@@ -19,7 +19,7 @@
 //! MOD001 uses): `LanguageBackend::lint` never sees config values.
 
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_LEN001;
+use crate::rules::lint::{CODE_LEN001, guidance};
 use crate::source::ParseResult;
 use core::ops::Range;
 
@@ -155,22 +155,10 @@ fn diagnostic(name: Option<&str>, measured: usize, max_lines: usize, line: usize
         title: Some("oversized function or method".into()),
         severity: Severity::Hint,
         code: CODE_LEN001,
-        message: indoc::formatdoc! {"
-            fn `{name}` has {measured} body lines (blank and comment-only lines excluded),
-            over the {max_lines}-line budget (method_length.max_lines).
-            Why:
-            - Long functions can make readers track too much control flow and local state.
-            - Named, cohesive steps can help readers follow the flow without tracking every detail.
-            Suggestions:
-            - Consider extracting cohesive steps into functions named for what they do,
-              so the outer function reads as an overview of the flow.
-            - Keep closely related work together. Avoid new types, forwarding wrappers,
-              or a wider public API solely to shorten the body.
-            - Preserve behavior and performance. Avoid extra allocations, cloning, or
-              repeated work; measure performance-sensitive changes.
-            - Mark extracted functions as `#[inline]` if needed.
-            - Inner functions still count toward the enclosing body.
-            - Keep the body intact if splitting would make it harder to follow or slower."},
+        guidance: Some(guidance(include_str!("LEN001-oversized-function-or-method.md")).into()),
+        message: format!(
+            "fn `{name}` has {measured} body lines, over the {max_lines}-line budget (method_length.max_lines)."
+        ),
         line,
         item_kind: "fn".to_string(),
         item_name: Some(name.to_string()),
@@ -252,14 +240,13 @@ mod tests {
         assert_eq!(diags[0].item_name.as_deref(), Some("sized"));
         assert!(
             diags[0].message.starts_with(
-                "fn `sized` has 3 body lines (blank and comment-only lines excluded),\n\
-                 over the 2-line budget (method_length.max_lines)."
+                "fn `sized` has 3 body lines, over the 2-line budget (method_length.max_lines)."
             ),
             "the hint must state the measured count and the budget: {}",
             diags[0].message
         );
         assert!(
-            diags[0].message.contains(
+            diags[0].guidance.as_deref().unwrap().contains(
                 "Consider extracting cohesive steps into functions named for what they do"
             ),
             "the advice must be actionable: {}",

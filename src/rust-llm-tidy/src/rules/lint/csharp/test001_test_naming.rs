@@ -19,13 +19,8 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
             Severity::Warning,
             CODE_TEST_NAMING,
             "non-behavioral test name",
-            format!(
-                "test method `{name}` uses a discouraged naming pattern.\n\n\
-                 Why: Behavioral names help readers understand a test's claim without opening its body.\n\n\
-                 Suggestions:\n\
-                 - Rename it to describe the subject and expected behavior, adding a condition only when it matters.\n\
-                 - Use `subject_should_expectation[_when_condition]` in the project's casing style."
-            ),
+            include_str!("TEST001-non-behavioral-test-name.md"),
+            format!("test method `{name}` uses a discouraged naming pattern."),
         )];
     }
     Vec::new()
@@ -69,13 +64,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            format!(
-                "test method `{name}` uses a discouraged naming pattern.\n\n\
-                 Why: Behavioral names help readers understand a test's claim without opening its body.\n\n\
-                 Suggestions:\n\
-                 - Rename it to describe the subject and expected behavior, adding a condition only when it matters.\n\
-                 - Use `subject_should_expectation[_when_condition]` in the project's casing style."
-            )
+            format!("test method `{name}` uses a discouraged naming pattern.")
         );
     }
 }

@@ -5,7 +5,7 @@
 
 use super::{find_errors_section, is_pub_result_fn};
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_MISSING_ERRORS;
+use crate::rules::lint::{CODE_MISSING_ERRORS, guidance};
 use crate::source::SourceItem;
 
 /// `DOC002` - `pub fn` returning `Result` must have an `# Errors` section.
@@ -29,13 +29,8 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         title: Some("missing `# Errors` section".into()),
         severity: Severity::Error,
         code: CODE_MISSING_ERRORS,
-        message: "pub fn returning Result is missing a `# Errors` doc section.\n\n\
-                  Why: Readers need to understand possible failures and when they occur.\n\n\
-                  Suggestions:\n\
-                  - Add a `# Errors` section describing each error the implementation can return and its specific trigger.\n\
-                  - If it cannot return an error, say so.\n\
-                  - Do not invent errors or change behavior to satisfy this lint."
-            .to_string(),
+        guidance: Some(guidance(include_str!("DOC002-missing-errors-section.md")).into()),
+        message: "pub fn returning Result is missing a `# Errors` doc section.".to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
@@ -60,12 +55,7 @@ mod tests {
         assert_eq!(diags[0].code, CODE_MISSING_ERRORS);
         assert_eq!(
             diags[0].message,
-            "pub fn returning Result is missing a `# Errors` doc section.\n\n\
-             Why: Readers need to understand possible failures and when they occur.\n\n\
-             Suggestions:\n\
-             - Add a `# Errors` section describing each error the implementation can return and its specific trigger.\n\
-             - If it cannot return an error, say so.\n\
-             - Do not invent errors or change behavior to satisfy this lint."
+            "pub fn returning Result is missing a `# Errors` doc section."
         );
     }
 

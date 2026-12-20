@@ -1,7 +1,7 @@
 //! TEXT008: source-line budget for consecutive unordered bullet paragraphs.
 
-use super::bulleted;
 use crate::reporting::diagnostic::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 use crate::rules::registry::CODE_TEXT008;
 use crate::text::measurement::{Document, ParagraphKind};
 
@@ -59,24 +59,12 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
 
 /// Report an over-budget list with shortening and grouping guidance.
 fn list_diagnostic(line: usize) -> Diagnostic {
-    let bullets = [
-        "Group related bullets under subheadings; use a table only for comparable fields."
-            .to_string(),
-        "Shorten wording where possible; do not join wrapped lines just to meet the budget."
-            .to_string(),
-        "Preserve necessary information, contracts, code identifiers, and list hierarchy."
-            .to_string(),
-    ];
-
     Diagnostic {
         title: Some("dense bullet list".into()),
         severity: Severity::Warning,
         code: CODE_TEXT008,
-        message: bulleted(
-            &format!("bullet list spans more than {LIST_LINE_LIMIT} lines."),
-            "Long bullet lists make related facts harder to locate, especially when items wrap across lines.",
-            &bullets,
-        ),
+        message: format!("bullet list spans more than {LIST_LINE_LIMIT} lines."),
+        guidance: Some(guidance(include_str!("TEXT008-dense-bullet-list.md")).into()),
         line,
         item_kind: "file".to_string(),
         item_name: None,
@@ -190,14 +178,14 @@ mod tests {
         assert_eq!(found[0].title(), "dense bullet list");
         assert_eq!(
             found[0].message,
-            format!(
-                "bullet list spans more than {LIST_LINE_LIMIT} lines.\n\
-                 Why: Long bullet lists make related facts harder to locate, especially when items wrap across lines.\n\
-                 Suggestions:\n  \
-                 - Group related bullets under subheadings; use a table only for comparable fields.\n  \
-                 - Shorten wording where possible; do not join wrapped lines just to meet the budget.\n  \
-                 - Preserve necessary information, contracts, code identifiers, and list hierarchy."
-            )
+            format!("bullet list spans more than {LIST_LINE_LIMIT} lines.")
+        );
+        assert!(
+            found[0]
+                .guidance
+                .as_deref()
+                .unwrap()
+                .contains("Group related bullets under subheadings")
         );
     }
 }

@@ -36,7 +36,7 @@ fn cli_should_match_library_for_ai_reminders() {
         .map(|d| {
             json!({
                 "path": path, "line": d.line, "severity": "ai_reminder",
-                "code": d.code, "message": d.message, "item_kind": d.item_kind,
+                "code": d.code, "message": d.message, "guidance": d.guidance, "item_kind": d.item_kind,
                 "item_name": d.item_name, "title": d.title(),
             })
         })
@@ -94,7 +94,7 @@ fn cli_should_match_library_for_documentation_context() {
                     rust_llm_tidy::reporting::Severity::Reminder => "reminder",
                     rust_llm_tidy::reporting::Severity::AiReminder => "ai_reminder",
                 },
-                "code": d.code, "message": d.message, "item_kind": d.item_kind,
+                "code": d.code, "message": d.message, "guidance": d.guidance, "item_kind": d.item_kind,
                 "item_name": d.item_name, "title": d.title(),
             })
         })
@@ -163,7 +163,7 @@ fn cli_should_match_library_source_and_records() {
                         rust_llm_tidy::reporting::Severity::Reminder => "reminder",
                         rust_llm_tidy::reporting::Severity::AiReminder => "ai_reminder",
                     },
-                    "code": d.code, "message": d.message, "item_kind": d.item_kind,
+                    "code": d.code, "message": d.message, "guidance": d.guidance, "item_kind": d.item_kind,
                     "item_name": d.item_name, "title": d.title(),
                 })
             })

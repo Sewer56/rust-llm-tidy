@@ -111,9 +111,10 @@ pub(crate) fn scoped_diagnostics(
                         code: CODE_FORBIDDEN_CHARACTERS,
                         title: Some(rule.title.clone()),
                         message: format!(
-                            "forbidden character {character:?} (U+{:04X}).\n{}",
-                            character as u32, rule.message
+                            "forbidden character {character:?} (U+{:04X}).",
+                            character as u32
                         ),
+                        guidance: Some(rule.message.to_string().into()),
                         line: line.number,
                         item_kind: "file".into(),
                         item_name: None,
@@ -224,9 +225,10 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 2);
         assert_eq!(found[0].title(), "Be calm");
+        assert_eq!(found[0].guidance.as_deref(), Some("Use a full stop."));
         assert_eq!(
             found[0].to_string(),
-            "2: error[TEXT009]: Be calm: forbidden character '!' (U+0021).\nUse a full stop. (file)"
+            "2: error[TEXT009]: forbidden character '!' (U+0021). (file)"
         );
     }
 }

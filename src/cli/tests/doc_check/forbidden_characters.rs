@@ -109,10 +109,8 @@ fn cli_should_emit_custom_guidance(#[case] ext: &str, #[case] source: &str, #[ca
     assert_eq!(records[0]["line"], expected_line);
     assert_eq!(records[0]["code"], "TEXT009");
     assert_eq!(records[0]["severity"], "error");
-    assert_eq!(
-        records[0]["message"],
-        "forbidden character '!' (U+0021).\nUse a full stop."
-    );
+    assert_eq!(records[0]["message"], "forbidden character '!' (U+0021).");
+    assert_eq!(records[0]["guidance"], "Use a full stop.");
     assert_eq!(fs::read_to_string(path).unwrap(), source);
     fs::remove_dir_all(dir).unwrap();
 }

@@ -52,6 +52,7 @@
 
 use crate::project::rust_crate::{ReferenceEdge, RustCrateIndex};
 use crate::reporting::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 use crate::rules::lint::sole_caller::SoleCallerFindings;
 use crate::rules::registry::CODE_MOD004;
 use ahash::AHashMap;
@@ -238,16 +239,11 @@ fn diagnostic(
     Diagnostic {
         severity: Severity::Hint,
         code: CODE_MOD004,
+        guidance: Some(guidance(include_str!("MOD004-sole-caller-module-nesting.md")).into()),
         title: Some("sole-caller module placement".into()),
         message: format!(
             "module `{module_path}` is referenced only by `{caller_path}` \
-             ({references}).\n\
-             Why:\n\
-             - Nesting code under its caller makes call flow easier to follow.\n\
-             Suggestions:\n\
-             - Consider moving `{name}` to `{nested}`.\n\
-             Update references; preserve behavior and public APIs.\n\
-             - Keep the current layout if it better supports reuse or readability."
+             ({references}). Consider `{nested}`."
         ),
         line: first.line,
         item_kind: "mod".to_string(),
@@ -340,13 +336,7 @@ mod tests {
         assert_eq!(d.title(), "sole-caller module placement");
         assert_eq!(
             d.message,
-            "module `crate::xbe` is referenced only by `crate::load` (2 references).\n\
-             Why:\n\
-             - Nesting code under its caller makes call flow easier to follow.\n\
-             Suggestions:\n\
-             - Consider moving `xbe` to `crate::load::xbe`.\n\
-             Update references; preserve behavior and public APIs.\n\
-             - Keep the current layout if it better supports reuse or readability."
+            "module `crate::xbe` is referenced only by `crate::load` (2 references). Consider `crate::load::xbe`."
         );
     }
 

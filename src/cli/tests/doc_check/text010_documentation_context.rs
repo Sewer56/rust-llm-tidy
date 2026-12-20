@@ -66,8 +66,10 @@ fn cli_should_report_documentation_context(
     assert_eq!(records[0]["line"], 2);
     let message = records[0]["message"].as_str().unwrap();
     assert!(message.contains(reason), "{message}");
-    assert!(message.contains("\nWhy: "), "{message}");
-    assert!(message.contains("\nSuggestions:\n  - "), "{message}");
+    assert!(!message.contains('\n'));
+    let guidance = records[0]["guidance"].as_str().unwrap();
+    assert!(guidance.contains("Why: "));
+    assert!(guidance.contains("Suggestions:"));
 }
 
 /// Files without a signal stay silent.

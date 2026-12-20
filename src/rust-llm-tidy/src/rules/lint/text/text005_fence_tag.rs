@@ -1,6 +1,7 @@
 //! TEXT005: untagged fenced code block over the plaintext analysis.
 
 use crate::reporting::diagnostic::{Diagnostic, Severity};
+use crate::rules::lint::guidance;
 use crate::rules::registry::CODE_FENCE_TAG;
 use crate::text::measurement::{Document, Fence};
 
@@ -20,35 +21,22 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
 
 /// TEXT005 Warning for one untagged fence, reported at its opening line.
 fn fence_diagnostic(fence: &Fence) -> Diagnostic {
-    let (summary, why, bullets) = if fence.info.is_empty() {
-        (
-            "fenced code block has no language tag.",
-            "Language tags give readers language cues and useful syntax highlighting.\n  - Tested examples help readers apply them correctly.",
-            [
-                "Prefer compilable Rust examples tagged ```rust and tested with doctests.",
-                "Use ```rust,ignore only when a doctest genuinely cannot compile or run; explain why.",
-                "Tag other languages accurately, such as ```sh; reserve ```text for plain text.",
-            ],
-        )
+    let summary = if fence.info.is_empty() {
+        "fenced code block has no language tag."
     } else {
-        (
-            "fenced code block uses bare `ignore`.",
-            "Language tags give readers language cues and useful syntax highlighting.\n  - Tested examples help readers apply them correctly.\n  - Bare `ignore` skips Rust doctest compilation and execution.",
-            [
-                "Prefer compilable Rust examples: replace `ignore` with `rust` and pass doctests.",
-                "Use ```rust,ignore only when a doctest genuinely cannot compile or run; explain why.",
-                "Tag other languages accurately, such as ```sh; reserve ```text for plain text.",
-            ],
-        )
+        "fenced code block uses bare `ignore`."
     };
 
     Diagnostic {
         title: Some("untagged fenced code block".into()),
         severity: Severity::Warning,
         code: CODE_FENCE_TAG,
-        message: format!(
-            "{summary}\nWhy:\n  - {why}\nSuggestions:\n  - {}",
-            bullets.join("\n  - ")
+        message: summary.into(),
+        guidance: Some(
+            guidance(include_str!(
+                "TEXT005-fenced-code-block-without-a-language-tag.md"
+            ))
+            .into(),
         ),
         line: fence.line,
         item_kind: "file".to_string(),
@@ -87,18 +75,13 @@ mod tests {
         assert_eq!(found[2].line, 9);
         assert_eq!(found[3].line, 13);
         assert_eq!(found[0].severity, Severity::Warning);
-        assert_eq!(
-            found[0].message,
-            concat!(
-                "fenced code block has no language tag.\n",
-                "Why:\n",
-                "  - Language tags give readers language cues and useful syntax highlighting.\n",
-                "  - Tested examples help readers apply them correctly.\n",
-                "Suggestions:\n",
-                "  - Prefer compilable Rust examples tagged ```rust and tested with doctests.\n",
-                "  - Use ```rust,ignore only when a doctest genuinely cannot compile or run; explain why.\n",
-                "  - Tag other languages accurately, such as ```sh; reserve ```text for plain text."
-            )
+        assert_eq!(found[0].message, "fenced code block has no language tag.");
+        assert!(
+            found[0]
+                .guidance
+                .as_deref()
+                .unwrap()
+                .contains("syntax highlighting")
         );
     }
 
@@ -113,19 +96,13 @@ mod tests {
         let found = codes(&diags, CODE_FENCE_TAG);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 1);
-        assert_eq!(
-            found[0].message,
-            concat!(
-                "fenced code block uses bare `ignore`.\n",
-                "Why:\n",
-                "  - Language tags give readers language cues and useful syntax highlighting.\n",
-                "  - Tested examples help readers apply them correctly.\n",
-                "  - Bare `ignore` skips Rust doctest compilation and execution.\n",
-                "Suggestions:\n",
-                "  - Prefer compilable Rust examples: replace `ignore` with `rust` and pass doctests.\n",
-                "  - Use ```rust,ignore only when a doctest genuinely cannot compile or run; explain why.\n",
-                "  - Tag other languages accurately, such as ```sh; reserve ```text for plain text."
-            )
+        assert_eq!(found[0].message, "fenced code block uses bare `ignore`.");
+        assert!(
+            found[0]
+                .guidance
+                .as_deref()
+                .unwrap()
+                .contains("Bare `ignore` skips Rust")
         );
     }
 

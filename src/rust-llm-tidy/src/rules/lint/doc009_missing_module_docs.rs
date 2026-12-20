@@ -1,18 +1,11 @@
 //! Shared header-writing guidance for missing Rust and Python module docs.
 
 /// Explain useful header content without imposing extra detection criteria.
-pub(crate) const HEADER_GUIDANCE: &str = indoc::indoc! {"
-    Why: A purpose-first header helps readers understand the module
-    without reading its implementation.
-
-    Suggestions:
-    - Read the module and relevant callers; document only supported facts.
-    - Start with one concise sentence explaining what the module does and why.
-      Do not just restate its name. A simple module needs no more.
-    - If more detail is useful, put it below the summary, separated by a blank doc line.
-    - Use that detail to outline major responsibilities, entry points, or non-obvious constraints.
-    - Use bullets for multiple topics.
-    - Link to item docs instead of repeating their details."};
+pub(crate) fn header_guidance() -> &'static str {
+    super::guidance(include_str!(
+        "rust/DOC009-module-file-without-top-level-docs.md"
+    ))
+}
 
 #[cfg(test)]
 mod tests {
@@ -35,10 +28,9 @@ mod tests {
                 .message
                 .starts_with("module file is missing a module docstring.")
         );
-        assert!(diagnostic.message.contains(
-            "\n\nWhy: A purpose-first header helps readers understand the module\n\
-             without reading its implementation.\n\nSuggestions:\n\
-             - Read the module and relevant callers; document only supported facts."
-        ));
+        let advice = diagnostic.guidance.as_deref().unwrap();
+        assert!(advice.contains("Why: A purpose-first header"));
+        assert!(advice.contains("In Python, put a module docstring first"));
+        assert!(advice.contains("document only supported facts"));
     }
 }

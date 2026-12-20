@@ -5,7 +5,7 @@
 //! satisfies it; detection checks presence only, never wording.
 
 use crate::reporting::{Diagnostic, Severity};
-use crate::rules::lint::CODE_TEST_SUMMARY;
+use crate::rules::lint::{CODE_TEST_SUMMARY, guidance};
 use crate::source::SourceItem;
 
 /// `TEST002` - a test function lacks a summary comment above its attributes.
@@ -32,13 +32,11 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         title: Some("test missing its summary comment".into()),
         severity: Severity::Reminder,
         code: CODE_TEST_SUMMARY,
+        guidance: Some(
+            guidance(include_str!("TEST002-test-missing-its-summary-comment.md")).into(),
+        ),
         message: format!(
-            "test function `{name}` is missing a short explanatory comment above its attributes.\n\n\
-             Why: Readers need to understand why this test matters without tracing its body.\n\n\
-             Suggestions:\n\
-             - Explain the requirement, edge case, or regression the test protects against.\n\
-             - Add context rather than restating the test name.\n\
-             - Consider Arrange–Act–Assert: setup, action, then assertions, separated by comments."
+            "test function `{name}` is missing a short explanatory comment above its attributes."
         ),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
@@ -104,12 +102,7 @@ mod tests {
         assert_eq!(diags.len(), 1);
         assert_eq!(
             diags[0].message,
-            "test function `parses` is missing a short explanatory comment above its attributes.\n\n\
-             Why: Readers need to understand why this test matters without tracing its body.\n\n\
-             Suggestions:\n\
-             - Explain the requirement, edge case, or regression the test protects against.\n\
-             - Add context rather than restating the test name.\n\
-             - Consider Arrange–Act–Assert: setup, action, then assertions, separated by comments."
+            "test function `parses` is missing a short explanatory comment above its attributes."
         );
     }
 
