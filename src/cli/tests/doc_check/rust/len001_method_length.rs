@@ -107,7 +107,9 @@ fn len001_should_render_the_full_hint_in_text_and_json() {
     assert_eq!(records[0]["code"], "LEN001");
     assert_eq!(records[0]["severity"], "hint");
     let advice = records[0]["guidance"].as_str().unwrap();
-    assert!(advice.contains("Keep the function together if a split"));
+    assert!(
+        advice.contains("Don't split a function if it makes the code slower or harder to read.")
+    );
     assert!(stderr.contains(advice));
     assert_eq!(records[0]["message"], expected);
     let message = records[0]["message"].as_str().unwrap();

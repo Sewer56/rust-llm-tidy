@@ -4,32 +4,35 @@
 
 <!-- guidance -->
 
-Document parameters on non-private methods, constructors and indexers.
+Use `<param>` to tell callers what to pass to non-private methods,
+constructors and indexers.
 
-Example (before):
+```diff
+ /// <summary>Loads a setting.</summary>
++/// <param name="key">The setting name without the APP_ prefix.</param>
+ /// <returns>The value, or <see langword="null"/> if unset.</returns>
+ public string? Load(string key)
+ {
+     string name = "APP_" + key;
+     return Environment.GetEnvironmentVariable(name);
+ }
+```
+
+You can omit `<param>` tags when the body has one line of code or one
+top-level statement or expression.
+For an indexer, every accessor must qualify.
+Both accessors are simple. A summary is enough:
 
 ```csharp
-public class Loader
+/// <summary>Gets or replaces the name at a zero-based index.</summary>
+public string this[int i]
 {
-    /// <summary>Loads a setting.</summary>
-    /// <returns>The value, or <see langword="null"/> if unset.</returns>
-    public string? Load(string key) => Environment.GetEnvironmentVariable(key);
+    get { return names[i]; }
+    set => names[i] = value;
 }
 ```
 
-After:
-
-```csharp
-public class Loader
-{
-    /// <summary>Loads a setting.</summary>
-    /// <param name="key">Environment variable name.</param>
-    /// <returns>The value, or <see langword="null"/> if unset.</returns>
-    public string? Load(string key) => Environment.GetEnvironmentVariable(key);
-}
-```
-
-Why: A `string` could be a setting name, a file path or the value itself.
+Why: Passing `APP_PORT` would make `Load` look up `APP_APP_PORT`.
 
 Suggestions:
 - Add a `<param name="...">` tag for each parameter.

@@ -131,12 +131,18 @@ fn run_all(parsed: &ParseResult) -> Vec<Diagnostic> {
         diags.extend(doc001_missing_docs::check(item));
         diags.extend(doc002_missing_errors_section::check(item));
         diags.extend(doc003_vague_errors::check(item));
-        diags.extend(doc004_missing_arguments::check(item));
+        if !item.has_simple_body {
+            diags.extend(doc004_missing_arguments::check(item));
+        }
+
         diags.extend(doc005_undocumented_param::check(item));
         diags.extend(doc006_placeholder::check(item));
         diags.extend(doc008_error_variant_order::check(item, &enums));
         diags.extend(doc010_section_order::check(item));
-        diags.extend(doc011_missing_returns::check(item));
+        if !item.has_simple_body {
+            diags.extend(doc011_missing_returns::check(item));
+        }
+
         diags.extend(test001_test_naming::check(item));
         diags.extend(test002_test_summary::check(item));
     }
@@ -281,7 +287,8 @@ pub struct S;
 impl S {
     /// docs for a
     pub fn a(&self, x: u32) -> u32 {
-        x
+        let n = x.saturating_add(1);
+        n.min(100)
     }
 
     pub fn b(&self) -> std::io::Result<()> {

@@ -31,7 +31,17 @@ fn doc004_and_doc005_check_param_tags_against_real_parameters() {
         "    public C(string seed) { }\n",
         "\n",
         "    /// <summary>Untagged indexer.</summary>\n",
-        "    public int this[string key] => 0;\n",
+        r#"    public int this[string key] {
+        get => items[int.Parse(key)];
+        set {
+            int i = int.Parse(key);
+            items[i] = value;
+        }
+    }
+    private int[] items = new int[4];
+    /// <summary>Gets the item at a zero-based index.</summary>
+    public int this[byte i] => items[i];
+"#,
         "}\n",
     );
     let parsed = parse(source);

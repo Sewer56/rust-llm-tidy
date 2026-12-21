@@ -7,25 +7,23 @@
 
 Use `<returns>` for non-private methods that return a value.
 
-Example (before):
-
-```csharp
-public interface IViewport
-{
-    /// <summary>Measures the viewport.</summary>
-    int Width();
-}
+```diff
+ public interface IViewport
+ {
+     /// <summary>Measures the viewport.</summary>
++    /// <returns>The width in CSS pixels.</returns>
+     int Width();
+ }
 ```
 
-After:
+You can omit `<returns>` when the body has one line of code or one
+top-level statement or expression.
+This whole `=>` body is one expression:
 
 ```csharp
-public interface IViewport
-{
-    /// <summary>Measures the viewport.</summary>
-    /// <returns>The width in CSS pixels.</returns>
-    int Width();
-}
+/// <summary>Checks whether the index is in range.</summary>
+public bool HasIndex(int i) =>
+    i >= 0 && i < names.Length;
 ```
 
 Why: An `int` doesn't tell callers whether a width is in pixels or inches.

@@ -10,6 +10,7 @@ pub use csharp::CanThrowIndex;
 use python::PythonBackend;
 pub use rust::RustBackend;
 
+pub(crate) mod body;
 pub(crate) mod csharp;
 pub(crate) mod python;
 pub(crate) mod registry;

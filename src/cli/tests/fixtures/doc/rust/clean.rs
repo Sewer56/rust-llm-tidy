@@ -11,6 +11,21 @@ pub struct Config {
     pub port: u16,
 }
 
+impl Config {
+    /// Sets the port and returns the updated configuration.
+    pub fn with_port(mut self, port: u16) -> Self {
+        self.port = port; self
+    }
+}
+
+/// Uses port 80 if the requested port is zero.
+pub fn http_port(port: u16) -> u16 {
+    match port {
+        0 => 80,
+        n => n,
+    }
+}
+
 /// A fully documented enum.
 pub enum Status {
     /// Idle state.
