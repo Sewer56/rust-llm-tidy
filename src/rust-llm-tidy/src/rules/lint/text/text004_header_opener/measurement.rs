@@ -218,7 +218,7 @@ mod tests {
             assert!(
                 found[0]
                     .message
-                    .starts_with("opener paragraph is 161 chars long;")
+                    .starts_with("Opening paragraph has 161 characters;")
             );
             assert!(
                 found[0]
@@ -273,7 +273,7 @@ mod tests {
         assert!(
             found[0]
                 .message
-                .starts_with("opener paragraph has 3 sentences;")
+                .starts_with("Opening text has 3 sentences;")
         );
         assert!(!found[0].message.contains("Put links on a separate line."));
     }
@@ -297,19 +297,23 @@ mod tests {
         assert!(
             paragraphs[0]
                 .message
-                .starts_with("paragraph is 347 chars long.")
+                .starts_with("paragraph has 347 characters; limit: 240.")
         );
         let lines = codes(&diags, CODE_LINE_LENGTH);
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].line, 1);
-        assert!(lines[0].message.starts_with("line is 129 chars long."));
+        assert!(
+            lines[0]
+                .message
+                .starts_with("line has 129 characters; limit: 80.")
+        );
         let sentences = codes(&diags, CODE_SENTENCE_LENGTH);
         assert_eq!(sentences.len(), 1);
         assert_eq!(sentences[0].line, 1);
         assert!(
             sentences[0]
                 .message
-                .starts_with("sentence is 27 words long.")
+                .starts_with("sentence has 27 words; limit: 25.")
         );
     }
 }

@@ -4,10 +4,9 @@
 
 <!-- guidance -->
 
-Name the error and say when it occurs.
-An empty `# Errors` section or one without `::` triggers a warning.
+Name the errors in `# Errors` and say when each can happen.
 
-Before:
+Example (before):
 
 ```rust
 /// Loads the application mode.
@@ -38,14 +37,13 @@ pub fn load() -> Result<String, std::env::VarError> {
 }
 ```
 
-Why: Concrete error names help readers connect failure conditions to handling
-code.
+Why: Callers can match on a named error and decide what to do next.
 
 Suggestions:
-- Document each error the implementation can return and its specific trigger.
-- Use variant paths where they exist.
-- If the error type has no variants or the function cannot fail, document that
-  contract.
-- Do not invent variants or change behavior to silence this warning.
+- List each possible variant by its path, like `VarError::NotPresent`.
+- If the type has no variants, name the type and explain what went wrong.
+- If the function can't fail, say so even if the warning stays.
 
 <!-- /guidance -->
+
+The check warns if `# Errors` is empty or contains no `::` path.

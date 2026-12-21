@@ -1,40 +1,45 @@
-# MOD004 - sole-caller namespace placement
+# MOD004 - Keep code close to where it's used
 
 **Hint** · Reports on all lines by default
 
 <!-- guidance -->
 
-If only `App.Web` uses `App.Storage`, consider `App.Web.Storage`.
-Calls from `App.Web.Pages` count toward `App.Web`, regardless of folders.
+If only one feature uses a namespace, consider moving it into that feature.
 
-```csharp
-namespace App.Web
-{
-    using App.Storage;
+Example: Only the reports feature uses the CSV writer.
 
-    class Site { Store store; }
-}
+```text
+Before                    After
+App/                      App/
+├── Reports/              └── Reports/
+│   └── Report.cs             ├── Report.cs
+└── Csv/                      └── Csv/
+    └── CsvWriter.cs              └── CsvWriter.cs
 ```
 
-Why:
-- Nesting code under its caller makes call flow easier to follow.
+Why: Related code is easier to find when it's kept together.
 
 Suggestions:
-- Match folders to the namespace. Update references; preserve behavior and
-  public APIs.
-- Keep the current layout if it better supports reuse or readability.
+- Leave shared code in place, and avoid moves that break a public API.
+- Move the files into the feature's folder.
+- Update the namespace declarations and `using` directives.
 
 <!-- /guidance -->
 
-See [Project limits] before moving a namespace.
+In the example, rename `App.Csv` to `App.Reports.Csv` in `CsvWriter.cs`
+and update `Report.cs` to use `using App.Reports.Csv;`.
+
+See [Project limits] for uses the lint can miss.
 
 For Rust modules, see [MOD004 for Rust].
 
 ## Project limits
 
-C# counts namespaces in the nearest `.csproj` and its project references.
+The lint checks the nearest `.csproj` and the projects it references.
 Unrelated projects can share namespace names without affecting each other.
 
+- `App.Reports` and `App.Reports.Monthly` count as one feature here.
+- If `App.Billing` also uses `App.Csv`, there's no hint.
 - Calls from `[Test]`, `[TestMethod]`, `[Fact]` or `[Theory]` members don't
   count.
   Other tests may count.

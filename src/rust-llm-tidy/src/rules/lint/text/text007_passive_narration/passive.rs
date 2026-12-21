@@ -212,7 +212,7 @@ mod tests {
             assert!(
                 found[0]
                     .message
-                    .starts_with(&format!("passive construction: `{pair}`.")),
+                    .starts_with(&format!("Possible passive voice: `{pair}`.")),
                 "{}",
                 found[0].message
             );
@@ -255,7 +255,7 @@ mod tests {
             assert!(
                 action_findings[0]
                     .message
-                    .starts_with("passive construction:")
+                    .starts_with("Possible passive voice:")
             );
         }
     }
@@ -276,7 +276,7 @@ mod tests {
         assert!(
             found[0]
                 .message
-                .starts_with("passive construction: `was written`.")
+                .starts_with("Possible passive voice: `was written`.")
         );
     }
 
@@ -288,7 +288,7 @@ mod tests {
         assert!(
             found[0]
                 .message
-                .starts_with("passive construction: `were returned`.")
+                .starts_with("Possible passive voice: `were returned`.")
         );
     }
 }

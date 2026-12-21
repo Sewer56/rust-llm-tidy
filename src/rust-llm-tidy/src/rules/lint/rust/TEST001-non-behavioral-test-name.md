@@ -4,9 +4,10 @@
 
 <!-- guidance -->
 
-Name the behavior instead of using `test`, `test_*`, `case_*` or `test1`.
+Name the test after the behavior you expect.
+Avoid names like `test`, `test_*`, `case_*` and `test1`.
 
-Before:
+Example (before):
 
 ```rust
 #[test]
@@ -26,7 +27,7 @@ After:
 
 ```rust
 #[test]
-fn parse_accepts_leading_zeroes() {
+fn parse_should_accept_leading_zeroes() {
     // Arrange
     let input = "008";
 
@@ -38,13 +39,11 @@ fn parse_accepts_leading_zeroes() {
 }
 ```
 
-Why: Behavioral names help readers understand a test's claim without opening
-its body.
+Why: A failure like `test_parse` doesn't tell you which input broke the parser.
 
 Suggestions:
-- Rename it to describe the behavior asserted, using
-  `subject_should_expectation`.
-- Add `_when_condition` only for conditional or edge behavior.
+- Name what you test and what should happen.
+- Add the condition if it matters, like `leading_zeroes`.
 
 <!-- /guidance -->
 

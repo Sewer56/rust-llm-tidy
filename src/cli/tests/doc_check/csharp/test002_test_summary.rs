@@ -74,12 +74,9 @@ fn test002_json_record_carries_the_documented_fields() {
         let guidance = rec["guidance"].as_str().unwrap();
         assert!(guidance.contains("Explain the requirement"));
         assert!(guidance.contains("Arrange, Act, Assert"));
-        let message = rec["message"].as_str().expect("message is a string");
-        assert!(
-            message.starts_with("test method `")
-                && message.contains("is missing a short explanatory comment above its attributes.")
-                && !message.contains('\n'),
-            "unexpected message:\n{message}"
+        assert_eq!(
+            rec["message"],
+            "Add a short comment directly above the test attributes."
         );
     }
 }

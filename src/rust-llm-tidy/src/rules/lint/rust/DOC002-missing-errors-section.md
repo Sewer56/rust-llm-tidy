@@ -4,9 +4,9 @@
 
 <!-- guidance -->
 
-For a `pub fn` returning `Result`, add `# Errors` and explain when it fails.
+Add `# Errors` to a `pub fn` that returns `Result`.
 
-Before:
+Example (before):
 
 ```rust
 /// Loads the configuration.
@@ -27,18 +27,17 @@ After:
 /// The contents of `config.toml`.
 ///
 /// # Errors
-/// [`std::io::Error`] if reading the file as UTF-8 fails.
+/// [`std::io::Error`] if the file is missing, unreadable or not valid UTF-8.
 pub fn load() -> std::io::Result<String> {
     std::fs::read_to_string("config.toml")
 }
 ```
 
-Why: Readers need to understand possible failures and when they occur.
+Why: Callers need to know what can go wrong and how to handle it.
 
 Suggestions:
-- Add a `# Errors` section describing each error the implementation can return
-  and its specific trigger.
-- If it cannot return an error, say so.
-- Do not invent errors or change behavior to satisfy this lint.
+- List each error, including those the function passes on with `?`.
+- Say what causes each one.
+- If the function can't fail, say so rather than making up an error.
 
 <!-- /guidance -->

@@ -44,7 +44,7 @@ See [lints for C#] for XML docs and [text lints] for other file types.
 | [MOD001]  | Warning            | File over 500 lines by default                      |
 | [MOD002]  | Error              | Function-local `use` without its own `#[cfg]`       |
 | [MOD003]  | Hint               | Full namespace where a shorter path may work        |
-| [MOD004]  | Hint               | Module or namespace with one caller                 |
+| [MOD004]  | Hint               | Keep code close to where it's used                  |
 | [MOD005]  | Hint               | Directory containing only `mod.rs`                  |
 | [LEN001]  | Hint               | Rust function over 100 body lines by default        |
 | [SYM]     | Configurable       | Text or symbol match (default: reminder)            |
@@ -124,7 +124,7 @@ rust-llm-tidy --checks-only --include DOC001 --json src/lib.rs
     "line": 1,
     "severity": "error",
     "code": "DOC001",
-    "message": "non-private item is missing a doc comment.",
+    "message": "Add a doc comment explaining what this item does.",
     "guidance": "Document non-private items...",
     "item_kind": "fn",
     "item_name": "load",

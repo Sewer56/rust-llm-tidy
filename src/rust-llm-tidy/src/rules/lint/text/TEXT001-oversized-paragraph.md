@@ -4,44 +4,42 @@
 
 <!-- guidance -->
 
-Paragraphs over 240 characters fail the check.
-Bullets over the same limit only warn, and each nested bullet counts separately.
+Keep paragraphs and bullets to 240 characters or fewer.
 
-Before:
+Example (before):
 
 ```rust
-/// Loads the configured data from disk, parses it, validates every field
-/// against the schema, resolves relative paths against the config
-/// directory, retries transient failures with bounded backoff, and logs a
-/// one-line summary when the load settles.
-pub fn load() {}
+/// Reads settings from disk and checks each field against the schema.
+/// The loader looks up relative paths from the folder that contains the
+/// config file.
+/// If the disk is busy, it retries up to three times.
+/// It logs a short summary after the last attempt.
+pub fn load() { /* implementation omitted */ }
 ```
 
 After:
 
 ```rust
-/// Loads the configured data from disk and parses it.
+/// Reads settings from disk and checks each field against the schema.
 ///
-/// - Validates every field against the schema.
-/// - Resolves relative paths against the config directory.
-/// - Retries transient failures with bounded backoff.
-/// - Logs a one-line summary when the load settles.
-pub fn load() {}
+/// - Looks up relative paths from the folder that contains the config file.
+/// - Retries up to three times if the disk is busy.
+/// - Logs a short summary after the last attempt.
+pub fn load() { /* implementation omitted */ }
 ```
 
-Why: Dense paragraphs make it harder to find an idea and keep its context in
-mind.
+Why: A key detail can get lost in a long paragraph.
 
 Suggestions:
-- Split it at the nearest idea change with a blank line.
-- Keep each paragraph to 240 chars or fewer.
-- Convert list-like paragraphs into bullets.
-- Split distinct facts or actions into separate bullets.
-- Aim for one fact or checkable action per bullet, ideally at most 160 chars.
-- Move supporting remarks into their own sections; preserve necessary
-  information, contracts, and code identifiers.
+- Leave a blank line where the topic changes.
+- For a list, give each fact or step its own bullet.
+- Keep conditions with the steps they apply to.
 
 <!-- /guidance -->
+
+Long paragraphs trigger errors.
+Long bullets only trigger warnings.
+Each nested bullet counts separately.
 
 Code blocks, tables, headings, signatures and link definitions end the
 paragraph without adding to its length.

@@ -23,7 +23,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         CODE_VAGUE_ERRORS,
         "vague `<exception>` tag",
         include_str!("DOC003-vague-exception-tag.md"),
-        "`<exception>` doc tags name no concrete exception type (`cref`).".to_string(),
+        "Use `cref` to name the exception type in `<exception>`.".to_string(),
     )]
 }
 
@@ -50,7 +50,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            "`<exception>` doc tags name no concrete exception type (`cref`)."
+            "Use `cref` to name the exception type in `<exception>`."
         );
     }
 }

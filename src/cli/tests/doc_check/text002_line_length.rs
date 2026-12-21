@@ -35,7 +35,7 @@ fn md_long_prose_before_trailing_url_warns_text002() {
         "prose over the limit must still warn, got:\n{stderr}"
     );
     assert!(
-        stderr.contains("line is 81 chars long."),
+        stderr.contains("line has 81 characters; limit: 80."),
         "the reported length must exclude the trailing URL, got:\n{stderr}"
     );
 }
@@ -103,12 +103,12 @@ fn report_should_share_examples_without_losing_measurements() {
     assert_eq!(findings.len(), 2);
     let guidance = findings[0]["guidance"].as_str().unwrap();
     assert_eq!(findings[1]["guidance"], guidance);
-    assert!(guidance.contains("Before:"));
+    assert!(guidance.contains("Example (before):"));
     assert!(guidance.contains("After:"));
     assert_eq!(stderr.matches(guidance).count(), 1);
     assert!(stderr.contains("## long line (2)"));
-    assert_eq!(findings[0]["message"], "line is 81 chars long.");
-    assert_eq!(findings[1]["message"], "line is 87 chars long.");
-    assert!(stderr.contains(":1: warning[TEXT002]: line is 81 chars long. (file)"));
-    assert!(stderr.contains(":2: warning[TEXT002]: line is 87 chars long. (file)"));
+    assert_eq!(findings[0]["message"], "line has 81 characters; limit: 80.");
+    assert_eq!(findings[1]["message"], "line has 87 characters; limit: 80.");
+    assert!(stderr.contains(":1: warning[TEXT002]: line has 81 characters; limit: 80. (file)"));
+    assert!(stderr.contains(":2: warning[TEXT002]: line has 87 characters; limit: 80. (file)"));
 }

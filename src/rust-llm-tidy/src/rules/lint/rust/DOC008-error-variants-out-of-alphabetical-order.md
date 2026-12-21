@@ -4,10 +4,10 @@
 
 <!-- guidance -->
 
-Sort links to error variants in `# Errors` by name, respecting case.
-Keep the enum itself in its original order.
+Sort the links in `# Errors` by variant name.
+The order is case-sensitive.
 
-Before:
+Example (before):
 
 ```rust
 /// Checks the input length.
@@ -53,12 +53,11 @@ pub fn check(len: usize) -> Result<(), Error> {
 pub enum Error { TooLong, Empty }
 ```
 
-Why: Alphabetical entries help readers locate a known error variant.
+Why: Alphabetical order makes a specific error easier to find.
 
 Suggestions:
-- Reorder the documented entries by variant name, keeping each trigger with
-  its variant.
-- Do not reorder the enum or change error behavior.
+- Move each error with the text that explains it.
+- Leave the enum itself in its original order.
 
 <!-- /guidance -->
 

@@ -4,10 +4,9 @@
 
 <!-- guidance -->
 
-Replace `TODO`, `FIXME` and `TBD` with the missing detail, even in private
-members' docs.
+Replace `TODO`, `FIXME` and `TBD` in docs with the missing information.
 
-Before:
+Example (before):
 
 ```csharp
 public class Loader
@@ -27,10 +26,10 @@ public class Loader
 }
 ```
 
-Why: Placeholders leave readers without an explanation of current behavior.
+Why: A `TODO` doesn't tell readers how the code works.
 
 Suggestions:
-- Replace the placeholder with an accurate description of the existing
-  contract.
+- Check the code before describing what it does.
+- Include any units, defaults or limits that matter to callers.
 
 <!-- /guidance -->

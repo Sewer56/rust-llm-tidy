@@ -1,60 +1,64 @@
-# TEXT008 - dense bullet list
+# TEXT008 - long bullet list
 
 **Warning** · Reports on all lines by default
 
 <!-- guidance -->
 
-A bullet list over 10 lines triggers one warning at the start of the list.
-Wrapped lines and nested bullets count.
+Keep bullet lists to 10 lines or fewer.
+Wrapped lines and nested bullets count, too.
 
-Before: six bullets take 12 lines.
+For example, a list of 6 bullets takes up 12 lines if each bullet spans 2 lines.
 
-```markdown
-- Resolve configuration paths relative to the config file so scheduled
-  jobs use the same inputs as local runs.
-- Report unknown fields with source locations so users can correct
-  typos before deployment.
-- Retry connections with bounded backoff until the deadline so an
-  unavailable service can't block shutdown.
-- Keep upload checkpoints so the next attempt resumes from the last
-  confirmed chunk.
-- Show completed bytes and the remaining file count to distinguish slow
-  transfers from stalled ones.
-- Include the affected file and a recovery action in error reports so
-  operators know what to try next.
-```
-
-After: group related steps under headings.
+Before:
 
 ```markdown
-### Configuration
-
-- Resolve paths relative to the config file for consistent scheduled runs.
-- Report unknown fields with source locations to help correct typos.
-
-### Transfers
-
-- Retry connections with bounded backoff until the deadline.
-- Resume failed uploads from the last confirmed chunk.
-
-### Diagnostics
-
-- Show completed bytes and remaining files to identify stalled transfers.
-- Include the affected file and a recovery action in error reports.
+- Install the application.
+- Create a configuration file.
+- Choose a download folder.
+- Sign in to your account.
+- Start a download.
+- Pause a download.
+- Resume a download.
+- Cancel a download.
+- Check for updates.
+- Change your password.
+- Sign out.
 ```
 
-Why: Long bullet lists make related facts harder to locate, especially when
-items wrap across lines.
+After:
+
+```markdown
+### Setup
+
+- Install the application.
+- Create a configuration file.
+- Choose a download folder.
+- Sign in to your account.
+
+### Downloads
+
+- Start a download.
+- Pause a download.
+- Resume a download.
+- Cancel a download.
+
+### Account and maintenance
+
+- Check for updates.
+- Change your password.
+- Sign out.
+```
+
+Why: Short lists are easier to scan.
+Headings help readers find what they need.
 
 Suggestions:
-- Group related bullets under subheadings; use a table only for comparable
-  fields.
-- Shorten wording where possible; do not join wrapped lines just to meet the
-  budget.
-- Preserve necessary information, contracts, code identifiers, and list
-  hierarchy.
+- Split long lists into smaller groups under headings.
+- Use a table when comparing items.
+- Remove repeated words without losing important details.
 
 <!-- /guidance -->
 
+The check warns once at the start of each long list.
 Blank lines and tables neither count nor end a list.
 Plain text, headings, code blocks and numbered lists reset the count.

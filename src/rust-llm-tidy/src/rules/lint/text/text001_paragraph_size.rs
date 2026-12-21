@@ -24,7 +24,10 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
             title: Some("oversized paragraph".into()),
             severity,
             code: CODE_PARAGRAPH_SIZE,
-            message: format!("{kind} is {} chars long.", para.size),
+            message: format!(
+                "{kind} has {} characters; limit: {PARAGRAPH_LIMIT}.",
+                para.size
+            ),
             guidance: Some(guidance(include_str!("TEXT001-oversized-paragraph.md")).into()),
             line: para.first_line,
             item_kind: "file".into(),
@@ -64,11 +67,11 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].severity, Severity::Error);
         assert_eq!(found[0].line, 1);
-        assert!(found[0].message.starts_with("paragraph is "));
-        assert!(found[0].message.ends_with("chars long."));
+        assert!(found[0].message.starts_with("paragraph has "));
+        assert!(found[0].message.ends_with("characters; limit: 240."));
         let advice = found[0].guidance.as_deref().unwrap();
-        assert!(advice.contains("Split it at the nearest idea change"));
-        assert!(advice.contains(&format!("{PARAGRAPH_LIMIT} chars or fewer")));
+        assert!(advice.contains("blank line where the topic changes"));
+        assert!(advice.contains(&format!("{PARAGRAPH_LIMIT} characters or fewer")));
     }
 
     // Paragraph at or under the limit is silent.
@@ -111,8 +114,7 @@ mod tests {
         assert_eq!(found[0].line, 3);
     }
 
-    // Over-limit bullet -> TEXT001 Warning only, with shortening guidance and
-    // the 160-char recommendation.
+    // Long bullets get a warning with advice on splitting steps.
     #[test]
     fn text_checks_should_preserve_information_when_shortening_bullet() {
         let bullet = "- ".to_string() + &"word ".repeat(60);
@@ -124,11 +126,11 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].severity, Severity::Warning);
         assert_eq!(found[0].line, 1);
-        assert!(found[0].message.starts_with("bullet is "));
-        assert!(found[0].message.ends_with("chars long."));
+        assert!(found[0].message.starts_with("bullet has "));
+        assert!(found[0].message.ends_with("characters; limit: 240."));
         let advice = found[0].guidance.as_deref().unwrap();
-        assert!(advice.contains("Split distinct facts or actions"));
-        assert!(advice.contains(&format!("{PARAGRAPH_LIMIT} chars or fewer")));
+        assert!(advice.contains("give each fact or step its own bullet"));
+        assert!(advice.contains(&format!("{PARAGRAPH_LIMIT} characters or fewer")));
     }
 
     // Bullet within the limit is silent.

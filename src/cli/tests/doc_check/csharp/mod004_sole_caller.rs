@@ -1,4 +1,4 @@
-//! MOD004 sole-caller namespace placement over cross-file C# fixtures.
+//! MOD004 hints for C# namespaces across files and projects.
 //!
 //! MOD004 measures namespace references across the project closure.
 //! Cross-file tests spawn the CLI binary directly on the fixture
@@ -30,22 +30,28 @@ fn csharp_mod004_should_flag_each_project_when_two_projects_share_a_namespace() 
         "hints never fail the run:\n{stderr}"
     );
     assert_eq!(stderr.matches("hint[MOD004]").count(), 2, "{stderr}");
+    assert_eq!(
+        stderr
+            .matches("If only one feature uses a namespace")
+            .count(),
+        1,
+        "{stderr}"
+    );
     assert!(
         stderr.contains(
-            "p1/Caller.cs:7: hint[MOD004]: namespace `App.Core` is referenced only by `App.Run` (1 reference)."
+            "p1/Caller.cs:7: hint[MOD004]: Only `App.Run` uses `App.Core` (1 reference)."
         ),
         "{stderr}"
     );
     assert!(
         stderr.contains(
-            "p2/Caller.cs:7: hint[MOD004]: namespace `App.Core` is referenced only by `App.Web` (1 reference)."
+            "p2/Caller.cs:7: hint[MOD004]: Only `App.Web` uses `App.Core` (1 reference)."
         ),
         "{stderr}"
     );
 }
 
-/// Project-scope and explicit-pair inputs report the same sole-caller
-/// hint, anchored at the caller's file.
+/// Checking one file or both files puts the hint at the same line.
 #[test]
 fn csharp_mod004_should_flag_sole_caller_namespace_from_single_or_multiple_inputs() {
     let root = manifest_dir().join("tests/fixtures/doc/csharp/mod004_cross_file");
@@ -70,7 +76,9 @@ fn csharp_mod004_should_flag_sole_caller_namespace_from_single_or_multiple_input
         );
         assert_eq!(stderr.matches("hint[MOD004]").count(), 1, "{stderr}");
         assert!(
-            stderr.contains("Caller.cs:7: hint[MOD004]: namespace `App.Core` is referenced only by `App.Run` (1 reference)."),
+            stderr.contains(
+                "Caller.cs:7: hint[MOD004]: Only `App.Run` uses `App.Core` (1 reference)."
+            ),
             "{stderr}"
         );
         assert!(stderr.contains("(namespace `Core`)"), "{stderr}");

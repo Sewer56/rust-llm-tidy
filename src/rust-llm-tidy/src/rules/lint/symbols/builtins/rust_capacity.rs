@@ -16,60 +16,60 @@ const REMINDERS: &[(&str, &str)] = &[
         "Vec::new",
         concat!(
             "`Vec::new()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly reallocate as it grows.\n\n",
+            "Why: The vector may need several allocations as it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected element count is known, use `Vec::with_capacity(count)`.\n",
-            "- Keep `Vec::new()` when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the item count, try `Vec::with_capacity(count)`.\n",
+            "- Otherwise, keep `Vec::new()`. Guessing too high wastes memory."
         ),
     ),
     (
         "String::new",
         concat!(
             "`String::new()` starts with zero capacity.\n\n",
-            "Why: appending text afterwards can repeatedly reallocate as it grows.\n\n",
+            "Why: The string may need several allocations as you add text.\n\n",
             "Suggestions:\n",
-            "- If the expected byte length is known, use `String::with_capacity(len)`.\n",
-            "- Keep `String::new()` when the final length is unknown; a wrong guess wastes memory."
+            "- If you know the length in bytes, try `String::with_capacity(len)`.\n",
+            "- Otherwise, keep `String::new()`. Guessing too high wastes memory."
         ),
     ),
     (
         "VecDeque::new",
         concat!(
             "`VecDeque::new()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly reallocate as it grows.\n\n",
+            "Why: The queue may need several allocations as it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected element count is known, use `VecDeque::with_capacity(count)`.\n",
-            "- Keep `VecDeque::new()` when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the item count, try `VecDeque::with_capacity(count)`.\n",
+            "- Otherwise, keep `VecDeque::new()`. Guessing too high wastes memory."
         ),
     ),
     (
         "BinaryHeap::new",
         concat!(
             "`BinaryHeap::new()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly reallocate as it grows.\n\n",
+            "Why: The heap may need several allocations as it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected element count is known, use `BinaryHeap::with_capacity(count)`.\n",
-            "- Keep `BinaryHeap::new()` when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the item count, try `BinaryHeap::with_capacity(count)`.\n",
+            "- Otherwise, keep `BinaryHeap::new()`. Guessing too high wastes memory."
         ),
     ),
     (
         "HashMap::new",
         concat!(
             "`HashMap::new()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly rehash and reallocate as it grows.\n\n",
+            "Why: The map may need to rehash its keys each time it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected entry count is known, use `HashMap::with_capacity(count)`.\n",
-            "- Keep `HashMap::new()` when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the number of keys, try `HashMap::with_capacity(count)`.\n",
+            "- Otherwise, keep `HashMap::new()`. Guessing too high wastes memory."
         ),
     ),
     (
         "HashSet::new",
         concat!(
             "`HashSet::new()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly rehash and reallocate as it grows.\n\n",
+            "Why: The set may need to rehash its items each time it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected element count is known, use `HashSet::with_capacity(count)`.\n",
-            "- Keep `HashSet::new()` when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the number of unique items, try `HashSet::with_capacity(count)`.\n",
+            "- Otherwise, keep `HashSet::new()`. Guessing too high wastes memory."
         ),
     ),
 ];

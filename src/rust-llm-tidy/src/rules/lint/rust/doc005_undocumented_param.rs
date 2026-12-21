@@ -44,7 +44,7 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         code: CODE_UNDOCUMENTED_PARAM,
         guidance: Some(guidance(include_str!("DOC005-undocumented-parameter.md")).into()),
         message: format!(
-            "parameter(s) not documented in the `# Arguments` section: `{}`.",
+            "Missing from `# Arguments`: `{}`.",
             undocumented.join("`, `")
         ),
         line: item.start_line(),
@@ -71,10 +71,7 @@ mod tests {
 
         assert_eq!(diags.len(), 1);
         assert_eq!(diags[0].code, CODE_UNDOCUMENTED_PARAM);
-        assert_eq!(
-            diags[0].message,
-            "parameter(s) not documented in the `# Arguments` section: `fmt`."
-        );
+        assert_eq!(diags[0].message, "Missing from `# Arguments`: `fmt`.");
     }
 
     // Param name that only appears as a substring (name in filename) -> warning.

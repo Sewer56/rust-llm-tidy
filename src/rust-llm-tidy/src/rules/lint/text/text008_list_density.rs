@@ -60,7 +60,7 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
 /// Report an over-budget list with shortening and grouping guidance.
 fn list_diagnostic(line: usize) -> Diagnostic {
     Diagnostic {
-        title: Some("dense bullet list".into()),
+        title: Some("long bullet list".into()),
         severity: Severity::Warning,
         code: CODE_TEXT008,
         message: format!("bullet list spans more than {LIST_LINE_LIMIT} lines."),
@@ -175,7 +175,7 @@ mod tests {
         assert_eq!(found[0].line, 3);
         assert_eq!(found[0].item_kind, "file");
         assert_eq!(found[0].item_name, None);
-        assert_eq!(found[0].title(), "dense bullet list");
+        assert_eq!(found[0].title(), "long bullet list");
         assert_eq!(
             found[0].message,
             format!("bullet list spans more than {LIST_LINE_LIMIT} lines.")
@@ -185,7 +185,7 @@ mod tests {
                 .guidance
                 .as_deref()
                 .unwrap()
-                .contains("Group related bullets under subheadings")
+                .contains("Split long lists into smaller groups under headings")
         );
     }
 }

@@ -414,7 +414,9 @@ mod tests {
         assert_eq!(found[0].line, 2);
         assert_eq!(found[0].severity, Severity::Warning);
         assert!(
-            found[0].message.starts_with("line is 81 chars long."),
+            found[0]
+                .message
+                .starts_with("line has 81 characters; limit: 80."),
             "the `*` continuation must not count: {}",
             found[0].message
         );
@@ -466,7 +468,9 @@ mod tests {
         assert_eq!(found[0].line, 1);
         assert_eq!(found[0].severity, Severity::Warning);
         assert!(
-            found[0].message.starts_with("line is 81 chars long."),
+            found[0]
+                .message
+                .starts_with("line has 81 characters; limit: 80."),
             "the leading space must not count: {}",
             found[0].message
         );
@@ -545,7 +549,9 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 1);
         assert!(
-            found[0].message.starts_with("line is 81 chars long."),
+            found[0]
+                .message
+                .starts_with("line has 81 characters; limit: 80."),
             "the tail fragment must measure in full: {}",
             found[0].message
         );

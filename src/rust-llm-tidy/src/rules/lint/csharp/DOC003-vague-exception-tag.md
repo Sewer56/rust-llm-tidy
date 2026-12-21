@@ -4,21 +4,19 @@
 
 <!-- guidance -->
 
-The check warns if every `<exception>` tag omits `cref` or leaves it blank.
+Name the exception type in the `cref` attribute of each `<exception>` tag.
 
-Before:
+Example (before):
 
 ```csharp
-public class Loader
+class Guard
 {
-    /// <summary>Loads a setting.</summary>
-    /// <param name="key">Setting name.</param>
-    /// <returns>"default" for "mode".</returns>
+    /// <summary>Checks a setting name.</summary>
+    /// <param name="key">Name to check.</param>
     /// <exception>Unknown key.</exception>
-    public string Load(string key)
+    public void Check(string key)
     {
         if (key != "mode") throw new ArgumentException("Unknown key");
-        return "default";
     }
 }
 ```
@@ -26,31 +24,29 @@ public class Loader
 After:
 
 ```csharp
-public class Loader
+class Guard
 {
-    /// <summary>Loads a setting.</summary>
-    /// <param name="key">Setting name.</param>
-    /// <returns>"default" for "mode".</returns>
-    /// <exception cref="ArgumentException">Unknown key.</exception>
-    public string Load(string key)
+    /// <summary>Checks a setting name.</summary>
+    /// <param name="key">Name to check.</param>
+    /// <exception cref="ArgumentException">The key isn't "mode".</exception>
+    public void Check(string key)
     {
         if (key != "mode") throw new ArgumentException("Unknown key");
-        return "default";
     }
 }
 ```
 
-Why: Concrete exception types help readers connect failure conditions to
-handling code.
+Why: Callers need the type to catch the right exception.
 
 Suggestions:
-- Verify the member and its calls.
-- Set each `cref` to the actual exception type that can escape.
-- Describe the specific condition that causes each exception.
-- Do not invent exceptions or change behavior to satisfy this lint.
+- Check which exceptions can reach the caller.
+- Set `cref` to the exception type, such as `ArgumentException`.
+- Explain when the code throws it.
 
 <!-- /guidance -->
 
+For a member that can throw, DOC003 warns only if it has at least one
+`<exception>` tag and none has a nonblank `cref`.
 See [throw detection limits].
 
 [throw detection limits]: DOC002-missing-exception-tag.md#remarks

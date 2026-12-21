@@ -4,9 +4,9 @@
 
 <!-- guidance -->
 
-Replace whole-word `TODO`, `FIXME` and `TBD` markers with the missing detail.
+Replace `TODO`, `FIXME` and `TBD` in docs with the missing information.
 
-Before:
+Example (before):
 
 ```rust
 /// TODO: document the default.
@@ -20,10 +20,12 @@ After:
 pub const TIMEOUT_SECONDS: u32 = 30;
 ```
 
-Why: Placeholders leave readers without an explanation of current behavior.
+Why: A `TODO` doesn't tell readers how the code works.
 
 Suggestions:
-- Replace it with documentation of the implemented behavior, not a promise of
-  future behavior.
+- Check the code before describing what it does.
+- Include any units, defaults or limits that matter to callers.
 
 <!-- /guidance -->
+
+Only whole words count.

@@ -24,7 +24,7 @@ See [reporting scope] for changed lines and [all codes] for severity levels.
 | [TEST001] | Warning            | Test name that doesn't describe behavior     |
 | [TEST002] | Reminder           | Missing test summary above the attributes    |
 | [MOD003]  | Hint               | Full namespace where a shorter path may work |
-| [MOD004]  | Hint               | Namespace with one caller                    |
+| [MOD004]  | Hint               | Keep code close to where it's used           |
 | [SYM]     | Configurable       | Text or symbol match (default: reminder)     |
 
 For readability checks, see [XML doc text].
@@ -82,9 +82,9 @@ Keep tags in [DOC010] order, with `<returns>` before `<exception>`.
 The CLI also shows the guidance for each group. Here are just the locations:
 
 ```text
-Loader.cs:1: error[DOC001]: non-private item is missing a doc comment. (class `Loader`)
-Loader.cs:3: error[DOC002]: member that can throw is missing an `<exception>` doc tag. (fn `Load`)
-Loader.cs:3: warning[DOC004]: member with parameters is missing `<param>` doc tags. (fn `Load`)
+Loader.cs:1: error[DOC001]: Add a doc comment explaining what this item does. (class `Loader`)
+Loader.cs:3: error[DOC002]: Add an `<exception>` tag for each exception callers can catch. (fn `Load`)
+Loader.cs:3: warning[DOC004]: Add a `<param>` tag for each parameter. (fn `Load`)
 Loader.cs:3: warning[DOC011]: Method returns a value but has no `<returns>` tag. (fn `Load`)
 Error: found 2 error(s)
 ```

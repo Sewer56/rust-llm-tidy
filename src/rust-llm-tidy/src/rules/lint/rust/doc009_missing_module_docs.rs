@@ -51,7 +51,7 @@ pub(super) fn check(parsed: &ParseResult) -> Vec<Diagnostic> {
         title: Some("module file without top-level docs".into()),
         severity: Severity::Error,
         code: CODE_MISSING_MODULE_DOCS,
-        message: "module file is missing `//!` module docs.".into(),
+        message: "Add `//!` module docs before the first item.".into(),
         guidance: Some(header_guidance().into()),
         line: 1,
         item_kind: "file".to_string(),
@@ -85,7 +85,7 @@ mod tests {
         assert_eq!(diags[0].item_name, None);
         assert_eq!(
             diags[0].message,
-            "module file is missing `//!` module docs."
+            "Add `//!` module docs before the first item."
         );
         assert!(
             diags[0]

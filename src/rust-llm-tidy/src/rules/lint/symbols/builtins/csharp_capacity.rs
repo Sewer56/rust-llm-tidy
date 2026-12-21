@@ -16,100 +16,100 @@ const REMINDERS: &[(&str, &str)] = &[
         "List::new",
         concat!(
             "`new List<T>()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly resize the underlying array.\n\n",
+            "Why: The list may copy its items several times as it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected element count is known, use the `List` constructor that accepts a capacity.\n",
-            "- Keep the parameterless constructor when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the item count, try `new List<T>(count)`.\n",
+            "- Otherwise, keep `new List<T>()`. Guessing too high wastes memory."
         ),
     ),
     (
         "Dictionary::new",
         concat!(
             "`new Dictionary<K, V>()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly resize and rehash the underlying storage.\n\n",
+            "Why: The dictionary may move its entries each time it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected entry count is known, use the `Dictionary` constructor that accepts a capacity.\n",
-            "- Keep the parameterless constructor when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the number of keys, try `new Dictionary<K, V>(count)`.\n",
+            "- Otherwise, keep `new Dictionary<K, V>()`. Guessing too high wastes memory."
         ),
     ),
     (
         "HashSet::new",
         concat!(
             "`new HashSet<T>()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly resize and rehash the underlying storage.\n\n",
+            "Why: The set may move its items each time it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected element count is known, use the `HashSet` constructor that accepts a capacity.\n",
-            "- Keep the parameterless constructor when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the number of unique items, try `new HashSet<T>(count)`.\n",
+            "- Otherwise, keep `new HashSet<T>()`. Guessing too high wastes memory."
         ),
     ),
     (
         "Queue::new",
         concat!(
-            "`new Queue<T>()` starts without a chosen capacity.\n\n",
-            "Why: filling it afterwards can repeatedly resize the underlying array.\n\n",
+            "`new Queue<T>()` uses the default capacity.\n\n",
+            "Why: The queue may copy its items several times as it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected element count is known, use the `Queue` constructor that accepts a capacity.\n",
-            "- Keep the parameterless constructor when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the item count, try `new Queue<T>(count)`.\n",
+            "- Otherwise, keep `new Queue<T>()`. Guessing too high wastes memory."
         ),
     ),
     (
         "Stack::new",
         concat!(
-            "`new Stack<T>()` starts without a chosen capacity.\n\n",
-            "Why: filling it afterwards can repeatedly resize the underlying array.\n\n",
+            "`new Stack<T>()` uses the default capacity.\n\n",
+            "Why: The stack may copy its items several times as it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected element count is known, use the `Stack` constructor that accepts a capacity.\n",
-            "- Keep the parameterless constructor when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the item count, try `new Stack<T>(count)`.\n",
+            "- Otherwise, keep `new Stack<T>()`. Guessing too high wastes memory."
         ),
     ),
     (
         "PriorityQueue::new",
         concat!(
             "`new PriorityQueue<TElement, TPriority>()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly resize the underlying storage.\n\n",
+            "Why: The queue may copy its items several times as it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected element count is known, use the `PriorityQueue` constructor that accepts a capacity.\n",
-            "- Keep the parameterless constructor when the final size is unknown; a wrong guess wastes memory."
+            "- For a known count, try `new PriorityQueue<TElement, TPriority>(count)`.\n",
+            "- Otherwise, keep the default. Guessing too high wastes memory."
         ),
     ),
     (
         "SortedList::new",
         concat!(
             "`new SortedList<K, V>()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly resize the underlying arrays.\n\n",
+            "Why: The list may copy its keys and values several times as it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected entry count is known, use the `SortedList` constructor that accepts a capacity.\n",
-            "- Keep the parameterless constructor when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the number of keys, try `new SortedList<K, V>(count)`.\n",
+            "- Otherwise, keep `new SortedList<K, V>()`. Guessing too high wastes memory."
         ),
     ),
     (
         "ArrayList::new",
         concat!(
             "`new ArrayList()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly resize the underlying array.\n\n",
+            "Why: The list may copy its items several times as it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected element count is known, use the `ArrayList` constructor that accepts a capacity.\n",
-            "- Keep the parameterless constructor when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the item count, try `new ArrayList(count)`.\n",
+            "- Otherwise, keep `new ArrayList()`. Guessing too high wastes memory."
         ),
     ),
     (
         "Hashtable::new",
         concat!(
-            "`new Hashtable()` starts with zero capacity.\n\n",
-            "Why: filling it afterwards can repeatedly resize and rehash the underlying buckets.\n\n",
+            "`new Hashtable()` uses the default capacity.\n\n",
+            "Why: The table may move its entries each time it grows.\n\n",
             "Suggestions:\n",
-            "- If the expected entry count is known, use the `Hashtable` constructor that accepts a capacity.\n",
-            "- Keep the parameterless constructor when the final size is unknown; a wrong guess wastes memory."
+            "- If you know the number of keys, try `new Hashtable(count)`.\n",
+            "- Otherwise, keep `new Hashtable()`. Guessing too high wastes memory."
         ),
     ),
     (
         "StringBuilder::new",
         concat!(
-            "`new StringBuilder()` starts without a chosen capacity.\n\n",
-            "Why: appending text afterwards can repeatedly resize the internal buffer.\n\n",
+            "`new StringBuilder()` uses the default capacity.\n\n",
+            "Why: Appending text may require several new buffers.\n\n",
             "Suggestions:\n",
-            "- If the expected character count is known, use the `StringBuilder` constructor that accepts a capacity.\n",
-            "- Keep the parameterless constructor when the final length is unknown; a wrong guess wastes memory."
+            "- If you know the length in `char` values, try `new StringBuilder(length)`.\n",
+            "- Otherwise, keep `new StringBuilder()`. Guessing too high wastes memory."
         ),
     ),
 ];

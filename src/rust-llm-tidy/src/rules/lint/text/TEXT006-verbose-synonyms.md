@@ -4,20 +4,20 @@
 
 <!-- guidance -->
 
-Consider shorter wording when it preserves the meaning.
+Try the shorter wording if it says the same thing.
+
+Example:
 
 ```text
 Before: We utilize this helper in order to show the value.
 After:  We use this helper to show the value.
 ```
 
-Why: Unnecessary formal wording and framing can make the point harder to
-understand.
+Why: Familiar words help readers get the point on the first try.
 
 Suggestions:
-- Preserve meaning and adjust grammar to fit.
-- Use the alternative only if it preserves technical meaning, uncertainty, and
-  required wording.
+- Read the whole sentence and adjust the grammar to fit.
+- Keep precise terms, required wording and words like `may` when they matter.
 
 <!-- /guidance -->
 

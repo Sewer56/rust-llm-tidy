@@ -35,10 +35,7 @@ fn capacity_reminders_should_render_builtin_guidance() {
     assert!(stderr.contains("`Vec::new()` starts with zero capacity."));
     assert!(stderr.contains("`String::new()` starts with zero capacity."));
     assert!(stderr.contains("`HashMap::new()` starts with zero capacity."));
-    assert!(
-        stderr
-            .contains("- If the expected element count is known, use `Vec::with_capacity(count)`.")
-    );
+    assert!(stderr.contains("If you know the item count, try `Vec::with_capacity(count)`"));
 }
 
 #[test]

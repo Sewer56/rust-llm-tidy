@@ -42,7 +42,7 @@ impl LanguageBackend for PythonBackend {
                 title: Some("module file without top-level docs".into()),
                 severity: Severity::Error,
                 code: CODE_MISSING_MODULE_DOCS,
-                message: "module file is missing a module docstring.".into(),
+                message: "Add a module docstring at the top of the file.".into(),
                 guidance: Some(header_guidance().into()),
                 line: 1,
                 item_kind: "file".to_string(),

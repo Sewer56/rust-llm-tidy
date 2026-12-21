@@ -161,7 +161,7 @@ fn extend(lines: &Lines<'_>, seed: Group, minimum_sites: usize, found: &mut Vec<
 /// Render one textual group, including the query once and all other selected sites.
 fn diagnostic(group: &Group, anchor: usize, sites: &[usize]) -> Diagnostic {
     let mut message = format!(
-        "{} meaningful lines repeat at {} non-overlapping sites in this file. Locations: ",
+        "Lines with letters or numbers: {}. Repeated in {} places. Locations: ",
         group.meaningful,
         sites.len()
     );
@@ -176,7 +176,7 @@ fn diagnostic(group: &Group, anchor: usize, sites: &[usize]) -> Diagnostic {
     Diagnostic {
         severity: Severity::Reminder,
         code: CODE_DUPLICATION,
-        title: Some("same-file textual duplication".into()),
+        title: Some("repeated lines in one file".into()),
         guidance: Some(
             guidance(include_str!(
                 "../rust/DUP001-same-file-textual-duplication.md"

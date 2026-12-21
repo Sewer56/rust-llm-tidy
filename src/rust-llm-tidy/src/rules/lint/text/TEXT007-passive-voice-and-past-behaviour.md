@@ -4,30 +4,26 @@
 
 <!-- guidance -->
 
-This AI reminder flags possible passive voice and implementation history.
-Check the meaning before rewriting.
+Say who does what and how the code works today.
+
+Example:
 
 ```text
 Before: Errors are returned by the scanner.
 After:  The scanner returns errors.
 
-Before: This no longer panics.
-After:  This returns an error. (Only if that's what the code does.)
+Before: The parser no longer rejects empty files.
+After:  The parser accepts empty files.
 ```
 
-Why: Passive actions can obscure who does what. Readers usually need current
-behavior, not implementation history.
+Why: Readers need to know what to expect when they use the code.
 
 Suggestions:
-- Check the implementation before rewriting. Keep valid state descriptions
-  and runtime history.
-- Name the actor and action when known; do not invent an actor.
-- State verified current behavior in the present tense. Remove redundant
-  `now` or `currently` labels and old/new comparisons.
-- Delete a sentence only if it describes implementation history alone.
-- Preserve conditions, guarantees, limitations and code identifiers.
-- Keep history out of comments and API docs, even in tests and helpers.
-  Reserve migration notes for public API compatibility concerns.
+- Check the code before you rewrite the sentence.
+- Name who does the work only if you know.
+- Keep facts about state and past events that matter at runtime.
+- Describe current limits and guarantees without a history of changes.
+- Put changes that affect existing callers in migration notes.
 
 <!-- /guidance -->
 

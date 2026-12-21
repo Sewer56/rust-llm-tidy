@@ -224,7 +224,10 @@ fn observation(
             title: rule.title.clone(),
             severity: rule.severity,
             code: rule.code,
-            message: format!("matched {kind}"),
+            message: match rule.summary {
+                Some(summary) => summary.to_owned(),
+                None => format!("matched {kind}"),
+            },
             guidance: rule.message.as_deref().map(|text| text.to_owned().into()),
             line: *name_lines.end(),
             item_kind: kind.to_owned(),

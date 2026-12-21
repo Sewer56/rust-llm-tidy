@@ -45,9 +45,9 @@ fn cli_should_measure_retained_opener_text(
         "{stderr}"
     );
     if warns {
-        assert!(stderr.contains(":1: warning[TEXT004]: opener paragraph is 161 chars long;"));
+        assert!(stderr.contains(":1: warning[TEXT004]: Opening paragraph has 161 characters;"));
         assert!(stderr.contains("Put links on a separate line."));
-        assert!(stderr.contains("does not count toward the opener's character limit."));
+        assert!(stderr.contains("A URL alone or after one word adds no characters"));
     }
 }
 

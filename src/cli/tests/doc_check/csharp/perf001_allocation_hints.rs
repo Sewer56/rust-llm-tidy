@@ -34,6 +34,6 @@ fn capacity_reminders_should_render_builtin_guidance() {
     );
     assert!(stderr.contains("`new List<T>()` starts with zero capacity."));
     assert!(stderr.contains("`new Dictionary<K, V>()` starts with zero capacity."));
-    assert!(stderr.contains("`new StringBuilder()` starts without a chosen capacity."));
-    assert!(stderr.contains("- If the expected element count is known, use the `List` constructor that accepts a capacity."));
+    assert!(stderr.contains("`new StringBuilder()` uses the default capacity."));
+    assert!(stderr.contains("If you know the item count, try `new List<T>(count)`"));
 }

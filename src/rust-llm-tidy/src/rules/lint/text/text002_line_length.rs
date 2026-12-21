@@ -57,7 +57,7 @@ fn line_length_diagnostic(line: &StrippedLine, len: usize) -> Diagnostic {
         title: Some("long line".into()),
         severity: Severity::Warning,
         code: CODE_LINE_LENGTH,
-        message: format!("line is {len} chars long."),
+        message: format!("line has {len} characters; limit: {LINE_LIMIT}."),
         guidance: Some(guidance(include_str!("TEXT002-long-line.md")).into()),
         line: line.number,
         item_kind: "file".to_string(),
@@ -91,14 +91,15 @@ mod tests {
         assert_eq!(found[0].line, 1);
         assert_eq!(
             found[0].message,
-            format!("line is {} chars long.", LINE_LIMIT + 1)
+            format!(
+                "line has {} characters; limit: {LINE_LIMIT}.",
+                LINE_LIMIT + 1
+            )
         );
         let advice = found[0].guidance.as_deref().unwrap();
-        assert!(advice.contains(&format!(
-            "Wrap text at word boundaries to {LINE_LIMIT} characters"
-        )));
-        assert!(advice.contains("Preserve paragraph and list structure"));
-        assert!(advice.contains("A URL at the end of the line"));
+        assert!(advice.contains(&format!("Wrap lines at {LINE_LIMIT} characters")));
+        assert!(advice.contains("Start a new line between words"));
+        assert!(advice.contains("URLs at the end of a line don't count"));
     }
 
     // A line of exactly 80 chars passes.
@@ -192,7 +193,11 @@ mod tests {
         let found = codes(&diags, CODE_LINE_LENGTH);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 1);
-        assert!(found[0].message.starts_with("line is 101 chars long."));
+        assert!(
+            found[0]
+                .message
+                .starts_with("line has 101 characters; limit: 80.")
+        );
     }
 
     // A URL that ends the line is excluded.
@@ -237,7 +242,7 @@ mod tests {
         assert!(
             found[0]
                 .message
-                .starts_with(&format!("line is {len} chars long.")),
+                .starts_with(&format!("line has {len} characters; limit: {LINE_LIMIT}.")),
             "{prefix}: {}",
             found[0].message
         );
@@ -259,7 +264,7 @@ mod tests {
         assert!(
             found[0]
                 .message
-                .starts_with(&format!("line is {len} chars long.")),
+                .starts_with(&format!("line has {len} characters; limit: {LINE_LIMIT}.")),
             "{tail}: {}",
             found[0].message
         );
@@ -284,7 +289,7 @@ mod tests {
                 assert!(
                     found[0]
                         .message
-                        .starts_with(&format!("line is {len} chars long.")),
+                        .starts_with(&format!("line has {len} characters; limit: {LINE_LIMIT}.")),
                     "the reported length excludes the URL: {}",
                     found[0].message
                 );
@@ -300,7 +305,11 @@ mod tests {
         let diags = run_text_checks(&source, "md");
         let found = codes(&diags, CODE_LINE_LENGTH);
         assert_eq!(found.len(), 1);
-        assert!(found[0].message.starts_with("line is 105 chars long."));
+        assert!(
+            found[0]
+                .message
+                .starts_with("line has 105 characters; limit: 80.")
+        );
     }
 
     // Badge lines count in full: the URL is mid-line, so its image target
@@ -311,6 +320,10 @@ mod tests {
         let diags = run_text_checks(source, "md");
         let found = codes(&diags, CODE_LINE_LENGTH);
         assert_eq!(found.len(), 1);
-        assert!(found[0].message.starts_with("line is 91 chars long."));
+        assert!(
+            found[0]
+                .message
+                .starts_with("line has 91 characters; limit: 80.")
+        );
     }
 }

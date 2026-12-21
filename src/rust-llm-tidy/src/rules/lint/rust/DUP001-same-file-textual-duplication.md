@@ -4,12 +4,9 @@
 
 <!-- guidance -->
 
-By default, this flags five lines repeated in three separate places in one
-file.
-Only lines with a letter or number count toward the five.
+Look for copies that should change together.
 
-For example, adding `metrics` repeats five settings even though each host
-differs:
+Example: Three connections use the same settings except for the host.
 
 ```rust
 let primary = ConnectionOptions {
@@ -38,7 +35,7 @@ let metrics = ConnectionOptions {
 };
 ```
 
-If those defaults belong together, put them in `ConnectionOptions::new`:
+After moving the shared settings into `ConnectionOptions::new`:
 
 ```rust
 let primary = ConnectionOptions::new("primary.internal");
@@ -46,16 +43,17 @@ let backup = ConnectionOptions::new("backup.internal");
 let metrics = ConnectionOptions::new("metrics.internal");
 ```
 
-Why:
-- Less repeated code is easier to audit and keep consistent.
+Why: It's easy to update one copy and miss another.
 
 Suggestions:
-- Consider a constructor or helper if it preserves behavior, contracts, and
-  performance.
-- A useful refactor may not clear this reminder. That is OK; do not force
-  further changes just to silence it.
+- Share a helper only if it keeps the same behavior and performance.
+- Keep separate copies if they need to change independently.
+- Stop when the code is clearer, even if the reminder stays.
 
 <!-- /guidance -->
+
+By default, the check looks for five lines repeated in three places in one file.
+Only lines with a letter or number count toward the five.
 
 One complete copy must fit inside a single block of changed lines.
 The other copies can be anywhere in the file.

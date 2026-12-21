@@ -2,8 +2,8 @@
 
 **Error** · Reports on all lines by default
 
-Forbidden characters cause errors in docs and comments.
-The check never replaces them.
+Use plain punctuation in docs and comments.
+The check flags these characters but leaves the fix to you.
 
 By default, it rejects:
 
@@ -14,6 +14,8 @@ By default, it rejects:
 
 Headings and table cells count.
 Code blocks, inline code and link destinations don't.
+
+Example:
 
 ```text
 Before: Load data—then exit.

@@ -10,7 +10,7 @@ use super::{run_command, rust_fixture_dir};
 #[test]
 fn doc009_should_explain_header_writing_when_module_docs_are_missing() {
     let path = rust_fixture_dir().join("doc009_missing_module_docs.rs");
-    let expected = ":1: error[DOC009]: module file is missing `//!` module docs. (file)";
+    let expected = ":1: error[DOC009]: Add `//!` module docs before the first item. (file)";
 
     let output = run_command(&["--include", "DOC009"], &path);
 
@@ -24,8 +24,8 @@ fn doc009_should_explain_header_writing_when_module_docs_are_missing() {
         stderr.contains(expected),
         "DOC009 must render its pinned line-1 diagnostic:\n{stderr}"
     );
-    assert!(stderr.contains("A purpose-first header"));
-    assert!(stderr.contains("Read the module and relevant callers"));
+    assert!(stderr.contains("`//!` before the first item"));
+    assert!(stderr.contains("list the main entry points"));
     assert_eq!(
         stderr.matches("DOC009").count(),
         1,

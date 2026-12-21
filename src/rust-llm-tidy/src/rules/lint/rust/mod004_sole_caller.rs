@@ -1,7 +1,7 @@
-//! `MOD004`: suggest moving a module under its only production caller.
+//! `MOD004`: Keep code close to where it's used.
 //!
-//! When only one part of a crate uses a module, placing that module
-//! beneath its caller makes the file layout easier to follow.
+//! If only `crate::reports` uses `crate::csv`, suggest moving the CSV writer
+//! to `crate::reports::csv`.
 //!
 //! This rule uses a whole-crate parse ([`RustCrateIndex`]) to find these
 //! opportunities: one parse per crate owning an input, each analyzed
@@ -44,21 +44,19 @@
 //! Test gating is structural: a file reached through both a gated and
 //! an ungated `mod` still counts as a production caller.
 //!
-//! The rule analyzes each crate alone: cross-crate callers are
-//! invisible, so a module shared with a dependent crate can still
-//! look sole-called.
+//! The rule checks one crate at a time, so it can miss uses in other crates.
 //!
 //! [`RustCrateIndex`]: crate::project::rust_crate::RustCrateIndex
 
 use crate::project::rust_crate::{ReferenceEdge, RustCrateIndex};
 use crate::reporting::{Diagnostic, Severity};
 use crate::rules::lint::guidance;
-use crate::rules::lint::sole_caller::SoleCallerFindings;
+use crate::rules::lint::sole_caller::{SoleCallerFindings, TITLE, message};
 use crate::rules::registry::CODE_MOD004;
 use ahash::AHashMap;
 use std::path::{Path, PathBuf};
 
-/// Analyze one crate parse for sole-caller module placement hints.
+/// Find modules that only one other part of the crate uses.
 ///
 /// See the [module documentation] for the qualification rules.
 /// Modules are visited in sorted segment order and only the outermost
@@ -230,21 +228,13 @@ fn diagnostic(
     let name = module[module.len() - 1].to_string();
     let module_path = crate_path(module);
     let caller_path = crate_path(caller);
-    let nested = format!("{caller_path}::{name}");
-    let references = if count == 1 {
-        "1 reference".to_string()
-    } else {
-        format!("{count} references")
-    };
+    let nested = format_args!("{caller_path}::{name}");
     Diagnostic {
         severity: Severity::Hint,
         code: CODE_MOD004,
         guidance: Some(guidance(include_str!("MOD004-sole-caller-module-nesting.md")).into()),
-        title: Some("sole-caller module placement".into()),
-        message: format!(
-            "module `{module_path}` is referenced only by `{caller_path}` \
-             ({references}). Consider `{nested}`."
-        ),
+        title: Some(TITLE.into()),
+        message: message(&caller_path, &module_path, count, nested),
         line: first.line,
         item_kind: "mod".to_string(),
         item_name: Some(name),
@@ -333,10 +323,11 @@ mod tests {
         assert_eq!(d.line, 2, "anchored at the first referencing line");
         assert_eq!(d.item_kind, "mod");
         assert_eq!(d.item_name.as_deref(), Some("xbe"));
-        assert_eq!(d.title(), "sole-caller module placement");
+        assert_eq!(d.title(), "Keep code close to where it's used");
         assert_eq!(
             d.message,
-            "module `crate::xbe` is referenced only by `crate::load` (2 references). Consider `crate::load::xbe`."
+            "Only `crate::load` uses `crate::xbe` (2 references). \
+             Consider moving it to `crate::load::xbe`."
         );
     }
 

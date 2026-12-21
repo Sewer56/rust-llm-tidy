@@ -79,10 +79,11 @@ fn check_use<'a>(node: tree_sitter::Node<'a>, source: &str, out: &mut Vec<Diagno
     }
 
     out.push(Diagnostic {
-        title: Some("fn-local `use` without `#[cfg]`".into()),
+        title: Some("import inside a function".into()),
         severity: Severity::Error,
         code: CODE_MOD002,
-        message: "function-local `use` lacks its own `#[cfg]`.".into(),
+        message: "Move this `use` to the top of the module unless it needs its own `#[cfg]`."
+            .into(),
         guidance: Some(guidance(include_str!("MOD002-function-local-use-without-cfg.md")).into()),
         line: node.start_position().row + 1,
         item_kind: "use".to_string(),
@@ -154,7 +155,7 @@ mod tests {
         assert_eq!(diags[0].line, 2);
         assert_eq!(
             diags[0].message,
-            "function-local `use` lacks its own `#[cfg]`."
+            "Move this `use` to the top of the module unless it needs its own `#[cfg]`."
         );
     }
 

@@ -4,26 +4,19 @@
 
 <!-- guidance -->
 
-Review Rust function bodies over 100 code lines by default.
-Signatures, blanks and comment-only lines don't count.
+Consider splitting a long function into smaller steps.
 
-Why:
-- Long functions can make readers track too much control flow and local state.
-- Named, cohesive steps can help readers follow the flow without tracking
-  every detail.
+Why: It's easy to lose track of what changes in a long function.
 
 Suggestions:
-- Consider extracting cohesive steps into functions named for what they do,
-  so the outer function reads as an overview of the flow.
-- Keep closely related work together. Avoid new types, forwarding wrappers,
-  or a wider public API solely to shorten the body.
-- Preserve behavior and performance. Avoid extra allocations, cloning, or
-  repeated work; measure performance-sensitive changes.
-- Mark extracted functions as `#[inline]` if needed.
-- Inner functions still count toward the enclosing body.
-- Keep the body intact if splitting would make it harder to follow or slower.
+- Look for a step you can name, like `validate_config`.
+- Keep the helper private and avoid extra copies or repeated work.
+- Don't split a function if it makes the code slower or harder to read.
 
 <!-- /guidance -->
+
+The default limit is 100 lines of Rust code inside the function.
+Signatures, blank lines and comment-only lines don't count.
 
 Tests and inner functions count too.
 An inner function's lines also count toward its enclosing function.

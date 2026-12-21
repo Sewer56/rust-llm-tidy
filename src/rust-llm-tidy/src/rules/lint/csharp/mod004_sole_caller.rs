@@ -1,7 +1,7 @@
-//! `MOD004`: suggest moving a namespace under its only production caller.
+//! `MOD004`: Keep code close to where it's used.
 //!
-//! When only one namespace uses another, placing the used namespace
-//! beneath its caller makes the file layout easier to follow.
+//! If only `App.Reports` uses `App.Csv`, suggest moving the CSV writer
+//! to `App.Reports.Csv`.
 //!
 //! This rule uses shared namespace reference data
 //! ([`NamespaceRefIndex`]) to find these opportunities: one index per
@@ -15,8 +15,9 @@
 //! - Find references to that exact namespace, not its descendants.
 //! - Ignore references from the namespace itself or its descendants.
 //! - Group the remaining callers at the depth of the namespace under
-//!   review. For example, when checking `App.Storage`, callers in
-//!   `App.Web` and `App.Web.Pages` count as one: `App.Web`.
+//!   review.
+//!   For `App.Csv`, `App.Reports` and `App.Reports.Monthly` count as one:
+//!   `App.Reports`.
 //! - Count a namespace spread across several files as one caller.
 //! - Suggest a move if exactly one caller remains, unless the namespace
 //!   already lives directly under that caller.
@@ -42,12 +43,12 @@
 use crate::languages::csharp::analysis::namespace_refs::{NamespaceEdge, NamespaceRefIndex};
 use crate::reporting::{Diagnostic, Severity};
 use crate::rules::lint::guidance;
-use crate::rules::lint::sole_caller::SoleCallerFindings;
+use crate::rules::lint::sole_caller::{SoleCallerFindings, TITLE, message};
 use crate::rules::registry::CODE_MOD004;
 use ahash::AHashMap;
 use std::path::PathBuf;
 
-/// Analyze namespace reference facts for sole-caller placement hints.
+/// Find namespaces that only one other namespace uses.
 ///
 /// See the [module documentation] for the qualification rules.
 /// Namespaces are visited in sorted segment order, so output is
@@ -183,21 +184,13 @@ fn diagnostic(
     let name = (*last).to_string();
     let namespace_path = namespace.join(".");
     let caller_path = caller.join(".");
-    let nested = format!("{caller_path}.{last}");
-    let references = if count == 1 {
-        "1 reference".to_string()
-    } else {
-        format!("{count} references")
-    };
+    let nested = format_args!("{caller_path}.{last}");
     Diagnostic {
         severity: Severity::Hint,
         code: CODE_MOD004,
         guidance: Some(guidance(include_str!("MOD004-sole-caller-namespace-placement.md")).into()),
-        title: Some("sole-caller namespace placement".into()),
-        message: format!(
-            "namespace `{namespace_path}` is referenced only by `{caller_path}` \
-             ({references}). Consider `{nested}`."
-        ),
+        title: Some(TITLE.into()),
+        message: message(&caller_path, &namespace_path, count, nested),
         line: first.line,
         item_kind: "namespace".to_string(),
         item_name: Some(name),
@@ -282,10 +275,10 @@ mod tests {
         assert_eq!(d.line, 7, "anchored at the first referencing line");
         assert_eq!(d.item_kind, "namespace");
         assert_eq!(d.item_name.as_deref(), Some("Core"));
-        assert_eq!(d.title(), "sole-caller namespace placement");
+        assert_eq!(d.title(), "Keep code close to where it's used");
         assert_eq!(
             d.message,
-            "namespace `App.Core` is referenced only by `App.Run` (1 reference). Consider `App.Run.Core`."
+            "Only `App.Run` uses `App.Core` (1 reference). Consider moving it to `App.Run.Core`."
         );
     }
 

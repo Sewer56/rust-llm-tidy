@@ -4,20 +4,18 @@
 
 <!-- guidance -->
 
-Document exceptions that can escape a non-private method or constructor.
+List the exceptions callers can get from a non-private method or constructor.
 
-Before:
+Example (before):
 
 ```csharp
-public class Loader
+class Guard
 {
-    /// <summary>Loads a setting.</summary>
-    /// <param name="key">Setting name.</param>
-    /// <returns>"default" for "mode".</returns>
-    public string Load(string key)
+    /// <summary>Checks a setting name.</summary>
+    /// <param name="key">Name to check.</param>
+    public void Check(string key)
     {
         if (key != "mode") throw new ArgumentException("Unknown key");
-        return "default";
     }
 }
 ```
@@ -25,27 +23,24 @@ public class Loader
 After:
 
 ```csharp
-public class Loader
+class Guard
 {
-    /// <summary>Loads a setting.</summary>
-    /// <param name="key">Setting name.</param>
-    /// <returns>"default" for "mode".</returns>
-    /// <exception cref="ArgumentException">Unknown key.</exception>
-    public string Load(string key)
+    /// <summary>Checks a setting name.</summary>
+    /// <param name="key">Name to check.</param>
+    /// <exception cref="ArgumentException">The key isn't "mode".</exception>
+    public void Check(string key)
     {
         if (key != "mode") throw new ArgumentException("Unknown key");
-        return "default";
     }
 }
 ```
 
-Why: Readers need to understand possible failures and when they occur.
+Why: Callers need to know which exceptions to catch and when.
 
 Suggestions:
-- Trace its throws and calls.
-- Document each exception that can escape with `<exception cref="Type">` and
-  the specific condition that causes it.
-- Do not invent exceptions or change behavior to satisfy this lint.
+- Check the `throw` statements and any methods this code calls.
+- Document only exceptions that reach the caller.
+- Use `<exception cref="Type">` to name each one and say what causes it.
 
 <!-- /guidance -->
 

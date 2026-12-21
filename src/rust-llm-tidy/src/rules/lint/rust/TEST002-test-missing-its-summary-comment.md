@@ -6,11 +6,11 @@
 
 Put `//` or `///` directly above the test attributes, with no blank line.
 
-Before:
+Example (before):
 
 ```rust
 #[test]
-fn parse_accepts_leading_zeroes() {
+fn parse_should_accept_leading_zeroes() {
     // Arrange
     let input = "008";
 
@@ -27,7 +27,7 @@ After:
 ```rust
 // A leading zero doesn't switch the parser to octal.
 #[test]
-fn parse_accepts_leading_zeroes() {
+fn parse_should_accept_leading_zeroes() {
     // Arrange
     let input = "008";
 
@@ -39,14 +39,12 @@ fn parse_accepts_leading_zeroes() {
 }
 ```
 
-Why: Readers need to understand why this test matters without tracing its
-body.
+Why: The test name says what happens, but may not say why it matters.
 
 Suggestions:
-- Explain the requirement, edge case, or regression the test protects against.
-- Add context rather than restating the test name.
-- Consider Arrange, Act, Assert: setup, action, then assertions, separated by
-  comments.
+- Explain the requirement or the bug this test guards against.
+- Skip details the name already covers.
+- For longer tests, use comments to label the steps: Arrange, Act, Assert.
 
 <!-- /guidance -->
 

@@ -4,10 +4,9 @@
 
 <!-- guidance -->
 
-Shorten a path when the import keeps its meaning clear.
-Check that it still resolves to the same item.
+Try a `use` statement to shorten a long path.
 
-Before:
+Example (before):
 
 ```rust
 fn f() { std::sync::Arc::new(1); }
@@ -21,18 +20,15 @@ use std::sync::Arc;
 fn f() { Arc::new(1); }
 ```
 
-Why: Readers can find the item name faster without a long namespace prefix.
+Why: Writing out the full path every time makes code harder to read.
 
 Suggestions:
-- Import a parent module if the bare name loses context: for example, import
-  `std::process` and use `process::id()`, not `id()`.
-- Keep the full path if shortening would reduce clarity or create a name
-  conflict.
-- Verify the shorter path resolves to the same item; this hint uses syntax,
-  not compiler name resolution.
+- Import the item or its parent module.
+- Keep the full path if shortening it causes confusion or conflicts.
 
 <!-- /guidance -->
 
+The check looks at the spelling of the path, not how the compiler resolves it.
 An existing `use std::sync::Arc as Shared;` gives `Shared::new(1)` instead.
 
 - The check recognizes `crate::`, `::`, `std`, `core`, `alloc` and names

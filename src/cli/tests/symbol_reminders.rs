@@ -172,27 +172,33 @@ fn reminders_should_select_builtins_without_disabling_custom_rules(
     let records: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
 
     assert!(output.status.success(), "{output:?}");
-    assert_eq!(records.len(), capacity + arrays + 1);
-    assert!(records.iter().all(|record| record["code"] == "SYM"));
-    assert_eq!(
-        records
-            .iter()
-            .filter(|record| record["title"] == "PERF001: API performance reminder")
-            .count(),
-        capacity
-    );
-    assert_eq!(
-        records
-            .iter()
-            .filter(|record| record["title"] == "PERF002: array initialization reminder")
-            .count(),
-        arrays
-    );
-    assert!(
-        records.iter().any(
-            |record| record["title"] == "Custom API" && record["guidance"] == "custom guidance"
-        )
-    );
+    let (mut capacities, mut initializations, mut custom) = (0, 0, 0);
+    for record in records {
+        assert_eq!(record["code"], "SYM");
+        match record["title"].as_str() {
+            Some("PERF001: API performance reminder") => {
+                capacities += 1;
+                assert_eq!(
+                    record["message"],
+                    "If you know the size, consider setting the initial capacity."
+                );
+            }
+            Some("PERF002: array initialization reminder") => {
+                initializations += 1;
+                assert_eq!(
+                    record["message"],
+                    "Check whether the array needs its default values."
+                );
+            }
+            Some("Custom API") => {
+                custom += 1;
+                assert_eq!(record["guidance"], "custom guidance");
+            }
+            _ => panic!("unexpected symbol reminder: {record}"),
+        }
+    }
+
+    assert_eq!((capacities, initializations, custom), (capacity, arrays, 1));
 }
 
 #[rstest]

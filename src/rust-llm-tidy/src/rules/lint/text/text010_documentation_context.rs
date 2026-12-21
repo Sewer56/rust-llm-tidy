@@ -14,7 +14,7 @@ use crate::rules::lint::guidance;
 use crate::rules::registry::CODE_DOCUMENTATION_CONTEXT;
 
 /// Title carried by the reminder, shared by every detection signal.
-const TITLE: &str = "documentation audience review";
+const TITLE: &str = "review docs for the intended reader";
 
 /// One reminder anchored at `line`, naming the detection `reason`.
 ///
@@ -24,7 +24,7 @@ pub(crate) fn reminder(line: usize, reason: &str) -> Diagnostic {
         title: Some(TITLE.into()),
         severity: Severity::AiReminder,
         code: CODE_DOCUMENTATION_CONTEXT,
-        message: format!("documentation context detected ({reason})."),
+        message: format!("Check whether these docs meet the reader's needs ({reason})."),
         guidance: Some(guidance(include_str!("TEXT010-documentation-context.md")).into()),
         line,
         item_kind: "file".to_string(),
@@ -48,14 +48,14 @@ mod tests {
         assert_eq!(finding.item_kind, "file");
         assert_eq!(
             finding.message,
-            "documentation context detected (nearby mkdocs.yml)."
+            "Check whether these docs meet the reader's needs (nearby mkdocs.yml)."
         );
         assert!(
             finding
                 .guidance
                 .as_deref()
                 .unwrap()
-                .contains("Review the changed section for its audience.")
+                .contains("What does the reader need from this section?")
         );
     }
 
@@ -64,22 +64,16 @@ mod tests {
     fn reminder_should_keep_the_agreed_guidance() {
         let finding = reminder(1, "file is under docs/");
 
-        let advice = finding
-            .guidance
-            .as_deref()
-            .unwrap()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
+        let advice = finding.guidance.as_deref().unwrap();
         for expected in [
-            "If this is end-user documentation, explain usage and relevant outcomes.",
-            "shortest useful getting-started path",
-            "would removing it prevent the reader from completing the task",
-            "preserve the completeness or internal detail its readers need",
-            "Lead with the useful answer or action.",
-            "use a brief admonition near the section start or before the affected action",
-            "Prune before reformatting.",
-            "leave suitable documentation unchanged",
+            "what to do and what to expect",
+            "show how to get started",
+            "make a choice or avoid a mistake",
+            "keep the exact rules, limits and exceptions",
+            "For maintainers",
+            "Put warnings before the step",
+            "Cut repetition before you reformat",
+            "leave it alone",
         ] {
             assert!(advice.contains(expected), "missing: {expected}");
         }

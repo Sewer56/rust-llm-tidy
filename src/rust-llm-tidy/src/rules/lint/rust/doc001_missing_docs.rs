@@ -41,7 +41,7 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         severity: Severity::Error,
         code: CODE_MISSING_DOCS,
         guidance: Some(guidance(include_str!("DOC001-missing-documentation.md")).into()),
-        message: "non-private item is missing a doc comment.".to_string(),
+        message: "Add a doc comment explaining what this item does.".to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
@@ -67,7 +67,7 @@ mod tests {
         assert_eq!(diags[0].severity, Severity::Error);
         assert_eq!(
             diags[0].message,
-            "non-private item is missing a doc comment."
+            "Add a doc comment explaining what this item does."
         );
     }
 

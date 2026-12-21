@@ -56,7 +56,7 @@ fn mod001_should_apply_inline_test_policy_when_test_files_are_enabled(
     );
     if include_in_file_tests {
         assert!(stderr.contains(":2: warning[MOD001]"), "{stderr}");
-        assert!(stderr.contains("file has 3 lines,"), "{stderr}");
+        assert!(stderr.contains("file has 3 lines;"), "{stderr}");
     }
 }
 
@@ -97,7 +97,7 @@ fn mod001_should_apply_size_options_independently(
     assert_eq!(stderr.contains("warning[MOD001]"), warns, "{stderr}");
     if path == "source.rs" && include_in_file_tests {
         assert!(
-            stderr.contains(&format!("file has {} lines,", source.lines().count())),
+            stderr.contains(&format!("file has {} lines;", source.lines().count())),
             "{stderr}"
         );
         assert!(!stderr.contains("outside `#[cfg(test)]`"), "{stderr}");
@@ -201,7 +201,7 @@ fn mod001_should_count_module_headers_when_exclusion_is_disabled(
 
 /// The rendered warning guides modular design without encouraging arbitrary splits.
 #[rstest]
-#[case::rust_without_tests("source.rs", false, " outside `#[cfg(test)]` mod regions")]
+#[case::rust_without_tests("source.rs", false, " outside `#[cfg(test)]` modules")]
 #[case::rust_with_tests("source.rs", true, "")]
 #[case::python("source.py", false, "")]
 #[case::csharp("source.cs", false, "")]
@@ -212,17 +212,15 @@ fn mod001_should_explain_focused_module_boundaries(
 ) {
     let config =
         format!("module_size:\n  max_lines: 1\n  include_in_file_tests: {include_in_file_tests}\n");
-    let expected = format!(
-        "warning[MOD001]: file has 2 lines{exclusions}, over the 1-line budget (module_size.max_lines)."
-    );
+    let expected = format!("warning[MOD001]: file has 2 lines{exclusions}; limit: 1.");
 
     let output = run("\n\n", path, &config, &["--include", "MOD001"]);
 
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     assert!(stderr.contains(&expected), "{stderr}");
-    assert!(stderr.contains("Group code by responsibility"));
-    assert!(stderr.contains("Preserve behavior and performance"));
+    assert!(stderr.contains("Group related code by task"));
+    assert!(stderr.contains("Avoid extra allocations"));
 }
 
 /// Rust warnings explain test counting without exposing configuration keys.
@@ -422,7 +420,7 @@ fn mod001_should_warn_once_for_oversized_code(#[case] path: &str) {
         "{stderr}"
     );
     assert!(
-        stderr.contains(&format!("file has {over_budget} lines, ")),
+        stderr.contains(&format!("file has {over_budget} lines; ")),
         "{stderr}"
     );
     assert!(!stderr.contains("#[cfg(test)]"), "{stderr}");

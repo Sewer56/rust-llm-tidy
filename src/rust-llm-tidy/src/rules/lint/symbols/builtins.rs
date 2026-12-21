@@ -25,16 +25,19 @@ pub(crate) fn array_reminder() -> CompiledSymbolRule {
         exclude_edits: false,
         exclude_post_process: false,
         title: Some("PERF002: array initialization reminder".into()),
-        message: Some(concat!(
-            "Regular array allocation zero-initializes elements.\n",
-            "Why: Zero initialization may be redundant if every element is overwritten.\n",
-            "Suggestions:\n",
-            "- Consider GC.AllocateUninitializedArray<T>(length) only when the runtime supports it ",
-            "and every element is initialized before any read.\n",
-            "- Keep regular allocation when zero values are needed. The API may still zero arrays ",
-            "containing references; no performance gain is guaranteed.\n",
-            "- Arrays with initializers are not a straightforward replacement."
-        ).into()),
+        summary: Some("Check whether the array needs its default values."),
+        message: Some(
+            concat!(
+                "`new T[length]` sets each element to its default value.\n\n",
+                "Why: This can cost time if you overwrite the whole array right away.\n\n",
+                "Suggestions:\n",
+                "- Keep `new` if you need the defaults or use an array initializer.\n",
+                "- Only skip clearing if you write every element before any read.\n",
+                "- If your runtime supports it, try `GC.AllocateUninitializedArray<T>(length)`.\n",
+                "- Measure the difference. The runtime still clears arrays that hold references."
+            )
+            .into(),
+        ),
         scope: None,
         severity: Severity::Reminder,
         zero_arguments: None,
@@ -69,6 +72,7 @@ fn capacity_reminder(language: SymbolLanguage, symbol: &str, message: &str) -> C
         exclude_edits: false,
         exclude_post_process: false,
         title: Some("PERF001: API performance reminder".into()),
+        summary: Some("If you know the size, consider setting the initial capacity."),
         message: Some(message.into()),
         scope: None,
         severity: Severity::Reminder,

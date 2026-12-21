@@ -24,7 +24,8 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         severity: Severity::Warning,
         code: CODE_DOC_PLACEHOLDER,
         guidance: Some(guidance(include_str!("DOC006-placeholder-text.md")).into()),
-        message: "doc comment contains placeholder text (TODO/FIXME/TBD).".to_string(),
+        message: "Replace the placeholder in the doc comment (`TODO`, `FIXME` or `TBD`)."
+            .to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
@@ -54,7 +55,7 @@ mod tests {
         assert_eq!(diags[0].code, CODE_DOC_PLACEHOLDER);
         assert_eq!(
             diags[0].message,
-            "doc comment contains placeholder text (TODO/FIXME/TBD)."
+            "Replace the placeholder in the doc comment (`TODO`, `FIXME` or `TBD`)."
         );
     }
 

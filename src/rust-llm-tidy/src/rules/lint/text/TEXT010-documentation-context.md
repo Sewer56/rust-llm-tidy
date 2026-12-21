@@ -4,31 +4,19 @@
 
 <!-- guidance -->
 
-Review the changed section for its audience.
-It might need no changes.
+What does the reader need from this section?
+If it already answers their question, leave it alone.
 
-Why: Readers need clear guidance for their task, not a description of every
-underlying behavior.
+Why: Extra detail can hide the next step or an important warning.
 
 Suggestions:
-- If this is end-user documentation, explain usage and relevant outcomes.
-  Omit internal steps or history unless they change what readers must do.
-- In a README, prioritize purpose and the shortest useful getting-started path.
-  In a user guide, focus on the section's task.
-- Before retaining a detail, ask: would removing it prevent the reader from
-  completing the task, choosing correctly, or avoiding a meaningful mistake?
-  If not, remove it.
-- For reference or maintainer docs, preserve the completeness or internal
-  detail its readers need. Remove repetition and unrelated explanation.
-
-Presentation:
-- Lead with the useful answer or action. Use short paragraphs, direct wording,
-  and focused examples. Link to existing detail rather than repeating it.
-- For critical warnings, use a brief admonition near the section start or
-  before the affected action. Follow the project's syntax.
-- Prune before reformatting. Keep required contracts and consequential
-  caveats. Do not invent behavior or guarantees; leave suitable documentation
-  unchanged.
+- In a README, say what the project does and show how to get started.
+- In a guide, lead with what to do and what to expect.
+- In reference docs, keep the exact rules, limits and exceptions.
+- For maintainers, explain how the parts fit together.
+- Put warnings before the step that could go wrong.
+- Cut repetition before you reformat.
+- Keep details that help readers make a choice or avoid a mistake.
 
 <!-- /guidance -->
 

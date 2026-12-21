@@ -4,9 +4,9 @@
 
 <!-- guidance -->
 
-For a `pub fn` with named parameters other than `self`, explain each input.
+Add `# Arguments` to a `pub fn` with named parameters other than `self`.
 
-Before:
+Example (before):
 
 ```rust
 /// Greets a user.
@@ -21,19 +21,17 @@ After:
 /// Greets a user.
 ///
 /// # Arguments
-/// - `name` - Name to greet.
+/// - `name`: The name to print in the greeting.
 pub fn greet(name: &str) {
     println!("Hello, {name}");
 }
 ```
 
-Why: Readers need parameter roles and constraints to supply appropriate
-inputs.
+Why: A type like `&str` doesn't tell callers what text to pass.
 
 Suggestions:
-- Add a `# Arguments` section describing the existing parameters and their
-  actual roles and constraints.
-- Do not change the signature or behavior to satisfy this lint.
+- Give each parameter except `self` one line.
+- Say what to pass and which values the function accepts.
 
 <!-- /guidance -->
 

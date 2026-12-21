@@ -4,18 +4,15 @@
 
 <!-- guidance -->
 
-Put `//` or `///` immediately above the attributes, without a blank line.
+Put `//` or `///` directly above the test attributes, with no blank line.
 
-The check recognizes `TestMethod`, `Test`, `Fact` and `Theory`, with or
-without the `Attribute` suffix.
-
-Before:
+Example (before):
 
 ```csharp
 public class LoaderTests
 {
     [Fact]
-    public void Load_rejects_unknown_keys()
+    public void Load_should_reject_unknown_keys()
     {
         // Arrange
         var loader = new Loader();
@@ -34,7 +31,7 @@ public class LoaderTests
 {
     // An unknown setting must not silently fall back to the default.
     [Fact]
-    public void Load_rejects_unknown_keys()
+    public void Load_should_reject_unknown_keys()
     {
         // Arrange
         var loader = new Loader();
@@ -46,16 +43,17 @@ public class LoaderTests
 }
 ```
 
-Why: Readers need to understand why this test matters without tracing its
-body.
+Why: The test name says what happens, but may not say why it matters.
 
 Suggestions:
-- Explain the requirement, edge case, or regression the test protects against.
-- Add context rather than restating the test name.
-- Consider Arrange, Act, Assert: setup, action, then assertions, separated by
-  comments.
+- Explain the requirement or the bug this test guards against.
+- Skip details the name already covers.
+- For longer tests, use comments to label the steps: Arrange, Act, Assert.
 
 <!-- /guidance -->
+
+The check recognizes `TestMethod`, `Test`, `Fact` and `Theory`, with or
+without the `Attribute` suffix.
 
 These tests use the [Loader example] and `global using Xunit;`.
 

@@ -50,15 +50,9 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
         let over_chars = para.kind == ParagraphKind::Plain && size > OPENER_CHAR_LIMIT;
         if over_sentences || over_chars {
             let summary = if over_sentences {
-                format!(
-                    "opener paragraph has {sentences} sentences; maximum is \
-                     {OPENER_SENTENCE_LIMIT}."
-                )
+                format!("Opening text has {sentences} sentences; limit: {OPENER_SENTENCE_LIMIT}.")
             } else {
-                format!(
-                    "opener paragraph is {size} chars long; maximum is \
-                     {OPENER_CHAR_LIMIT}."
-                )
+                format!("Opening paragraph has {size} characters; limit: {OPENER_CHAR_LIMIT}.")
             };
             diags.push(opener_diagnostic(para, summary));
         }
@@ -127,7 +121,7 @@ fn sentence_count(text: &str) -> usize {
 /// TEXT004 Warning for one opener paragraph, reported at its first line.
 fn opener_diagnostic(para: &Paragraph, summary: String) -> Diagnostic {
     Diagnostic {
-        title: Some("header opener shape".into()),
+        title: Some("long opening paragraph or bullet".into()),
         severity: Severity::Warning,
         code: CODE_HEADER_OPENER,
         message: summary,
@@ -386,8 +380,8 @@ mod tests {
         let found = codes(&diags, CODE_HEADER_OPENER);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 3);
-        assert!(found[0].message.starts_with("opener paragraph is 1"),);
-        assert!(found[0].message.contains("chars long; maximum is 160."));
+        assert!(found[0].message.starts_with("Opening paragraph has 1"),);
+        assert!(found[0].message.contains("characters; limit: 160."));
     }
 
     // A bullet opener is exempt from the char budget: only the sentence
@@ -436,8 +430,8 @@ mod tests {
         let diags = run_text_checks(&source, "md");
         let found = codes(&diags, CODE_HEADER_OPENER);
         assert_eq!(found.len(), 1);
-        assert!(found[0].message.contains("chars long; maximum is 160."));
-        assert!(!found[0].message.contains("sentences; maximum"));
+        assert!(found[0].message.contains("characters; limit: 160."));
+        assert!(!found[0].message.contains("sentences; limit:"));
     }
 
     // ── Diagnostic shape and message ──
@@ -445,9 +439,9 @@ mod tests {
     // The summary reports the sentence count against the limit, with the
     // guidance bullets.
     #[rstest]
-    #[case::sentences("Sentence. ".repeat(OPENER_SENTENCE_LIMIT + 1), "opener paragraph has")]
-    #[case::chars("x".repeat(OPENER_CHAR_LIMIT + 1), "opener paragraph is")]
-    #[case::both("Sentence. ".repeat(20), "opener paragraph has")]
+    #[case::sentences("Sentence. ".repeat(OPENER_SENTENCE_LIMIT + 1), "Opening text has")]
+    #[case::chars("x".repeat(OPENER_CHAR_LIMIT + 1), "Opening paragraph has")]
+    #[case::both("Sentence. ".repeat(20), "Opening text has")]
     fn text_checks_should_explain_opener_cause_and_guidance(
         #[case] source: String,
         #[case] summary: &str,

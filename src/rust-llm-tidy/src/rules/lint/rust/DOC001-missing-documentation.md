@@ -6,24 +6,24 @@
 
 Document non-private items, including `pub(crate)` and `pub(super)` items.
 
-Before:
+Example (before):
 
 ```rust
-pub fn load() {}
+pub const MAX_RETRIES: usize = 3;
 ```
 
 After:
 
 ```rust
-/// Loads the configured data.
-pub fn load() {}
+/// How many times to retry a failed download.
+pub const MAX_RETRIES: usize = 3;
 ```
 
-Why: Readers need its purpose and contract without tracing the implementation.
+Why: Callers shouldn't have to read the code to know what it does.
 
 Suggestions:
-- Add `///` docs describing its purpose and actual contract, based on the
-  implementation and relevant callers.
+- Start with a `///` comment that says what the item does.
+- Check how callers use it before describing any limits or guarantees.
 
 <!-- /guidance -->
 

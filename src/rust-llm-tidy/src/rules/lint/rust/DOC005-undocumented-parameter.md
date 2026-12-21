@@ -4,10 +4,9 @@
 
 <!-- guidance -->
 
-Name each parameter except `self` under `# Arguments`.
-Use the whole name: `filename` doesn't cover `name`.
+Check that `# Arguments` names each parameter except `self`.
 
-Before:
+Example (before):
 
 ```rust
 /// Formats text.
@@ -38,10 +37,10 @@ pub fn format(text: &str, width: usize) -> String {
 }
 ```
 
-Why: Omitted parameters leave readers guessing how to supply those inputs.
+Why: A name like `width` doesn't say whether it's a minimum or a maximum.
 
 Suggestions:
-- Describe these existing parameters and their actual roles and constraints.
-- Do not add parameters or change behavior to satisfy this lint.
+- Use the exact parameter name: `filename` doesn't cover `name`.
+- Explain what it controls and give any units or limits.
 
 <!-- /guidance -->

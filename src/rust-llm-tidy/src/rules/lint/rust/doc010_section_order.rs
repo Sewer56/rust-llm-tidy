@@ -37,15 +37,15 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
             && rank < prev
         {
             return vec![Diagnostic {
-                title: Some("doc sections out of canonical order".into()),
+                title: Some("doc sections out of order".into()),
                 severity: Severity::Error,
                 code: CODE_SECTION_ORDER,
                 guidance: Some(
                     guidance(include_str!("DOC010-doc-sections-out-of-standard-order.md")).into(),
                 ),
                 message: format!(
-                    "sections out of canonical order: found `{}` before `{}`.",
-                    SECTION_HEADERS[prev][0], SECTION_HEADERS[rank][0],
+                    "Move `{}` before `{}`.",
+                    SECTION_HEADERS[rank][0], SECTION_HEADERS[prev][0],
                 ),
                 line: item.start_line(),
                 item_kind: item.kind().to_string(),
@@ -96,10 +96,7 @@ mod tests {
         assert_eq!(diags[0].code, CODE_SECTION_ORDER);
         assert_eq!(diags[0].severity, Severity::Error);
         assert_eq!(diags[0].line, parse_one(&source).start_line());
-        assert_eq!(
-            diags[0].message,
-            "sections out of canonical order: found `# Errors` before `# Arguments`."
-        );
+        assert_eq!(diags[0].message, "Move `# Arguments` before `# Errors`.");
     }
 
     // Standard order (full run) is silent.
@@ -136,9 +133,11 @@ mod tests {
             documented_fn("/// # Errors\n///\n/// Fails.\n///\n/// # Params\n///\n/// - none");
         let diags = lint(&source);
         assert_eq!(diags.len(), 1);
-        assert!(diags[0].message.starts_with(
-            "sections out of canonical order: found `# Errors` before `# Arguments`."
-        ));
+        assert!(
+            diags[0]
+                .message
+                .starts_with("Move `# Arguments` before `# Errors`.")
+        );
     }
 
     // Repeated headers of the same section never decrease.
@@ -172,9 +171,11 @@ mod tests {
         let source = "/// A record.\n///\n/// # Remarks\n///\n/// None.\n///\n/// # Examples\n///\n/// None.\npub struct Record;\n";
         let diags = lint(source);
         assert_eq!(diags.len(), 1);
-        assert!(diags[0].message.starts_with(
-            "sections out of canonical order: found `# Remarks` before `# Examples`."
-        ));
+        assert!(
+            diags[0]
+                .message
+                .starts_with("Move `# Examples` before `# Remarks`.")
+        );
     }
 
     // Header matching is case-insensitive.

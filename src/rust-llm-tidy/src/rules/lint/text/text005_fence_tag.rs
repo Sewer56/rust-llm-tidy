@@ -88,7 +88,7 @@ mod tests {
     // An opening fence with info string exactly `ignore` warns at its
     // line with the bare-`ignore` summary.
     #[test]
-    fn text_checks_should_prefer_compilable_examples_when_fence_uses_bare_ignore() {
+    fn text_checks_should_request_a_language_when_fence_uses_bare_ignore() {
         let source = "```ignore\nlet x = 1;\n```\n";
 
         let diags = run_text_checks(source, "md");
@@ -102,7 +102,7 @@ mod tests {
                 .guidance
                 .as_deref()
                 .unwrap()
-                .contains("Bare `ignore` skips Rust")
+                .contains("Use the language name")
         );
     }
 

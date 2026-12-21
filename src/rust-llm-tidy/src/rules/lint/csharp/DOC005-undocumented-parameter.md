@@ -4,9 +4,9 @@
 
 <!-- guidance -->
 
-Add a `<param>` tag for each missing parameter.
+Check each `<param>` tag against the parameter names in the code.
 
-Before:
+Example (before):
 
 ```csharp
 public class Loader
@@ -31,11 +31,11 @@ public class Loader
 }
 ```
 
-Why: Omitted parameters leave readers guessing how to supply those inputs.
+Why: A name like `width` doesn't say whether it's a minimum or a maximum.
 
 Suggestions:
-- Add a `<param name="...">` tag for each listed parameter, describing its
-  role and any constraints supported by the existing contract.
+- Add a `<param name="...">` tag for each missing name.
+- Explain what it controls and give any units or limits.
 
 <!-- /guidance -->
 

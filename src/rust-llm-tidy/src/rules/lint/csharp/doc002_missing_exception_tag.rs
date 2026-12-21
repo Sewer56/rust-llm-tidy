@@ -24,7 +24,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         CODE_MISSING_ERRORS,
         "missing `<exception>` tag",
         include_str!("DOC002-missing-exception-tag.md"),
-        "member that can throw is missing an `<exception>` doc tag.".to_string(),
+        "Add an `<exception>` tag for each exception callers can catch.".to_string(),
     )]
 }
 
@@ -48,7 +48,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            "member that can throw is missing an `<exception>` doc tag."
+            "Add an `<exception>` tag for each exception callers can catch."
         );
     }
 }

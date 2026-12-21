@@ -4,10 +4,9 @@
 
 <!-- guidance -->
 
-Tag each opening fence with its language.
-A missing tag or the exact tag `ignore` triggers a warning.
+Name the language on the first line of each code block.
 
-Before:
+Example (before):
 
 ````markdown
 ~~~
@@ -31,17 +30,19 @@ cargo test
 ~~~
 ````
 
-Why: Language tags enable syntax highlighting. Bare `ignore` skips Rust
-doctest compilation and execution.
+Why: The tag tells editors which language to use for syntax highlighting.
 
 Suggestions:
-- Prefer compilable Rust examples tagged `rust` and tested with doctests.
-- Use `rust,ignore` only when a doctest genuinely cannot compile or run;
-  explain why.
-- Tag other languages accurately, such as `sh`; reserve `text` for plain text.
+- Use the language name, such as `python`, `rust` or `csharp`.
+- Use `sh` for shell commands and `text` for plain output.
 
 <!-- /guidance -->
 
+A missing tag or the exact tag `ignore` triggers a warning.
 The check skips closing fences, indented code and C# XML docs.
+
 It accepts other tags, including `rust,ignore`, `ignore,foo` and `Ignore`,
 without compiling the example.
+
+In Rust docs, use `rust` so rustdoc can test the example.
+If the example can't compile or run, explain why and use `rust,ignore`.

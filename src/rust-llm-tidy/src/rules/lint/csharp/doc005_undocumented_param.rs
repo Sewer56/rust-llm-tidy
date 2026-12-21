@@ -29,10 +29,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         CODE_UNDOCUMENTED_PARAM,
         "undocumented parameter",
         include_str!("DOC005-undocumented-parameter.md"),
-        format!(
-            "parameter(s) not documented in `<param>` tags: `{}`.",
-            missing.join("`, `")
-        ),
+        format!("Missing `<param>` tags for: `{}`.", missing.join("`, `")),
     )]
 }
 
@@ -59,7 +56,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            "parameter(s) not documented in `<param>` tags: `format`, `limit`."
+            "Missing `<param>` tags for: `format`, `limit`."
         );
     }
 }

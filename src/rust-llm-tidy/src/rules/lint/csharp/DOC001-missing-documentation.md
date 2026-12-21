@@ -4,25 +4,32 @@
 
 <!-- guidance -->
 
-Use `///` on `public`, `internal` and `protected` declarations.
+Document `public`, `internal` and `protected` types and members.
 
-Before:
+Example (before):
 
 ```csharp
-public class Loader { }
+class Clock
+{
+    public static DateTime Now => DateTime.UtcNow;
+}
 ```
 
 After:
 
 ```csharp
-/// <summary>Loads configured values from storage.</summary>
-public class Loader { }
+class Clock
+{
+    /// <summary>Gets the current time in UTC.</summary>
+    public static DateTime Now => DateTime.UtcNow;
+}
 ```
 
-Why: Readers need its purpose and contract without tracing the implementation.
+Why: Callers shouldn't have to read the code to know what it does.
 
 Suggestions:
-- Add `/// <summary>` docs describing its purpose and supported contract.
+- Add a `/// <summary>` that says what the type or member does.
+- Mention any limits callers need to know.
 
 <!-- /guidance -->
 

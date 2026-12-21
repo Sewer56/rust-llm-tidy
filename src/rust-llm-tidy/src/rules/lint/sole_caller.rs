@@ -1,9 +1,13 @@
-//! MOD004 sole-caller findings, shared by the Rust and C# rules.
+//! MOD004 hints for code that only one part of a project uses.
 
 use crate::reporting::Diagnostic;
 use ahash::AHashMap;
+use core::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+/// Shared heading for Rust and C# reports.
+pub(super) const TITLE: &str = "Keep code close to where it's used";
 
 /// MOD004 findings grouped by the file each finding anchors to.
 ///
@@ -82,6 +86,23 @@ impl SoleCallerFindings {
     pub(crate) fn all(&self) -> impl Iterator<Item = &Diagnostic> {
         self.by_file.values().flatten()
     }
+}
+
+/// Show who uses the code and where it could move.
+pub(super) fn message(
+    caller: &str,
+    path: &str,
+    count: usize,
+    destination: fmt::Arguments<'_>,
+) -> String {
+    let unit = match count {
+        1 => "reference",
+        _ => "references",
+    };
+
+    format!(
+        "Only `{caller}` uses `{path}` ({count} {unit}). Consider moving it to `{destination}`."
+    )
 }
 
 #[cfg(test)]

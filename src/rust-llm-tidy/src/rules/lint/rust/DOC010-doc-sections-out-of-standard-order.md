@@ -4,30 +4,24 @@
 
 <!-- guidance -->
 
-Keep the Rust sections you need in this order.
-The check reports the first pair out of order and skips unknown sections.
+For `pub` items, use only the sections you need, in this order:
 
-- **Rust `pub` items:** `# Arguments`, `# Returns`, `# Examples`, `# Errors`,
-  `# Panics`, `# Safety`, `# Remarks`.
+`# Arguments`, `# Returns`, `# Examples`, `# Errors`, `# Panics`, `# Safety`,
+`# Remarks`.
 
-Before:
+Example (before):
 
 ```rust
 /// Reads the first byte.
 ///
-/// # Errors
-/// [`ReadError::Empty`] if `bytes` is empty.
+/// # Returns
+/// The first byte, or [`None`] for empty input.
 ///
 /// # Arguments
-/// - `bytes` - Input buffer.
-///
-/// # Returns
-/// The first byte.
-pub fn first(bytes: &[u8]) -> Result<u8, ReadError> {
-    bytes.first().copied().ok_or(ReadError::Empty)
+/// - `bytes`: Input buffer.
+pub fn first(bytes: &[u8]) -> Option<u8> {
+    bytes.first().copied()
 }
-
-pub enum ReadError { Empty }
 ```
 
 After:
@@ -36,26 +30,23 @@ After:
 /// Reads the first byte.
 ///
 /// # Arguments
-/// - `bytes` - Input buffer.
+/// - `bytes`: Input buffer.
 ///
 /// # Returns
-/// The first byte.
-///
-/// # Errors
-/// [`ReadError::Empty`] if `bytes` is empty.
-pub fn first(bytes: &[u8]) -> Result<u8, ReadError> {
-    bytes.first().copied().ok_or(ReadError::Empty)
+/// The first byte, or [`None`] for empty input.
+pub fn first(bytes: &[u8]) -> Option<u8> {
+    bytes.first().copied()
 }
-
-pub enum ReadError { Empty }
 ```
 
-Why: A consistent section order is easier for the reader to review.
+Why: It's easier to find a detail when it's always in the same place.
 
 Suggestions:
-- Move the misplaced sections into the order shown above.
+- Move each heading with its text.
 
 <!-- /guidance -->
+
+The check reports the first pair out of order and skips unknown sections.
 
 Rust matches the whole heading without regard to case.
 It accepts the [DOC004] aliases, `# Return`, `# Example`, and `# Note` or

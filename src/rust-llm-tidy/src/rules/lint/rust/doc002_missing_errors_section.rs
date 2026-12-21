@@ -30,7 +30,7 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         severity: Severity::Error,
         code: CODE_MISSING_ERRORS,
         guidance: Some(guidance(include_str!("DOC002-missing-errors-section.md")).into()),
-        message: "pub fn returning Result is missing a `# Errors` doc section.".to_string(),
+        message: "Add `# Errors` to explain when this function returns `Err`.".to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
@@ -55,7 +55,7 @@ mod tests {
         assert_eq!(diags[0].code, CODE_MISSING_ERRORS);
         assert_eq!(
             diags[0].message,
-            "pub fn returning Result is missing a `# Errors` doc section."
+            "Add `# Errors` to explain when this function returns `Err`."
         );
     }
 

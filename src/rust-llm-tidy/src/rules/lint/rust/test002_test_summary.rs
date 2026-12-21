@@ -35,9 +35,7 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         guidance: Some(
             guidance(include_str!("TEST002-test-missing-its-summary-comment.md")).into(),
         ),
-        message: format!(
-            "test function `{name}` is missing a short explanatory comment above its attributes."
-        ),
+        message: "Add a short comment directly above the test attributes.".to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: Some(name.to_string()),
@@ -90,19 +88,9 @@ mod tests {
         assert_eq!(diags.len(), 1, "expected one TEST002 finding: {source}");
         assert_eq!(diags[0].code, CODE_TEST_SUMMARY);
         assert_eq!(diags[0].severity, Severity::Reminder);
-    }
-
-    // The diagnostic carries the documented message verbatim.
-    #[test]
-    fn check_should_emit_the_documented_message_when_the_summary_is_missing() {
-        let item = parse_one("#[test]\nfn parses() {}");
-
-        let diags = check(&item);
-
-        assert_eq!(diags.len(), 1);
         assert_eq!(
             diags[0].message,
-            "test function `parses` is missing a short explanatory comment above its attributes."
+            "Add a short comment directly above the test attributes."
         );
     }
 

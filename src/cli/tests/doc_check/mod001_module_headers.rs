@@ -11,18 +11,18 @@ use rstest::rstest;
 #[case::rust_module_docs(
     "source.rs",
     "//! Docs.\n",
-    " outside `#[cfg(test)]` mod regions and module headers,"
+    " outside `#[cfg(test)]` modules and module headers"
 )]
 #[case::rust_file_comments(
     "source.rs",
     "// Note.\n",
-    " outside `#[cfg(test)]` mod regions and module headers,"
+    " outside `#[cfg(test)]` modules and module headers"
 )]
-#[case::python_docstring("source.py", "\"\"\"Doc.\"\"\"\n", " outside module headers,")]
-#[case::python_comments("source.py", "# Note.\n", " outside module headers,")]
-#[case::javascript("source.js", "// Note.\n", " outside module headers,")]
-#[case::csharp("source.cs", "// Note.\n", " outside module headers,")]
-#[case::shell("source.sh", "# Note.\n", " outside module headers,")]
+#[case::python_docstring("source.py", "\"\"\"Doc.\"\"\"\n", " outside module headers")]
+#[case::python_comments("source.py", "# Note.\n", " outside module headers")]
+#[case::javascript("source.js", "// Note.\n", " outside module headers")]
+#[case::csharp("source.cs", "// Note.\n", " outside module headers")]
+#[case::shell("source.sh", "# Note.\n", " outside module headers")]
 fn mod001_should_exclude_module_headers_by_default(
     #[case] path: &str,
     #[case] header: &str,
@@ -41,7 +41,7 @@ fn mod001_should_exclude_module_headers_by_default(
     assert!(output.status.success(), "{stderr}");
     assert!(stderr.contains(":3: warning[MOD001]"), "{stderr}");
     assert!(
-        stderr.contains(&format!("file has 2 lines{exclusions} over")),
+        stderr.contains(&format!("file has 2 lines{exclusions}; limit: 1.")),
         "{stderr}"
     );
 }
@@ -82,6 +82,6 @@ fn mod001_should_explain_module_header_exclusion_when_present(
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     assert!(stderr.contains("warning[MOD001]"), "{stderr}");
-    let exclusions = "and module headers,";
+    let exclusions = "and module headers";
     assert_eq!(stderr.contains(exclusions), explains, "{stderr}");
 }

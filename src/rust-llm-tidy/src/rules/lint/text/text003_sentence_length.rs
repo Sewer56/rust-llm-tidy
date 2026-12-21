@@ -124,7 +124,7 @@ fn sentence_diagnostic(line: usize, words: usize) -> Diagnostic {
         title: Some("long sentence".into()),
         severity: Severity::Warning,
         code: CODE_SENTENCE_LENGTH,
-        message: format!("sentence is {words} words long."),
+        message: format!("sentence has {words} words; limit: {SENTENCE_LIMIT}."),
         guidance: Some(guidance(include_str!("TEXT003-long-sentence.md")).into()),
         line,
         item_kind: "file".to_string(),
@@ -168,14 +168,17 @@ mod tests {
         assert_eq!(found[0].line, 1);
         assert_eq!(
             found[0].message,
-            format!("sentence is {} words long.", SENTENCE_LIMIT + 1)
+            format!(
+                "sentence has {} words; limit: {SENTENCE_LIMIT}.",
+                SENTENCE_LIMIT + 1
+            )
         );
         assert!(
             found[0]
                 .guidance
                 .as_deref()
                 .unwrap()
-                .contains("Preserve meaning, conditions, and guarantees.")
+                .contains("Keep each condition with the step it affects.")
         );
     }
 
@@ -308,11 +311,10 @@ mod tests {
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].line, 1);
         assert_eq!(found[1].line, 2);
-        assert!(
-            found[1]
-                .message
-                .starts_with(&format!("sentence is {} words long.", SENTENCE_LIMIT + 1))
-        );
+        assert!(found[1].message.starts_with(&format!(
+            "sentence has {} words; limit: {SENTENCE_LIMIT}.",
+            SENTENCE_LIMIT + 1
+        )));
     }
 
     // Closers directly after terminal punctuation do not open a word, so
@@ -338,11 +340,10 @@ mod tests {
         let diags = run_text_checks(&source, "rs");
         let found = codes(&diags, CODE_SENTENCE_LENGTH);
         assert_eq!(found.len(), 1);
-        assert!(
-            found[0]
-                .message
-                .starts_with(&format!("sentence is {} words long.", SENTENCE_LIMIT + 1))
-        );
+        assert!(found[0].message.starts_with(&format!(
+            "sentence has {} words; limit: {SENTENCE_LIMIT}.",
+            SENTENCE_LIMIT + 1
+        )));
     }
 
     // Headings and signature lines stay unmeasured upstream: their text

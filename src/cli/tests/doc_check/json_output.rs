@@ -459,7 +459,7 @@ fn json_output_reports_all_findings() {
         );
         assert_eq!(finding["severity"], "warning");
         assert_eq!(finding["code"], "TEST001");
-        assert_eq!(finding["title"], "non-behavioral test name");
+        assert_eq!(finding["title"], "unclear test name");
         assert_eq!(finding["item_kind"], "fn");
         assert_eq!(
             finding["path"],

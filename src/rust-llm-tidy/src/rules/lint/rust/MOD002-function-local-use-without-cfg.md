@@ -4,9 +4,9 @@
 
 <!-- guidance -->
 
-Move imports outside the function unless the `use` itself has a `#[cfg]`.
+Group imports at the top of the module unless the `use` has its own `#[cfg]`.
 
-Before:
+Example (before):
 
 ```rust
 fn inspect(path: &str) {
@@ -25,13 +25,13 @@ fn inspect(path: &str) {
 }
 ```
 
-Why: readers can find module-scope imports without searching function bodies.
+Why: Readers can see what the module uses without searching each function.
 
 Suggestions:
-- Move it to the containing module's imports, keeping visibility private.
-  Preserve its target and alias; check for name or trait-method conflicts.
-- Preserve any enclosing compilation conditions when moving it.
-  Keep it local if needed, with the real `#[cfg]` condition on the `use`.
+- Keep the import private and keep any alias.
+- Check for name clashes, including methods from different traits.
+- Keep the same build conditions when moving the import.
+- For a local import, put the actual `#[cfg]` condition on the `use`.
 
 <!-- /guidance -->
 

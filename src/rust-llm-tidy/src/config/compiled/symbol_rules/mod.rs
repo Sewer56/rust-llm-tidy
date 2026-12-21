@@ -33,6 +33,10 @@ pub(crate) struct CompiledSymbolRule {
     pub(crate) exclude_edits: bool,
     pub(crate) exclude_post_process: bool,
     pub(crate) title: Option<Box<str>>,
+
+    /// Short built-in advice for readers who skip the full message.
+    pub(crate) summary: Option<&'static str>,
+
     pub(crate) message: Option<Box<str>>,
     pub(crate) scope: Option<ReportingScope>,
     pub(crate) severity: Severity,
@@ -152,6 +156,7 @@ fn compile_rule(rule: &SymbolRule) -> anyhow::Result<CompiledSymbolRule> {
         severity: rule.severity.unwrap_or(Severity::Reminder),
         zero_arguments: rule.zero_arguments,
         no_initializer: rule.no_initializer,
+        summary: None,
         capacity_reminder: false,
         code: CODE_SYM,
     })

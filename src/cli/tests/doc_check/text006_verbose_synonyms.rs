@@ -50,7 +50,7 @@ fn md_should_show_wording_hints_when_text006_is_enabled() {
     );
     assert_eq!(
         stderr
-            .matches("Preserve meaning and adjust grammar")
+            .matches("Try the shorter wording if it says the same thing")
             .count(),
         1
     );

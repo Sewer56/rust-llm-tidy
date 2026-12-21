@@ -1,44 +1,41 @@
-# MOD004 - sole-caller module nesting
+# MOD004 - Keep code close to where it's used
 
 **Hint** · Reports on all lines by default
 
 <!-- guidance -->
 
-If only `load` calls `xbe`, consider moving `xbe` under `load`.
+If only one feature uses a module, consider moving it into that feature.
 
-Before:
-
-```text
-src/lib.rs       mod load; mod xbe;
-src/load/mod.rs  pub fn go() {
-                     crate::xbe::parse_xbe_header(); }
-src/xbe.rs       pub fn parse_xbe_header() {}
-```
-
-After:
+Example: Only the reports feature uses the CSV writer.
 
 ```text
-src/lib.rs       mod load;
-src/load/mod.rs  mod xbe; pub fn go() { xbe::parse_xbe_header(); }
-src/load/xbe.rs  pub fn parse_xbe_header() {}
+Before                    After
+src/                      src/
+├── lib.rs                ├── lib.rs
+├── reports/              └── reports/
+│   └── mod.rs                ├── mod.rs
+└── csv.rs                    └── csv.rs
 ```
 
-Why:
-- Nesting code under its caller makes call flow easier to follow.
+Why: Related code is easier to find when it's kept together.
 
 Suggestions:
-- Update references; preserve behavior and public APIs.
-- Keep the current layout if it better supports reuse or readability.
+- Leave shared code in place, and avoid moves that break a public API.
+- Move the module and its `mod` declaration into the feature.
+- Update imports and paths to the module.
 
 <!-- /guidance -->
 
-Include the caller's first reference in the files you check.
-That's where the hint appears.
+In the example, move `mod csv;` from `lib.rs` to `reports/mod.rs`.
+In that file, replace `crate::csv::write_row` with `csv::write_row`.
 
-- A caller and its nested modules count as one, even across files.
-- `#[cfg(test)]` code doesn't count as a production caller.
+The hint points to the first use of the module.
+
+- `reports` and `reports::monthly` count as one feature here.
+- If `billing` also uses `crate::csv`, there's no hint.
+- The lint ignores uses in `#[cfg(test)]` code.
 - The check can miss calls from other crates, through traits or macros,
-  or via `pub use` and short imports like `use xbe::parse_xbe_header`.
+  or via `pub use` and short imports like `use csv::write_row`.
 - The CLI warns once per run for a missing `Cargo.toml` and once per crate
   if it can't find the crate root.
 

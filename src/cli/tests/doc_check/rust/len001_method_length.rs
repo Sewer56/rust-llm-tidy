@@ -76,15 +76,10 @@ fn len001_should_follow_the_resolved_budget(
     if fires {
         assert!(stderr.contains(":2: hint[LEN001]"), "{stderr}");
         assert!(
-            stderr.contains(&format!("fn `oversized` has {body_lines} body lines")),
+            stderr.contains(&format!("Function body has {body_lines} lines of code")),
             "{stderr}"
         );
-        assert!(
-            stderr.contains(&format!(
-                "over the {budget}-line budget (method_length.max_lines)"
-            )),
-            "{stderr}"
-        );
+        assert!(stderr.contains(&format!("limit: {budget}.")), "{stderr}");
     }
 }
 
@@ -93,8 +88,7 @@ fn len001_should_follow_the_resolved_budget(
 fn len001_should_render_the_full_hint_in_text_and_json() {
     let source = fn_with_body_lines(4);
     let config = "method_length:\n  max_lines: 3\n";
-    let expected =
-        "fn `oversized` has 4 body lines, over the 3-line budget (method_length.max_lines).";
+    let expected = "Function body has 4 lines of code; limit: 3.";
 
     let output = run(&source, "source.rs", config, &["--include", "LEN001"]);
     let json_output = run(
@@ -113,7 +107,7 @@ fn len001_should_render_the_full_hint_in_text_and_json() {
     assert_eq!(records[0]["code"], "LEN001");
     assert_eq!(records[0]["severity"], "hint");
     let advice = records[0]["guidance"].as_str().unwrap();
-    assert!(advice.contains("Keep the body intact if splitting"));
+    assert!(advice.contains("Keep the function together if a split"));
     assert!(stderr.contains(advice));
     assert_eq!(records[0]["message"], expected);
     let message = records[0]["message"].as_str().unwrap();

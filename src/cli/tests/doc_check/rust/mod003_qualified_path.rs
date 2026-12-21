@@ -129,6 +129,6 @@ fn cli_should_render_first_occurrence_hint(
     assert!(stderr.contains(&format!("`{path}`:")), "{stderr}");
     assert!(stderr.contains(import_advice), "{stderr}");
     assert!(stderr.contains(&format!("use `{replacement}`")), "{stderr}");
-    assert!(stderr.contains("Keep the full path if shortening would reduce clarity"));
-    assert!(stderr.contains("Verify the shorter path resolves to the same"));
+    assert!(stderr.contains("Import the item or its parent module."));
+    assert!(stderr.contains("Keep the full path if shortening it causes confusion or conflicts."));
 }

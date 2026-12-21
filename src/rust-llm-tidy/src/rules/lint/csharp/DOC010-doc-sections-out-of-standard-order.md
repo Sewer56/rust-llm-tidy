@@ -4,57 +4,44 @@
 
 <!-- guidance -->
 
-Keep the C# tags you need in this order.
-The check reports the first pair out of order and skips unknown tags.
+For non-private types and members, use only the tags you need, in this order:
 
-- **Non-private C# declarations:** `inheritdoc`, `summary`, `typeparam`,
-  `param`, `returns`, `value`, `exception`, `remarks`, `example`, `seealso`.
+`inheritdoc`, `summary`, `typeparam`, `param`, `returns`, `value`,
+`exception`, `remarks`, `example`, `seealso`.
 
-Only opening tags at the start of a doc line count toward the tag order.
-Here `<param>` belongs before `<exception>`.
-
-Before:
+Example (before):
 
 ```csharp
-public class Store
+class Store
 {
-    /// <summary>Saves a setting.</summary>
-    /// <exception cref="System.ArgumentException">Null or empty setting.</exception>
-    /// <param name="setting">Value to save.</param>
-    public void Save(string setting)
-    {
-        if (string.IsNullOrEmpty(setting)) throw new System.ArgumentException();
-        Value = setting;
-    }
-
-    public string Value { get; private set; } = "";
+    /// <summary>Looks up a setting.</summary>
+    /// <returns>The value, or <see langword="null"/> if unset.</returns>
+    /// <param name="key">Environment variable name.</param>
+    public string? Load(string key) => Environment.GetEnvironmentVariable(key);
 }
 ```
 
 After:
 
 ```csharp
-public class Store
+class Store
 {
-    /// <summary>Saves a setting.</summary>
-    /// <param name="setting">Value to save.</param>
-    /// <exception cref="System.ArgumentException">Null or empty setting.</exception>
-    public void Save(string setting)
-    {
-        if (string.IsNullOrEmpty(setting)) throw new System.ArgumentException();
-        Value = setting;
-    }
-
-    public string Value { get; private set; } = "";
+    /// <summary>Looks up a setting.</summary>
+    /// <param name="key">Environment variable name.</param>
+    /// <returns>The value, or <see langword="null"/> if unset.</returns>
+    public string? Load(string key) => Environment.GetEnvironmentVariable(key);
 }
 ```
 
-Why: A consistent tag order is easier for the reader to review.
+Why: It's easier to find a detail when it's always in the same place.
 
 Suggestions:
-- Move the misplaced sections into the order shown above.
+- Move each tag with its text.
 
 <!-- /guidance -->
+
+The check reports the first pair out of order.
+It only counts known opening tags at the start of a doc line.
 
 For Rust section order, see [DOC010 for Rust].
 

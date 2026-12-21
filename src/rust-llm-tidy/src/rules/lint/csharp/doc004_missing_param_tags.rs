@@ -21,7 +21,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         CODE_MISSING_ARGUMENTS,
         "missing `<param>` tags",
         include_str!("DOC004-missing-param-tags.md"),
-        "member with parameters is missing `<param>` doc tags.".to_string(),
+        "Add a `<param>` tag for each parameter.".to_string(),
     )]
 }
 
@@ -42,7 +42,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            "member with parameters is missing `<param>` doc tags."
+            "Add a `<param>` tag for each parameter."
         );
     }
 }

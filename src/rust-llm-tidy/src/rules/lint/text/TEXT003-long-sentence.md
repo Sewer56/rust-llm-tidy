@@ -4,39 +4,34 @@
 
 <!-- guidance -->
 
-Sentences over 25 words trigger a warning.
-Wrapping a sentence across lines doesn't shorten it.
+Keep each sentence to 25 words or fewer.
 
-Before:
+Example (before):
 
 ```rust
-/// Loads the configured data from disk, parses it, and validates every field
-/// against the schema before the loader resolves relative paths and retries
-/// transient failures with a bounded backoff policy.
-pub fn load() {}
+/// Reads the settings from disk and checks each field against the schema
+/// before looking up all relative paths from the folder that contains the
+/// config file.
+pub fn load() { /* implementation omitted */ }
 ```
 
 After:
 
 ```rust
-/// Loads the configured data from disk and parses it.
-///
-/// - Validates every field against the schema.
-/// - Resolves relative paths and retries transient failures with bounded
-///   backoff.
-pub fn load() {}
+/// Reads the settings from disk and checks each field against the schema.
+/// It then looks up all relative paths from the config file's folder.
+pub fn load() { /* implementation omitted */ }
 ```
 
-Why:
-- Long sentences can be harder to understand.
+Why: Readers can lose the main point when one sentence covers several steps.
 
 Suggestions:
-- Split this sentence where the idea changes.
-- Keep sentences to 25 words or fewer.
-- Aim for 14 words when the meaning allows.
-- Preserve meaning, conditions, and guarantees.
+- Start a new sentence when the action or topic changes.
+- Keep each condition with the step it affects.
 
 <!-- /guidance -->
+
+Wrapping a sentence across lines doesn't shorten it.
 
 The check counts words separated by whitespace and splits at `.`, `!` and
 `?` outside inline code.

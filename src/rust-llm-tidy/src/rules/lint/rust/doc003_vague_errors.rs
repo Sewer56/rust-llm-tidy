@@ -29,7 +29,7 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         severity: Severity::Warning,
         code: CODE_VAGUE_ERRORS,
         guidance: Some(guidance(include_str!("DOC003-vague-errors-section.md")).into()),
-        message: "`# Errors` section has no `::` path naming a concrete error variant.".to_string(),
+        message: "`# Errors` has no `::` path to an error type or variant.".to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
@@ -57,7 +57,7 @@ mod tests {
         assert_eq!(diags[0].severity, Severity::Warning);
         assert_eq!(
             diags[0].message,
-            "`# Errors` section has no `::` path naming a concrete error variant."
+            "`# Errors` has no `::` path to an error type or variant."
         );
     }
 

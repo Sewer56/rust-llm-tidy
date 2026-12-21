@@ -25,18 +25,16 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
     if has_leading_comment(decl.node, decl.source) {
         return Vec::new();
     }
-    let Some(name) = decl.name.as_deref() else {
+    if decl.name.is_none() {
         return Vec::new();
-    };
+    }
 
     vec![decl.diagnostic(
         Severity::Reminder,
         CODE_TEST_SUMMARY,
         "test missing its summary comment",
         include_str!("TEST002-test-missing-its-summary-comment.md"),
-        format!(
-            "test method `{name}` is missing a short explanatory comment above its attributes."
-        ),
+        "Add a short comment directly above the test attributes.".to_string(),
     )]
 }
 
@@ -109,17 +107,9 @@ mod tests {
         assert_eq!(diags.len(), 1, "expected one TEST002 finding: {source}");
         assert_eq!(diags[0].code, CODE_TEST_SUMMARY);
         assert_eq!(diags[0].severity, Severity::Reminder);
-    }
-
-    // The diagnostic carries the documented message with the C# noun.
-    #[test]
-    fn check_should_emit_the_documented_message_when_the_summary_is_missing() {
-        let diags = check_source("class C { [TestMethod]\npublic void Loads() { } }");
-
-        assert_eq!(diags.len(), 1);
         assert_eq!(
             diags[0].message,
-            "test method `Loads` is missing a short explanatory comment above its attributes."
+            "Add a short comment directly above the test attributes."
         );
     }
 

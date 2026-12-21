@@ -7,7 +7,7 @@
 
 Use `<returns>` for non-private methods that return a value.
 
-Before:
+Example (before):
 
 ```csharp
 public interface IViewport
@@ -28,16 +28,12 @@ public interface IViewport
 }
 ```
 
-Why: Readers need to understand what the returned value represents, not just
-its type.
+Why: An `int` doesn't tell callers whether a width is in pixels or inches.
 
 Suggestions:
-- For non-boolean values, add a `<returns>` tag explaining what the value
-  represents and any special cases callers need to handle.
-- Describe only existing behavior. Do not invent guarantees or change the
-  implementation to satisfy this lint.
-- For `bool`, no change is needed if the name or summary makes both outcomes
-  clear. Otherwise, explain when the result is `true` or `false`.
+- Describe the value and its units, if any.
+- Explain special cases, like when a lookup returns `null`.
+- For `bool`, explain `true` and `false` if either outcome is unclear.
 
 <!-- /guidance -->
 

@@ -51,7 +51,7 @@ fn check_should_count_non_overlapping_sites(#[case] lines: usize, #[case] count:
 
 #[test]
 fn check_should_emit_the_documented_finding_for_the_added_struct_literal() {
-    // The before/after pair from `docs/lints.md` lives in fixtures, so the
+    // The DUP001 example and expected output live in fixtures, so the
     // test never parses the documentation tree.
     //
     // Git may check the fixtures out with CRLF on Windows; the rule and its
@@ -317,19 +317,13 @@ fn check_should_retain_shorter_groups_with_extra_occurrences() {
         ..DuplicationConfig::default()
     };
 
-    let diagnostics = check(source, &ChangedLines::all(source), config);
+    // Only the first copy changed, so both groups start on line 1.
+    let diagnostics = check(source, &ChangedLines::new(once(1..=3)), config);
 
     assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
-    assert!(
-        diagnostics
-            .iter()
-            .any(|d| d.message.contains("3 meaningful lines repeat at 3"))
-    );
-    assert!(
-        diagnostics
-            .iter()
-            .any(|d| d.message.contains("2 meaningful lines repeat at 4"))
-    );
+    assert_eq!((diagnostics[0].line, diagnostics[1].line), (1, 1));
+    assert!(diagnostics[0].message.contains("2. Repeated in 4 places."));
+    assert!(diagnostics[1].message.contains("3. Repeated in 3 places."));
 }
 
 #[test]

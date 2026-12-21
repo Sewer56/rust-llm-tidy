@@ -31,11 +31,10 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
             return vec![decl.diagnostic(
                 Severity::Error,
                 CODE_SECTION_ORDER,
-                "XML doc tags out of canonical order",
+                "XML doc tags out of order",
                 include_str!("DOC010-doc-sections-out-of-standard-order.md"),
                 format!(
-                    "XML doc tags out of canonical order: found `<{later}>` before \
-                     `<{earlier}>`.",
+                    "Move `<{earlier}>` before `<{later}>`.",
                     earlier = canonical_tag(rank),
                     later = canonical_tag(before),
                 ),
@@ -120,10 +119,7 @@ class C {\
         let found = diagnostics(source);
 
         assert_eq!(found.len(), 1);
-        assert_eq!(
-            found[0].message,
-            "XML doc tags out of canonical order: found `<exception>` before `<param>`."
-        );
+        assert_eq!(found[0].message, "Move `<param>` before `<exception>`.");
     }
 
     #[test]

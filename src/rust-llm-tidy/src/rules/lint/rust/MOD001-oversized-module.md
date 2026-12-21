@@ -4,28 +4,21 @@
 
 <!-- guidance -->
 
-The first line over the limit triggers one warning per file.
-With the default limit of 500, that's the 501st counted line.
+Look for parts of a large file that could stand on their own.
 
-Why:
-- Large files make readers search farther and keep more context in mind.
-- Focused modules help readers find responsibilities without scanning
-  unrelated code.
-- Large files cost LLMs more input tokens when read in full and leave less
-  context for other relevant code.
+Why: It's hard to find one task in a file that handles several.
 
 Suggestions:
-- Group code by responsibility, such as parsing or validation.
-  Keep related code together and avoid catch-all names like `utils`.
-- Keep entry points near the top level. Consider moving implementation
-  details into child modules with operations like `validate_config`.
-- Avoid new types, forwarding wrappers or a wider API just to split a file.
-- Preserve behavior and performance across the split. Avoid needless
-  allocations, clones, or repeated work just to cross module boundaries.
-- Keep useful documentation and update the overview to point to entry points.
-- In Rust, consider re-exporting entry points from `mod.rs` or `foo.rs`.
+- Group related code by task, like parsing or validation.
+- Name each module after its job, like `parser` rather than `utils`.
+- Keep the public API and behavior the same.
+- Avoid extra allocations, clones or repeated work.
+- Update the module docs so readers know where to start.
 
 <!-- /guidance -->
+
+The first line over the limit triggers one warning per file.
+With the default limit of 500, that's the 501st counted line.
 
 Blank lines, comments and item docs count.
 The last line counts with or without a final newline.

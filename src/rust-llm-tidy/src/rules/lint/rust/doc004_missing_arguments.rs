@@ -32,7 +32,7 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
         severity: Severity::Warning,
         code: CODE_MISSING_ARGUMENTS,
         guidance: Some(guidance(include_str!("DOC004-missing-arguments-section.md")).into()),
-        message: "pub fn with parameters is missing a `# Arguments` doc section.".to_string(),
+        message: "Add `# Arguments` to describe the parameters.".to_string(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: item.name().map(str::to_string),
@@ -58,7 +58,7 @@ mod tests {
         assert_eq!(diags[0].severity, Severity::Warning);
         assert_eq!(
             diags[0].message,
-            "pub fn with parameters is missing a `# Arguments` doc section."
+            "Add `# Arguments` to describe the parameters."
         );
     }
 

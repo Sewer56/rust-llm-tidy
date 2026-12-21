@@ -45,9 +45,9 @@
 //! - TEST002: test-marked methods with no comment above their attribute list.
 //! - MOD003: fully-qualified dotted paths an in-scope `using` covers
 //!   or that repeat past the configured threshold (hint severity).
-//! - MOD004: sole-caller namespace placement hints, precomputed once
-//!   per run (see [`mod004_sole_caller`]) and reaching `.cs` files
-//!   through the pipeline's per-file seam, not this per-file pass.
+//! - MOD004: Keep code close to where it's used.
+//!   The pipeline calls [`mod004_sole_caller`] once per project and adds
+//!   the hints to each file's report.
 //!
 //! Text checks:
 //!

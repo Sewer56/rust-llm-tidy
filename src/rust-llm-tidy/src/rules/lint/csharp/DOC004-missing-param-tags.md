@@ -6,7 +6,7 @@
 
 Document parameters on non-private methods, constructors and indexers.
 
-Before:
+Example (before):
 
 ```csharp
 public class Loader
@@ -29,11 +29,10 @@ public class Loader
 }
 ```
 
-Why: Readers need parameter roles and constraints to supply appropriate
-inputs.
+Why: A `string` could be a setting name, a file path or the value itself.
 
 Suggestions:
-- Add a `<param name="...">` tag for each declared parameter, describing its
-  role and any constraints supported by the existing contract.
+- Add a `<param name="...">` tag for each parameter.
+- Say what to pass and which values the code accepts.
 
 <!-- /guidance -->

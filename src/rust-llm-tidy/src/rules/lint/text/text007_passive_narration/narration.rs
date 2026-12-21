@@ -447,9 +447,9 @@ mod tests {
         assert_eq!(found[0].severity, Severity::AiReminder);
         assert!(is_narration_marker(&found[0]), "{source:?}");
         assert!(
-            found[0]
-                .message
-                .starts_with(&format!("past-behavior narration marker: `{marker}`.")),
+            found[0].message.starts_with(&format!(
+                "Consider describing current behavior instead of using `{marker}`."
+            )),
             "{}",
             found[0].message
         );
@@ -463,7 +463,7 @@ mod tests {
         assert!(
             found[0]
                 .message
-                .starts_with("past-behavior narration marker: `before,`.")
+                .starts_with("Consider describing current behavior instead of using `before,`.")
         );
         assert!(one_line("Validate input before validation runs.").is_empty());
         assert!(one_line("Rewrite links before scanning.").is_empty());

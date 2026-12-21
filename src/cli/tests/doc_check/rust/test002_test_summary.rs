@@ -12,8 +12,7 @@ use std::path::Path;
 /// adjacency.
 ///
 /// Runs the real binary on a Rust and a C# source for an adjacent and a
-/// detached doc comment, then compares the normalized JSON records. Only the
-/// language noun and the source syntax differ.
+/// detached doc comment, then compares the JSON findings.
 #[test]
 fn test002_decisions_match_across_backends() {
     let cases = [
@@ -41,7 +40,7 @@ fn test002_decisions_match_across_backends() {
 }
 
 /// Run TEST002 in JSON mode and return each finding's `code/severity` plus its
-/// message with the language noun normalized away.
+/// message.
 fn test002_records(path: &Path) -> Vec<(String, String)> {
     let output = run_command(&["--include", "TEST002", "--output-mode", "json"], path);
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -55,10 +54,7 @@ fn test002_records(path: &Path) -> Vec<(String, String)> {
         .map(|rec| {
             (
                 format!("{}/{}", rec["code"], rec["severity"]),
-                rec["message"]
-                    .as_str()
-                    .expect("message")
-                    .replace("test method", "test function"),
+                rec["message"].as_str().expect("message").to_owned(),
             )
         })
         .collect()
@@ -125,12 +121,9 @@ fn test002_json_record_carries_the_documented_fields() {
         let guidance = rec["guidance"].as_str().unwrap();
         assert!(guidance.contains("Explain the requirement"));
         assert!(guidance.contains("Arrange, Act, Assert"));
-        let message = rec["message"].as_str().expect("message is a string");
-        assert!(
-            message.starts_with("test function `")
-                && message.contains("is missing a short explanatory comment above its attributes.")
-                && !message.contains('\n'),
-            "unexpected message:\n{message}"
+        assert_eq!(
+            rec["message"],
+            "Add a short comment directly above the test attributes."
         );
     }
 }

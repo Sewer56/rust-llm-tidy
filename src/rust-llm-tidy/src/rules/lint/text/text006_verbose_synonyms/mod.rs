@@ -98,7 +98,7 @@ fn first_suggestion(
 /// Report dictionary wording and a possible rewrite, not an automatic fix.
 fn synonym_diagnostic(line: &StrippedLine, before: &str, after: &str) -> Diagnostic {
     Diagnostic {
-        title: Some("verbose synonym".into()),
+        title: Some("simpler wording".into()),
         severity: Severity::Hint,
         code: CODE_VERBOSE_SYNONYMS,
         message: format!("`{before}` → {after}"),

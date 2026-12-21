@@ -46,39 +46,66 @@ impl Default for ForbiddenCharacterScope {
 /// Default style policy; custom lists replace it, including an empty list.
 pub(crate) fn defaults() -> &'static [ForbiddenCharacterRule] {
     static RULES: LazyLock<Vec<ForbiddenCharacterRule>> = LazyLock::new(|| {
-        vec![ForbiddenCharacterRule {
-            scope: ForbiddenCharacterScope::default(),
-            characters: vec!['\u{2014}'],
-            title: "Use natural phrasing without em dashes".into(),
-            message: concat!(
-                "Why: Direct sentences and a conversational rhythm make writing easier to follow.\n",
-                "Suggestions:\n",
-                "- Write like a person talking to another person, not an AI composing a response.\n",
-                "- Avoid em dashes. Use direct sentences and a natural, conversational rhythm.\n",
-                "- Rewrite the sentence, using a comma, colon, parentheses, or full stop where it fits the meaning.\n",
-                "- Do not mechanically replace every dash with the same punctuation. Preserve the meaning and technical precision."
-            ).into(),
-        }, ForbiddenCharacterRule {
-            characters: vec!['\u{2013}'],
-            title: "Use plain punctuation instead of en dashes".into(),
-            message: "Why: Plain punctuation keeps source text consistent.\nSuggestions:\n- Express ranges with 'to', or choose ASCII punctuation that preserves the meaning.".into(),
-            scope: ForbiddenCharacterScope::default(),
-        }, ForbiddenCharacterRule {
-            characters: vec!['\u{2018}', '\u{2019}'],
-            title: "Use straight single quotes and apostrophes".into(),
-            message: "Why: Straight quotes keep source text consistent.\nSuggestions:\n- Use ASCII single quotes or apostrophes. Preserve the quoted words and meaning.".into(),
-            scope: ForbiddenCharacterScope::default(),
-        }, ForbiddenCharacterRule {
-            characters: vec!['\u{201C}', '\u{201D}'],
-            title: "Use straight double quotes".into(),
-            message: "Why: Straight quotes keep source text consistent.\nSuggestions:\n- Use ASCII double quotes. Preserve the quoted words exactly.".into(),
-            scope: ForbiddenCharacterScope::default(),
-        }, ForbiddenCharacterRule {
-            characters: vec!['\u{2026}'],
-            title: "Use plain punctuation instead of the ellipsis character".into(),
-            message: "Why: Plain punctuation keeps source text consistent.\nSuggestions:\n- Use three ASCII periods if an ellipsis is needed; otherwise rewrite without it. Preserve the meaning.".into(),
-            scope: ForbiddenCharacterScope::default(),
-        }]
+        vec![
+            ForbiddenCharacterRule {
+                characters: vec!['\u{2014}'],
+                title: "Use natural phrasing without em dashes".into(),
+                message: concat!(
+                    "Why: A long aside can interrupt the main point.\n\n",
+                    "Suggestions:\n",
+                    "- Start a new sentence if the dash introduces a second idea.\n",
+                    "- For a short aside, try commas or parentheses.\n",
+                    "- Read it back to check that the meaning hasn't changed."
+                )
+                .into(),
+                scope: ForbiddenCharacterScope::default(),
+            },
+            ForbiddenCharacterRule {
+                characters: vec!['\u{2013}'],
+                title: "Use plain punctuation instead of en dashes".into(),
+                message: concat!(
+                    "Why: A dash between numbers can look like a minus sign.\n\n",
+                    "Suggestions:\n",
+                    "- Write ranges with `to`, as in `2 to 5 seconds`.\n",
+                    "- For other uses, choose plain punctuation that keeps the meaning."
+                )
+                .into(),
+                scope: ForbiddenCharacterScope::default(),
+            },
+            ForbiddenCharacterRule {
+                characters: vec!['\u{2018}', '\u{2019}'],
+                title: "Use straight single quotes and apostrophes".into(),
+                message: concat!(
+                    "Why: Curly quotes can break commands that readers copy.\n\n",
+                    "Suggestions:\n",
+                    "- Use `'` for single quotes and apostrophes without changing the words."
+                )
+                .into(),
+                scope: ForbiddenCharacterScope::default(),
+            },
+            ForbiddenCharacterRule {
+                characters: vec!['\u{201C}', '\u{201D}'],
+                title: "Use straight double quotes".into(),
+                message: concat!(
+                    "Why: Curly quotes can break commands that readers copy.\n\n",
+                    "Suggestions:\n",
+                    "- Use `\"` on both sides of the quote without changing the words."
+                )
+                .into(),
+                scope: ForbiddenCharacterScope::default(),
+            },
+            ForbiddenCharacterRule {
+                characters: vec!['\u{2026}'],
+                title: "Use plain punctuation instead of the ellipsis character".into(),
+                message: concat!(
+                    "Why: Searching for `...` won't find a single ellipsis character.\n\n",
+                    "Suggestions:\n",
+                    "- Use `...` to mark a pause or show where words are missing."
+                )
+                .into(),
+                scope: ForbiddenCharacterScope::default(),
+            },
+        ]
     });
     &RULES
 }

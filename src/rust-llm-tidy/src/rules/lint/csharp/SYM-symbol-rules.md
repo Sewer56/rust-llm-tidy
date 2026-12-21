@@ -3,11 +3,15 @@
 **Configurable** · Reports reminders only on changed lines by default
 
 Use [symbol rules] to flag calls or skip checks on specific methods.
-See [array matching] and [built-in symbols] for C# allocation checks.
+
+For example, this array starts with eight zeroes:
 
 ```csharp
 class C { byte[] buf = new byte[8]; }
 ```
+
+Keep `new byte[8]` if any code relies on those zeroes.
+See [array matching] and [built-in symbols] for the C# checks.
 
 For Rust symbols, see [SYM for Rust].
 

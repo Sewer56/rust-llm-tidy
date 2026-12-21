@@ -26,11 +26,11 @@ mod tests {
         assert!(
             diagnostic
                 .message
-                .starts_with("module file is missing a module docstring.")
+                .starts_with("Add a module docstring at the top of the file.")
         );
         let advice = diagnostic.guidance.as_deref().unwrap();
-        assert!(advice.contains("Why: A purpose-first header"));
+        assert!(advice.contains("Why: A short introduction"));
         assert!(advice.contains("In Python, put a module docstring first"));
-        assert!(advice.contains("document only supported facts"));
+        assert!(advice.contains("Check what the module does and how callers use it"));
     }
 }

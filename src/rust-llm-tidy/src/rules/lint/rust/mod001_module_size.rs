@@ -1,6 +1,6 @@
 //! `MOD001` - oversized module.
 //!
-//! [`check_with_options`] excludes top-level `#[cfg(test)]` mod regions unless
+//! [`check_with_options`] excludes top-level `#[cfg(test)]` modules unless
 //! `include_in_file_tests` is enabled. Files under a `tests/` directory are
 //! skipped unless `include_test_files` is enabled ([`is_tests_path`]).
 //!
@@ -108,9 +108,9 @@ pub(crate) fn check_with_options(
         count_lines_outside_spans(&parsed.source, &spans, &production_start_lines, max_lines);
 
     let exclusions = if header > 0 {
-        " outside `#[cfg(test)]` mod regions and module headers"
+        " outside `#[cfg(test)]` modules and module headers"
     } else {
-        " outside `#[cfg(test)]` mod regions"
+        " outside `#[cfg(test)]` modules"
     };
 
     (non_test_lines > max_lines).then(|| {
@@ -179,9 +179,7 @@ pub(super) fn diagnostic(
         severity: Severity::Warning,
         code: CODE_MODULE_SIZE,
         guidance: Some(guidance(include_str!("MOD001-oversized-module.md")).into()),
-        message: format!(
-            "file has {lines} lines{exclusions}, over the {max_lines}-line budget (module_size.max_lines)."
-        ),
+        message: format!("file has {lines} lines{exclusions}; limit: {max_lines}."),
         line: crossing_line,
         item_kind: "file".to_string(),
         item_name: None,
@@ -316,10 +314,10 @@ mod tests {
         if let Some(finding) = finding {
             assert_eq!(finding.code, CODE_MODULE_SIZE);
             assert_eq!(finding.severity, Severity::Warning);
-            assert!(finding.message.starts_with("file has 3 lines, "));
+            assert!(finding.message.starts_with("file has 3 lines; "));
             let advice = finding.guidance.as_deref().unwrap();
-            assert!(advice.contains("Preserve behavior and performance across the split"));
-            assert!(advice.contains("allocations, clones, or repeated work"));
+            assert!(advice.contains("Keep the public API and behavior the same"));
+            assert!(advice.contains("Avoid extra allocations, clones or repeated work"));
             assert_eq!(finding.item_kind, "file");
             assert!(finding.item_name.is_none());
         }
@@ -348,7 +346,7 @@ mod tests {
             let counted = source.lines().count() - header;
             assert!(
                 finding.message.starts_with(&format!(
-                    "file has {counted} lines outside module headers, "
+                    "file has {counted} lines outside module headers; "
                 )),
                 "{}",
                 finding.message
@@ -389,9 +387,9 @@ mod tests {
         assert_eq!(diagnostic.item_kind, "file");
         assert!(diagnostic.item_name.is_none());
         assert!(
-            diagnostic.message.starts_with(
-                "file has 3 lines outside `#[cfg(test)]` mod regions, over the 2-line budget (module_size.max_lines)."
-            ),
+            diagnostic
+                .message
+                .starts_with("file has 3 lines outside `#[cfg(test)]` modules; limit: 2."),
             "the Rust warning must explain the test exclusion: {}",
             diagnostic.message
         );
@@ -557,7 +555,7 @@ mod tests {
 
         assert!(
             diagnostic.message.starts_with(
-                "file has 3 lines outside `#[cfg(test)]` mod regions and module headers, "
+                "file has 3 lines outside `#[cfg(test)]` modules and module headers; "
             ),
             "{}",
             diagnostic.message
@@ -591,7 +589,7 @@ mod tests {
         assert!(
             diagnostic
                 .message
-                .starts_with("file has 3 lines outside module headers, "),
+                .starts_with("file has 3 lines outside module headers; "),
             "{}",
             diagnostic.message
         );
@@ -610,7 +608,7 @@ mod tests {
 
         assert!(
             diagnostic.message.starts_with(
-                "file has 3 lines outside `#[cfg(test)]` mod regions and module headers, "
+                "file has 3 lines outside `#[cfg(test)]` modules and module headers; "
             ),
             "{}",
             diagnostic.message
@@ -630,7 +628,7 @@ mod tests {
         assert!(
             diagnostic
                 .message
-                .starts_with("file has 4 lines outside `#[cfg(test)]` mod regions, "),
+                .starts_with("file has 4 lines outside `#[cfg(test)]` modules; "),
             "{}",
             diagnostic.message
         );
@@ -651,7 +649,7 @@ mod tests {
         assert!(
             diagnostic
                 .message
-                .starts_with("file has 4 lines outside `#[cfg(test)]` mod regions, "),
+                .starts_with("file has 4 lines outside `#[cfg(test)]` modules; "),
             "{}",
             diagnostic.message
         );

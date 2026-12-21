@@ -17,7 +17,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         CODE_DOC_PLACEHOLDER,
         "placeholder text",
         include_str!("DOC006-placeholder-text.md"),
-        "doc comment contains placeholder text (TODO/FIXME/TBD).".to_string(),
+        "Replace the placeholder in the doc comment (`TODO`, `FIXME` or `TBD`).".to_string(),
     )]
 }
 
@@ -56,7 +56,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            "doc comment contains placeholder text (TODO/FIXME/TBD)."
+            "Replace the placeholder in the doc comment (`TODO`, `FIXME` or `TBD`)."
         );
     }
 }

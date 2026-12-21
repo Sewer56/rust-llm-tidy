@@ -4,32 +4,31 @@
 
 <!-- guidance -->
 
-Wrap text at word boundaries to 80 characters or fewer per line.
+Wrap lines at 80 characters or fewer.
 
-Before:
+Example (before): one line in the file.
 
 ```markdown
 The CLI looks for a config file in the current directory and each parent up to the Git root.
 ```
 
-After:
+After: two lines in the file.
 
 ```markdown
 The CLI looks for a config file in the current directory and each parent
 up to the Git root.
 ```
 
-Why: Long lines are harder to follow in narrow editors and side-by-side
-reviews.
+Why: Long lines can force readers to scroll sideways in a diff.
 
 Suggestions:
-- Preserve paragraph and list structure.
-- Do not split code identifiers, code spans or URLs.
-- A URL at the end of the line doesn't count. URLs mid-line count.
-- Code blocks, table rows, link definitions and borders are exempt.
+- Start a new line between words.
+- Don't split names, inline code or URLs across lines.
+- URLs at the end of a line don't count towards the 80-character limit.
 
 <!-- /guidance -->
 
+The check skips code blocks, table rows, link definitions and borders.
 Code spans, link labels, link targets and URLs in the middle of a line count.
 
 ## Trailing URLs

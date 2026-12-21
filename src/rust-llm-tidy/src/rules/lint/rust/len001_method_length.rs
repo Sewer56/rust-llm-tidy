@@ -156,9 +156,7 @@ fn diagnostic(name: Option<&str>, measured: usize, max_lines: usize, line: usize
         severity: Severity::Hint,
         code: CODE_LEN001,
         guidance: Some(guidance(include_str!("LEN001-oversized-function-or-method.md")).into()),
-        message: format!(
-            "fn `{name}` has {measured} body lines, over the {max_lines}-line budget (method_length.max_lines)."
-        ),
+        message: format!("Function body has {measured} lines of code; limit: {max_lines}."),
         line,
         item_kind: "fn".to_string(),
         item_name: Some(name.to_string()),
@@ -239,16 +237,18 @@ mod tests {
         assert_eq!(diags[0].item_kind, "fn");
         assert_eq!(diags[0].item_name.as_deref(), Some("sized"));
         assert!(
-            diags[0].message.starts_with(
-                "fn `sized` has 3 body lines, over the 2-line budget (method_length.max_lines)."
-            ),
+            diags[0]
+                .message
+                .starts_with("Function body has 3 lines of code; limit: 2."),
             "the hint must state the measured count and the budget: {}",
             diags[0].message
         );
         assert!(
-            diags[0].guidance.as_deref().unwrap().contains(
-                "Consider extracting cohesive steps into functions named for what they do"
-            ),
+            diags[0]
+                .guidance
+                .as_deref()
+                .unwrap()
+                .contains("Look for a step you can name"),
             "the advice must be actionable: {}",
             diags[0].message
         );
@@ -292,7 +292,9 @@ fn sized() {
         let diags = checks(source, 2);
         assert_eq!(diags.len(), 1);
         assert!(
-            diags[0].message.starts_with("fn `sized` has 3 body lines"),
+            diags[0]
+                .message
+                .starts_with("Function body has 3 lines of code"),
             "only the code lines count: {}",
             diags[0].message
         );
@@ -315,7 +317,9 @@ fn sized(
         let diags = checks(source, 1);
         assert_eq!(diags.len(), 1);
         assert!(
-            diags[0].message.starts_with("fn `sized` has 2 body lines"),
+            diags[0]
+                .message
+                .starts_with("Function body has 2 lines of code"),
             "only the two statements count: {}",
             diags[0].message
         );
@@ -340,7 +344,9 @@ fn sized() {
         assert_eq!(diags.len(), 1, "only sized crosses the budget of 1");
         assert_eq!(diags[0].item_name.as_deref(), Some("sized"));
         assert!(
-            diags[0].message.starts_with("fn `sized` has 2 body lines"),
+            diags[0]
+                .message
+                .starts_with("Function body has 2 lines of code"),
             "the trailing item must not count toward sized: {}",
             diags[0].message
         );
@@ -355,7 +361,9 @@ fn sized() {
         let diags = checks(source, 2);
         assert_eq!(diags.len(), 1);
         assert!(
-            diags[0].message.starts_with("fn `sized` has 3 body lines"),
+            diags[0]
+                .message
+                .starts_with("Function body has 3 lines of code"),
             "carriage returns are line dressing: {}",
             diags[0].message
         );
@@ -378,7 +386,9 @@ fn sized() {
         assert_eq!(diags[0].item_kind, "fn");
         assert_eq!(diags[0].item_name.as_deref(), Some("sized"));
         assert!(
-            diags[0].message.starts_with("fn `sized` has 3 body lines"),
+            diags[0]
+                .message
+                .starts_with("Function body has 3 lines of code"),
             "{}",
             diags[0].message
         );
@@ -419,7 +429,9 @@ fn outer() {
         assert_eq!(diags.len(), 1, "only outer crosses 5");
         assert_eq!(diags[0].item_name.as_deref(), Some("outer"));
         assert!(
-            diags[0].message.starts_with("fn `outer` has 6 body lines"),
+            diags[0]
+                .message
+                .starts_with("Function body has 6 lines of code"),
             "the inner fn's lines count toward outer: {}",
             diags[0].message
         );

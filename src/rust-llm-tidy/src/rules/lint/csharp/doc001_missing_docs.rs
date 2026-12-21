@@ -19,7 +19,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         CODE_MISSING_DOCS,
         "missing documentation",
         include_str!("DOC001-missing-documentation.md"),
-        "non-private item is missing a doc comment.".to_string(),
+        "Add a doc comment explaining what this item does.".to_string(),
     )]
 }
 
@@ -40,7 +40,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.message,
-            "non-private item is missing a doc comment."
+            "Add a doc comment explaining what this item does."
         );
     }
 }

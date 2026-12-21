@@ -74,8 +74,8 @@ mod passive;
 mod prose;
 
 /// Summary prefix carried by every narration-marker diagnostic; the
-/// passive class opens with `passive construction:` instead.
-const NARRATION_MARKER_SUMMARY: &str = "past-behavior narration marker: ";
+/// passive class opens with `Possible passive voice:` instead.
+const NARRATION_MARKER_SUMMARY: &str = "Consider describing current behavior instead of using ";
 
 /// TEXT007 diagnostics for `doc`: at most one per measured line,
 /// in source order.
@@ -143,7 +143,7 @@ fn find_offense(line: &str, code_delimiter: &mut usize) -> Option<String> {
 
     if let Some((be, participle)) = find_passive(line, &words) {
         return Some(format!(
-            "passive construction: `{} {}`.",
+            "Possible passive voice: `{} {}`.",
             be.to_ascii_lowercase(),
             participle.to_ascii_lowercase()
         ));
@@ -157,7 +157,7 @@ fn find_offense(line: &str, code_delimiter: &mut usize) -> Option<String> {
 /// One TEXT007 diagnostic; `summary` names the finding class and trigger.
 fn diagnostic(line: &StrippedLine, summary: String) -> Diagnostic {
     Diagnostic {
-        title: Some("passive construction".into()),
+        title: Some("passive voice or change history".into()),
         severity: Severity::AiReminder,
         code: CODE_PASSIVE_NARRATION,
         message: summary,
@@ -414,7 +414,7 @@ mod tests {
         assert!(
             found[0]
                 .message
-                .starts_with("passive construction: `are returned`.")
+                .starts_with("Possible passive voice: `are returned`.")
         );
     }
 
@@ -427,8 +427,8 @@ mod tests {
 
         assert_eq!(found.len(), 1, "{source:?}");
         let advice = found[0].guidance.as_deref().unwrap();
-        assert!(advice.contains("Check the implementation before rewriting"));
-        assert!(advice.contains("do not invent an actor"));
+        assert!(advice.contains("Check the code before you rewrite"));
+        assert!(advice.contains("Name who does the work only if you know"));
     }
 
     // Comment lines and multi-line docs warn per measured source line.
@@ -447,12 +447,12 @@ mod tests {
         let found = codes(&diags, CODE_PASSIVE_NARRATION);
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].line, 3);
-        assert!(found[0].message.starts_with("passive construction:"));
+        assert!(found[0].message.starts_with("Possible passive voice:"));
         assert_eq!(found[1].line, 7);
         assert!(
             found[1]
                 .message
-                .starts_with("past-behavior narration marker:")
+                .starts_with("Consider describing current behavior instead of using")
         );
     }
 }

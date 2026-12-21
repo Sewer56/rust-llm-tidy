@@ -4,14 +4,10 @@
 
 <!-- guidance -->
 
-Replace names like `test`, `test_load`, `case_load` and `Test1` with the
-expected behavior.
-The name check ignores case.
+Name the test after the behavior you expect.
+Avoid names like `test`, `test_*`, `case_*` and `test1`.
 
-The check recognizes `TestMethod`, `Test`, `Fact` and `Theory`, with or
-without the `Attribute` suffix.
-
-Before:
+Example (before):
 
 ```csharp
 public class LoaderTests
@@ -35,7 +31,7 @@ After:
 public class LoaderTests
 {
     [Fact]
-    public void Load_rejects_unknown_keys()
+    public void Load_should_reject_unknown_keys()
     {
         // Arrange
         var loader = new Loader();
@@ -47,16 +43,19 @@ public class LoaderTests
 }
 ```
 
-Why: Behavioral names help readers understand a test's claim without opening
-its body.
+Why: A failure like `Test1` tells you nothing about what broke.
 
 Suggestions:
-- Rename it to describe the subject and expected behavior, adding a condition
-  only when it matters.
-- Use `subject_should_expectation[_when_condition]` in the project's casing
-  style.
+- Name what you test and what should happen.
+- Add the condition if it matters, like `unknown_keys`.
+- Follow the project's naming style.
 
 <!-- /guidance -->
+
+The check ignores case.
+
+It recognizes `TestMethod`, `Test`, `Fact` and `Theory`, with or without
+the `Attribute` suffix.
 
 These tests use the [Loader example] and `global using Xunit;`.
 

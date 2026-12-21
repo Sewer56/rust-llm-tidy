@@ -9,7 +9,7 @@ use crate::{python_fixture_dir, run_command};
 #[test]
 fn doc009_should_explain_header_writing_when_module_docstring_is_missing() {
     let path = python_fixture_dir().join("doc009_missing_docstring.py");
-    let expected = ":1: error[DOC009]: module file is missing a module docstring. (file)";
+    let expected = ":1: error[DOC009]: Add a module docstring at the top of the file. (file)";
 
     let output = run_command(&["--include", "DOC009"], &path);
 
@@ -23,8 +23,8 @@ fn doc009_should_explain_header_writing_when_module_docstring_is_missing() {
         stderr.contains(expected),
         "DOC009 must render its pinned line-1 diagnostic:\n{stderr}"
     );
-    assert!(stderr.contains("A purpose-first header"));
-    assert!(stderr.contains("Read the module and relevant callers"));
+    assert!(stderr.contains("In Python, put a module docstring first"));
+    assert!(stderr.contains("Describe the module's purpose in one sentence"));
     assert_eq!(
         stderr.matches("DOC009").count(),
         1,

@@ -32,11 +32,13 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
     }
 
     vec![Diagnostic {
-        title: Some("non-behavioral test name".into()),
+        title: Some("unclear test name".into()),
         severity: Severity::Warning,
         code: CODE_TEST_NAMING,
         guidance: Some(guidance(include_str!("TEST001-non-behavioral-test-name.md")).into()),
-        message: format!("test function `{name}` uses a discouraged test-name pattern."),
+        message:
+            "Name the expected behavior. Avoid `test`, `test_*`, `case_*` and names like `test1`."
+                .into(),
         line: item.start_line(),
         item_kind: item.kind().to_string(),
         item_name: Some(name.to_string()),
@@ -91,7 +93,7 @@ mod tests {
         assert_eq!(diags[0].severity, Severity::Warning);
         assert_eq!(
             diags[0].message,
-            "test function `test_foo` uses a discouraged test-name pattern."
+            "Name the expected behavior. Avoid `test`, `test_*`, `case_*` and names like `test1`."
         );
     }
 

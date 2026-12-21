@@ -5,10 +5,9 @@
 
 <!-- guidance -->
 
-Explain what a return value means, including units or special cases.
-Missing docs for `bool` only trigger a reminder.
+Use `# Returns` to explain what the return value means.
 
-Before:
+Example (before):
 
 ```rust
 /// Reports the viewport width.
@@ -30,16 +29,12 @@ pub fn width() -> u32 {
 }
 ```
 
-Why: Readers need to understand what the returned value represents, not just
-its type.
+Why: A `u32` doesn't tell callers whether a width is in pixels or inches.
 
 Suggestions:
-- For non-boolean values, add a `# Returns` section explaining what the value
-  represents and any special cases callers need to handle.
-- Describe only existing behavior. Do not invent guarantees or change the
-  implementation to satisfy this lint.
-- For `bool`, no change is needed if the name or summary makes both outcomes
-  clear. Otherwise, explain when the result is `true` or `false`.
+- Describe the value and its units, if any.
+- Explain special cases, like when a lookup returns `None`.
+- For `bool`, explain `true` and `false` if either outcome is unclear.
 
 <!-- /guidance -->
 
