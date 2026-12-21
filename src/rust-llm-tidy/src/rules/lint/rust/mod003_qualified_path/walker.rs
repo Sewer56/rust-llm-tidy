@@ -76,6 +76,7 @@ impl<'a> Walker<'a> {
                         .is_some_and(|parent| parent.kind() == "mod_item"),
                 ..ScopeFrame::default()
             });
+
             // Items and imports are visible before their declaration.
             for i in 0..node.named_child_count() as u32 {
                 if let Some(child) = node.named_child(i) {
@@ -89,10 +90,12 @@ impl<'a> Walker<'a> {
                     }
                 }
             }
+
             true
         } else {
             false
         };
+
         self.record_bindings(node);
         if is_chain_head(node) {
             self.record_occurrence(node);
@@ -103,6 +106,7 @@ impl<'a> Walker<'a> {
                 self.walk(child);
             }
         }
+
         if pushed && self.scopes.len() > 1 {
             self.scopes.pop();
         }
@@ -158,6 +162,7 @@ impl<'a> Walker<'a> {
                     }
                 }
             }
+
             return;
         }
 
@@ -168,6 +173,7 @@ impl<'a> Walker<'a> {
                 .and_then(|n| leaf_text(n, self.bytes)),
             _ => return,
         };
+
         if let Some(name) = name
             && let Some(frame) = self.scopes.last_mut()
         {
@@ -215,6 +221,7 @@ impl<'a> Walker<'a> {
             }
             _ => {}
         }
+
         if let Some(frame) = self.scopes.last_mut() {
             frame.bindings.extend(
                 names
@@ -229,6 +236,7 @@ impl<'a> Walker<'a> {
         let Some(segments) = scoped_segments(node, self.bytes) else {
             return; // not a plain `::` path: file-local text cannot decide
         };
+
         if !is_full_path(&self.scopes, &segments, node.start_byte()) {
             return;
         }
@@ -304,6 +312,7 @@ impl<'a> Walker<'a> {
         } else {
             format!("{short}::{}", tail.join("::"))
         };
+
         Some(Suggestion { short, replacement })
     }
 
@@ -318,11 +327,13 @@ impl<'a> Walker<'a> {
             names.push(name);
             return names;
         }
+
         for i in 0..pattern.named_child_count() as u32 {
             if let Some(child) = pattern.named_child(i) {
                 names.extend(self.pattern_names(child));
             }
         }
+
         names
     }
 
@@ -348,6 +359,7 @@ impl<'a> Walker<'a> {
                     continue;
                 }
             };
+
             let name = if name_field.is_empty() {
                 None
             } else {
@@ -355,8 +367,10 @@ impl<'a> Walker<'a> {
                     .child_by_field_name(name_field)
                     .and_then(|n| leaf_text(n, self.bytes))
             };
+
             return (kind, name);
         }
+
         (ItemKind::Other, None)
     }
 }

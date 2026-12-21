@@ -37,6 +37,7 @@ pub(super) fn trailing_range(line: &str) -> Option<Range<usize>> {
             return Some(start..url_end);
         }
     }
+
     None
 }
 
@@ -47,6 +48,7 @@ fn scheme_at(text: &str, index: usize) -> Option<&'static str> {
     if !starts_token(text, index) {
         return None;
     }
+
     let tail = &text[index..];
     SCHEME_PREFIXES
         .iter()
@@ -78,6 +80,7 @@ fn url_body_end(line: &str, body_start: usize) -> usize {
             _ => {}
         }
     }
+
     line.len()
 }
 

@@ -171,6 +171,7 @@ fn cli_should_render_equal_diagnostics_for_equivalent_policies() {
 
     let (_, mut left, _) = character_records(source, "rs", combined);
     let (_, mut right, _) = character_records(source, "rs", additive);
+
     // Fixture paths differ; all diagnostic payload fields must agree.
     for record in left.iter_mut().chain(right.iter_mut()) {
         record.as_object_mut().unwrap().remove("path");

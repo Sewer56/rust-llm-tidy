@@ -19,6 +19,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
     let Some((kind, has_tag)) = decl.returns else {
         return Vec::new();
     };
+
     if has_tag {
         return Vec::new();
     }

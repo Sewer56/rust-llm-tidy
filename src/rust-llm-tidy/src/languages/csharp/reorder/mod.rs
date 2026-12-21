@@ -30,9 +30,11 @@ pub(crate) fn reorder_permutation(parsed: &ParseResult) -> anyhow::Result<Option
     if parsed.syntax_tree().root_node().has_error() {
         return Ok(None);
     }
+
     if Regions::scan(&parsed.source).is_none() {
         return Ok(None);
     }
+
     // A carriage return that is not part of a CRLF pair (CR-styled
     // line endings) is outside the span model's lexicon.
     if parsed
@@ -43,6 +45,7 @@ pub(crate) fn reorder_permutation(parsed: &ParseResult) -> anyhow::Result<Option
     {
         return Ok(None);
     }
+
     // A top-level pair sharing a row is unrepresentable for the span
     // tiling.
     //
@@ -80,21 +83,25 @@ pub(crate) fn reorder_permutation(parsed: &ParseResult) -> anyhow::Result<Option
         let Some(node) = decls.next() else {
             break;
         };
+
         let members = item.members();
         if members.len() < 2 {
             continue;
         }
+
         let Some(body) = node
             .child_by_field_name("body")
             .filter(|b| b.kind() == "declaration_list")
         else {
             continue;
         };
+
         let mut member_cursor = body.walk();
         let member_decls: Vec<_> = body
             .children(&mut member_cursor)
             .filter(|n| n.is_named() && n.kind() != "comment")
             .collect();
+
         // Only the method bucket dependency-sorts, so a body with fewer
         // than two methods cannot consume an edge: skip its reference walk.
         let method_count = members.iter().filter(|m| *m.kind() == ItemKind::Fn).count();
@@ -103,6 +110,7 @@ pub(crate) fn reorder_permutation(parsed: &ParseResult) -> anyhow::Result<Option
         } else {
             Vec::new()
         };
+
         let member_order = compute_member_order(members, &edges, &CSharpProfile);
         permutation.set_member_order(idx, members.len(), member_order)?;
     }
@@ -130,6 +138,7 @@ fn top_level_order(parsed: &ParseResult) -> Vec<usize> {
         while run_end < parsed.items.len() && parsed.items[run_end].region() == region {
             run_end += 1;
         }
+
         for pick_using in [true, false] {
             for (offset, item) in parsed.items[run_start..run_end].iter().enumerate() {
                 let is_using = item.kind() == &ItemKind::Using;
@@ -138,7 +147,9 @@ fn top_level_order(parsed: &ParseResult) -> Vec<usize> {
                 }
             }
         }
+
         run_start = run_end;
     }
+
     order
 }

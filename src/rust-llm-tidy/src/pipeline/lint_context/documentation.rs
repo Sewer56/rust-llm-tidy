@@ -130,6 +130,7 @@ impl DocumentationContext {
                 signals.insert(path.clone(), signal);
             }
         }
+
         Self { signals }
     }
 
@@ -186,13 +187,16 @@ fn signal_for(
     if name.eq_ignore_ascii_case(AGENT_INSTRUCTION_FILENAME) {
         return None;
     }
+
     let extension = path.extension().and_then(OsStr::to_str).unwrap_or("");
     if langs::profile_for(extension).text_lints != langs::TextLints::Prose {
         return None;
     }
+
     if let Some(stem) = conventional_stem(path) {
         return Some(DocumentationSignal::Filename(stem));
     }
+
     ancestry_signal(path, cache)
 }
 
@@ -220,16 +224,20 @@ fn ancestry_signal(
         let Some(dir) = current else {
             break;
         };
+
         let facts = directory_facts(dir, cache);
         docs |= facts.docs;
         if let Some(entry) = facts.marker {
             return Some(DocumentationSignal::Marker(entry));
         }
+
         if facts.boundary {
             break;
         }
+
         current = dir.parent();
     }
+
     docs.then_some(DocumentationSignal::DocsDirectory)
 }
 
@@ -250,6 +258,7 @@ fn traversal_path(path: &Path) -> Option<PathBuf> {
     } else {
         current_dir().ok()?.join(path)
     };
+
     let mut resolved = PathBuf::new();
     for component in anchored.components() {
         match component {
@@ -260,6 +269,7 @@ fn traversal_path(path: &Path) -> Option<PathBuf> {
             other => resolved.push(other.as_os_str()),
         }
     }
+
     Some(resolved)
 }
 
@@ -268,6 +278,7 @@ fn directory_facts(dir: &Path, cache: &mut AHashMap<PathBuf, DirectoryFacts>) ->
     if let Some(facts) = cache.get(dir) {
         return *facts;
     }
+
     let facts = DirectoryFacts {
         marker: DOCUMENTATION_MARKERS
             .iter()
@@ -282,6 +293,7 @@ fn directory_facts(dir: &Path, cache: &mut AHashMap<PathBuf, DirectoryFacts>) ->
     if cache.len() < MAX_CACHED_DIRECTORIES {
         cache.insert(dir.to_path_buf(), facts);
     }
+
     facts
 }
 
@@ -304,6 +316,7 @@ mod tests {
             fs::write(&path, content).unwrap();
             paths.push(path);
         }
+
         let context = DocumentationContext::build(&paths);
 
         context.signal(&directory.path().join(target))
@@ -534,6 +547,7 @@ mod tests {
         for index in 0..depth {
             nested.push_str(&format!("d{index}/"));
         }
+
         let path = directory.path().join(format!("{nested}guide.md"));
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, "# Guide\n").unwrap();

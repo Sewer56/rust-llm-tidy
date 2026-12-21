@@ -246,8 +246,10 @@ pub(crate) mod tests {
                 if decl.non_private && super::THROWING.contains(&decl.kind) && throws {
                     decl.exception_scan = Some(super::exception_tags(&decl.docs));
                 }
+
                 super::check_declaration(decl, &mut expected);
             }
+
             expected.extend(super::mod003_qualified_path::check(&parsed));
             expected.extend(text_regions::text_checks(&parsed));
 
@@ -273,6 +275,7 @@ pub(crate) mod tests {
             if !super::THROWING.contains(&decl.kind) {
                 continue;
             }
+
             let mut cursor = decl.node.walk();
             'walk: loop {
                 let node = cursor.node();
@@ -310,6 +313,7 @@ pub(crate) mod tests {
                     if cursor.goto_next_sibling() {
                         continue 'walk;
                     }
+
                     if !cursor.goto_parent() || cursor.node() == decl.node {
                         break 'walk;
                     }

@@ -202,15 +202,18 @@ pub(crate) fn measure(regions: Vec<DocRegion>) -> Document {
                 docstring::measure_region(region, &mut doc, &mut pending, &mut open_fence);
             }
         }
+
         // A region break is a gap of non-doc lines: paragraphs and fences
         // never span it.
         flush(&mut pending, &mut doc);
         open_fence = None;
+
         // The region's first paragraph is its opener.
         if let Some(first) = doc.paragraphs.get_mut(region_start) {
             first.opens_region = true;
         }
     }
+
     doc
 }
 
@@ -229,6 +232,7 @@ pub(crate) fn is_decorative_border(text: &str) -> bool {
         ) {
             return false;
         }
+
         count += 1;
     }
 
@@ -369,6 +373,7 @@ fn fence_delimiter(trimmed: &str) -> Option<(u8, usize)> {
     if marker != b'`' && marker != b'~' {
         return None;
     }
+
     let run = bytes.iter().take_while(|&&b| b == marker).count();
     (run >= 3).then_some((marker, run))
 }
@@ -407,6 +412,7 @@ fn bullet_content(trimmed: &str) -> Option<&str> {
             return Some(rest);
         }
     }
+
     let digits_end = trimmed.find(['.', ')'])?;
     if digits_end > 0
         && trimmed[..digits_end].chars().all(|c| c.is_ascii_digit())
@@ -433,6 +439,7 @@ fn is_signature_line(trimmed: &str) -> bool {
             return true;
         }
     }
+
     trimmed.ends_with('{') || trimmed.ends_with('(') || trimmed.ends_with("->")
 }
 
@@ -442,10 +449,12 @@ fn starts_with_signature_keyword(line: &str, keyword: &str) -> bool {
     let Some(after_pub) = line.strip_prefix("pub") else {
         return line.starts_with(keyword);
     };
+
     let after_visibility = match after_pub.strip_prefix('(') {
         Some(inner) => inner.split_once(')').map_or("", |(_, after)| after),
         None => after_pub,
     };
+
     after_visibility.trim_start().starts_with(keyword)
 }
 
@@ -781,12 +790,14 @@ mod tests {
                 info: "markdown".into(),
             }]
         );
+
         // Everything between the outer delimiters is code-block content,
         // the nested fence included.
         for number in 1..=6 {
             let line = doc.lines.iter().find(|l| l.number == number).unwrap();
             assert!(line.in_code_block, "line {number} must be fenced content");
         }
+
         // Text after the block still measures.
         assert_eq!(paragraph_at(&doc, 8).unwrap().size, "after".len());
     }
@@ -812,12 +823,14 @@ mod tests {
                 info: "markdown".into(),
             }]
         );
+
         // The shorter inner fence and the info-bearing equal-run line both
         // stay fenced content; only the bare four-backtick line closes.
         for number in 1..=7 {
             let line = doc.lines.iter().find(|l| l.number == number).unwrap();
             assert!(line.in_code_block, "line {number} must be fenced content");
         }
+
         assert_eq!(paragraph_at(&doc, 8).unwrap().size, "after".len());
     }
 

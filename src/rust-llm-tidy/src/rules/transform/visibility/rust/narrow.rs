@@ -103,6 +103,7 @@ pub(crate) fn narrow_vis_in_tree_protected<'a>(
     if !ranges.is_empty() && root.has_error() {
         return Ok(Cow::Borrowed(source));
     }
+
     let mut edits: Vec<(usize, usize, Cow<'a, str>)> = Vec::new();
     let names = crate_reexports.names();
 
@@ -148,18 +149,22 @@ fn narrow_if_eligible_owned<'a, 'n>(
     let Some(name) = eligible_name(item) else {
         return;
     };
+
     let Some(vis) = visibility_node(item) else {
         return; // private (no visibility) - not bare `pub`
     };
+
     if !is_bare_pub(vis) {
         return; // already restricted - idempotent skip
     }
+
     if let Some(set) = reexported
         && let Ok(n) = name.utf8_text(source.as_bytes())
         && (set.contains(n) || set.contains("*"))
     {
         return;
     }
+
     edits.push((
         vis.start_byte(),
         vis.end_byte(),
@@ -188,6 +193,7 @@ fn walk<'a, 'n>(
         if item.kind() != "mod_item" {
             continue;
         }
+
         let Some(body) = item.child_by_field_name("body") else {
             continue; // `mod foo;` (file form) - no inline body to narrow
         };
@@ -204,6 +210,7 @@ fn walk<'a, 'n>(
             let child = body.named_child(j).unwrap();
             narrow_if_eligible(child, new_floor, source, reexported, edits);
         }
+
         walk(body, new_floor, source, reexported, edits);
     }
 }
@@ -224,6 +231,7 @@ fn apply_edits(source: &str, mut edits: Vec<(usize, usize, Cow<'_, str>)>) -> St
     for (start, end, repl) in edits {
         out.replace_range(start..end, &repl);
     }
+
     out
 }
 
@@ -245,12 +253,15 @@ fn narrow_if_eligible<'a, 'n>(
     let Some(floor) = floor else {
         return;
     };
+
     let Some(name) = eligible_name(item) else {
         return;
     };
+
     let Some(vis) = visibility_node(item) else {
         return; // private - not bare `pub`
     };
+
     if !is_bare_pub(vis) {
         return; // already restricted - idempotent skip
     }
@@ -591,6 +602,7 @@ mod tests {
         let src = "pub fn f() {}\n";
         let reexports = ReexportSet::new();
         let once = narrow_vis_in_tree(src, Some("pub(crate)"), &reexports).unwrap();
+
         // Second pass: `pub(crate) fn f` is already restricted -> no edit.
         let twice = narrow_vis_in_tree(&once, Some("pub(crate)"), &reexports).unwrap();
         assert_eq!(&*once, &*twice, "narrow_vis_in_tree must be idempotent");

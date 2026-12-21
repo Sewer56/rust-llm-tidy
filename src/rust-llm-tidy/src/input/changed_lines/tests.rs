@@ -51,6 +51,7 @@ fn collect_should_compare_head_to_current_input(
         std::fs::write(&path, staged).unwrap();
         git(repo.path(), &["add", "input.rs"]);
     }
+
     std::fs::write(&path, current).unwrap();
 
     let snapshot = snapshot(&path, None);
@@ -252,6 +253,7 @@ fn collect_should_reject_explicit_baseline_without_head(#[case] initialized: boo
     } else {
         tempfile::tempdir().unwrap()
     };
+
     let path = directory.path().join("input.rs");
     std::fs::write(&path, "source\n").unwrap();
 
@@ -342,6 +344,7 @@ fn collect_should_warn_without_implicit_baseline(#[case] initialized: bool) {
     } else {
         tempfile::tempdir().unwrap()
     };
+
     let path = directory.path().join("input.rs");
     std::fs::write(&path, "source\n").unwrap();
 

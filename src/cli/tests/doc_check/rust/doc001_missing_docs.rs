@@ -56,6 +56,7 @@ fn doc001_private_not_flagged() {
 #[test]
 fn doc001_pub_use_not_flagged() {
     let (stderr, _exit) = run_rust_fixture("doc001_missing_docs.rs", "DOC001");
+
     // The diagnostic kind for a use item would be `(use)`; verify it never
     // appears. Using a bare "use" substring would false-match the file path.
     assert!(

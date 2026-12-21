@@ -46,6 +46,7 @@ bare
 hidden
 ```
 ";
+
     // The opening fences sit on lines 3 and 7.
     let file = temp_file_ext("md");
     fs::write(&file, source).unwrap();

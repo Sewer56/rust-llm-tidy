@@ -22,6 +22,7 @@ pub(crate) fn comment_spans(
     } else {
         return crate::text::comments::comment_spans(source, ext);
     };
+
     let root = parsed.syntax_tree().root_node();
     if root.has_error() {
         return None;

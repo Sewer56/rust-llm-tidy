@@ -15,6 +15,7 @@ pub(super) fn collect_use<'a>(bytes: &'a [u8], node: Node) -> (Vec<Import<'a>>, 
     if let Some(argument) = node.child_by_field_name("argument") {
         collect_use_argument(bytes, argument, &[], &mut imports, &mut globs);
     }
+
     (imports, globs)
 }
 
@@ -86,6 +87,7 @@ pub(super) fn collect_use_argument<'a>(
             {
                 glob.extend(segments.iter().copied());
             }
+
             globs.push(glob);
         }
         _ => {}
@@ -110,8 +112,10 @@ pub(super) fn use_path(path: &str) -> &str {
         if segment.starts_with(|c: char| c.is_ascii_uppercase()) {
             return &path[..offset + segment.len()];
         }
+
         offset += segment.len() + 2;
     }
+
     path
 }
 

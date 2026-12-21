@@ -97,6 +97,7 @@ impl fmt::Display for Diagnostic {
             Severity::Reminder => "reminder",
             Severity::AiReminder => "ai_reminder",
         };
+
         write!(f, "{}: {sev}[{}]: ", self.line, self.code)?;
         if self.guidance.is_none()
             && matches!(self.code, CODE_SYM | CODE_FORBIDDEN_CHARACTERS)

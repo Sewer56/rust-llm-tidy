@@ -170,6 +170,7 @@ fn vis_standalone_without_cargo_toml() {
     let tmp = temp_file("rs");
     fs::write(&tmp, "pub(crate) mod m {\n    pub fn f() {}\n}\n").unwrap();
     let output = run_command(&["--include", "vis"], &tmp);
+
     // May warn about no Cargo.toml on stderr, but must succeed and still narrow.
     let stderr = String::from_utf8_lossy(&output.stderr);
     let actual = fs::read_to_string(&tmp).unwrap();

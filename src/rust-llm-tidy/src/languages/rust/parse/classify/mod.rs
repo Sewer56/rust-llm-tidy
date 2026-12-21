@@ -52,6 +52,7 @@ pub(super) fn for_each_item<'tree>(
                 continue;
             }
         };
+
         visit(node, kind, &pending);
         pending.clear();
     }

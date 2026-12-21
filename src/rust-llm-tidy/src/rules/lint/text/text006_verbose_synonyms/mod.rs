@@ -41,12 +41,14 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
         if line.number != previous_number + 1 {
             code_delimiter = 0;
         }
+
         previous_number = line.number;
 
         if let Some((before, after)) = first_suggestion(&line.text, &mut code_delimiter) {
             diags.push(synonym_diagnostic(line, before, after));
         }
     }
+
     diags
 }
 
@@ -67,11 +69,13 @@ fn first_suggestion(
             while chars.next_if(|&(_, next)| next == '`').is_some() {
                 run += 1;
             }
+
             if *code_delimiter == 0 {
                 *code_delimiter = run;
             } else if *code_delimiter == run {
                 *code_delimiter = 0;
             }
+
             previous_is_word = false;
             continue;
         }
@@ -92,6 +96,7 @@ fn first_suggestion(
 
         previous_is_word = is_word(ch);
     }
+
     None
 }
 
@@ -119,6 +124,7 @@ fn matches_phrase(mut text: &str, phrase: &str) -> bool {
         let Some(prefix) = text.get(..word.len()) else {
             return false;
         };
+
         if !prefix.eq_ignore_ascii_case(word) {
             return false;
         }
@@ -129,6 +135,7 @@ fn matches_phrase(mut text: &str, phrase: &str) -> bool {
             if rest.len() == text.len() {
                 return false;
             }
+
             text = rest;
         }
     }

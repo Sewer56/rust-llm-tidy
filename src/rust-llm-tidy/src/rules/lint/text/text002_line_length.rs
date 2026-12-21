@@ -27,6 +27,7 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
         if line.in_code_block {
             continue;
         }
+
         let trimmed = line.text.trim();
         if trimmed.starts_with('|')
             || is_link_reference_definition(trimmed)
@@ -34,11 +35,13 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
         {
             continue;
         }
+
         let len = measured_length(trimmed);
         if len > LINE_LIMIT {
             diags.push(line_length_diagnostic(line, len));
         }
     }
+
     diags
 }
 

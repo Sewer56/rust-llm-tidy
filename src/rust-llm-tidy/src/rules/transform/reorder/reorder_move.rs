@@ -127,6 +127,7 @@ impl ReorderMove {
             Some(name) => format!("{} {name}", self.kind),
             None => format!("{} at line {}", self.kind, self.line),
         };
+
         let mut out = format!(
             "rearrange {subject} from pos {} to pos {}",
             self.from, self.to
@@ -134,6 +135,7 @@ impl ReorderMove {
         if let Some(before) = &self.before {
             out.push_str(&format!(" (before {before})"));
         }
+
         out
     }
 }

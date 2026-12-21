@@ -154,21 +154,26 @@ fn fix_links_counted<'a>(
         let (content, _) = split_terminator(segment);
         let (prefix, body) = strip_comment_prefix(content, prefixes);
         let fence_delim = step_fence(&mut fence_stack, body);
+
         // Content-based comment-context detection: a marker-prefixed line
         // outside a code fence (including a fence delimiter that itself
         // carries the marker).
         if !prefix.is_empty() && (fence_delim || fence_stack.is_empty()) {
             doc_context = true;
         }
+
         if fence_delim || !fence_stack.is_empty() {
             continue;
         }
+
         if !body.contains('[') {
             continue;
         }
+
         if let Some(key) = definition_text(body) {
             existing.insert(key);
         }
+
         tally_links(body, &mut counts, &mut order);
     }
 
@@ -216,6 +221,7 @@ fn rewrite_doc_context<'a>(
     // Lazily-allocated output; stays `None` when nothing actually changes.
     let mut out: Option<String> = None;
     let mut fence_stack: Vec<(char, usize)> = Vec::new();
+
     // The comment block currently being emitted, its prefix, and its
     // hoisted pairs (defined-when-flushed), tracked for O(1) dedup.
     let mut cur_block: Option<&str> = None;
@@ -246,6 +252,7 @@ fn rewrite_doc_context<'a>(
             if let Some(o) = out.as_mut() {
                 o.push_str(segment);
             }
+
             continue;
         }
 
@@ -255,6 +262,7 @@ fn rewrite_doc_context<'a>(
             if cur_defs_seen.insert((t, u)) {
                 cur_defs.push((t, u));
             }
+
             if hoisted_seen.insert((t, u)) {
                 hoisted.push((t, u));
             }
@@ -270,6 +278,7 @@ fn rewrite_doc_context<'a>(
             }
         }
     }
+
     flush_block_defs(&mut out, cur_block, &mut cur_defs, &mut cur_defs_seen, le);
 
     if hoisted.is_empty() {
@@ -353,6 +362,7 @@ fn flush_block_defs(
     if defs.is_empty() {
         return;
     }
+
     let prefix = prefix.expect("definitions imply an open comment block");
     let o = out.get_or_insert_with(String::new);
     append_block_definitions(o, prefix, defs, le);
@@ -1104,6 +1114,7 @@ pub fn f() {
                 "doc pseudo-definition {bad:?} must get a blank separator"
             );
         }
+
         // A complete definition at the block end stays contiguous.
         let input = "/// see [A](u) and [A](u)\n/// [B]: http://y\n";
         let expected = "/// see [A] and [A]\n/// [B]: http://y\n/// [A]: u\n";

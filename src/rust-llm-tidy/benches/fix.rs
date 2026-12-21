@@ -27,6 +27,7 @@ fn fix_pass(c: &mut Criterion) {
         // The standard (already-aligned) form: realigning it is a no-op, so
         // `fix_tables` borrows the input back unchanged.
         let canonical = fix_tables(source, DOC_PREFIXES).into_owned();
+
         // A deliberately misaligned copy: realigning it rebuilds every table.
         let misaligned = tables::misalign(source);
 
@@ -58,5 +59,6 @@ fn fix_pass(c: &mut Criterion) {
             });
         });
     }
+
     group.finish();
 }

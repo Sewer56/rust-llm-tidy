@@ -46,6 +46,7 @@ pub(crate) fn resolve_vis_context(first: &Path, warnings: &mut Vec<String>) -> O
             return None;
         }
     };
+
     warnings.extend_from_slice(tree.warnings());
     let reexports = collect_crate_reexports(&files);
     Some(VisContext { tree, reexports })

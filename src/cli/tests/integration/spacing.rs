@@ -97,6 +97,7 @@ fn spacing_should_run_by_default_and_stay_excludable() {
 
     let output = run_command(&["--exclude", "spacing"], &excluded);
     assert!(output.status.success());
+
     // Normalize CRLF so the packed-members check holds on Windows checkouts.
     let after = fs::read_to_string(&excluded).unwrap().replace("\r\n", "\n");
     assert!(
@@ -112,6 +113,7 @@ fn spacing_should_run_by_default_and_stay_excludable() {
         stderr.contains("insert blank line between"),
         "default pipeline must space documented members: {stderr}"
     );
+
     // Normalize CRLF so the inserted-blank-line check holds on Windows checkouts.
     assert!(
         fs::read_to_string(&default)

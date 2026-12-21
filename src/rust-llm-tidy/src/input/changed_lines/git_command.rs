@@ -91,6 +91,7 @@ pub(super) fn path(bytes: &[u8]) -> Result<std::path::PathBuf> {
     {
         Ok(std::ffi::OsStr::from_bytes(bytes).into())
     }
+
     #[cfg(not(unix))]
     {
         Ok(core::str::from_utf8(bytes)

@@ -40,6 +40,7 @@ fn cli_should_fix_doc_comments_when_a_raw_literal_is_adjacent(
     } else {
         format!("/// See [A].\n///\n/// [A]: https://example.invalid\npub struct A;\n{literal}")
     };
+
     assert_eq!(consumed, expected.as_bytes());
     let records: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(
@@ -92,6 +93,7 @@ fn cli_should_preserve_configuration_and_literal_values(
             "links",
         ]);
     }
+
     if dry_run {
         command.arg("--dry-run");
     }
@@ -101,6 +103,7 @@ fn cli_should_preserve_configuration_and_literal_values(
 
     assert_eq!(consumed, source.as_bytes());
     let records: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+
     // Default lint diagnostics, including TEXT warnings, do not authorize edits.
     assert!(
         records

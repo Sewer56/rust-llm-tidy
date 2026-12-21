@@ -54,6 +54,7 @@ fn regex_should_match_with_dependency_defaults(#[case] pattern: &str, #[case] so
     let SymbolMatcher::Regex(actual) = &compiled[0].matcher else {
         panic!("expected a regex matcher");
     };
+
     let expected = Regex::new(pattern).unwrap();
 
     let ranges = |regex: &Regex| {
@@ -62,6 +63,7 @@ fn regex_should_match_with_dependency_defaults(#[case] pattern: &str, #[case] so
             .map(|found| found.range())
             .collect::<Vec<_>>()
     };
+
     assert!(!ranges(&expected).is_empty());
     assert_eq!(ranges(actual), ranges(&expected));
 }
@@ -122,6 +124,7 @@ fn rules_should_preserve_long_nonblank_text(#[case] field: &str) {
     } else {
         format!("{field}: {value}\ntitle: API\nmessage: reminder")
     };
+
     let rule: SymbolRule = serde_yml::from_str(&yaml).unwrap();
 
     let compiled = compile_symbol_rules(&[rule]).unwrap();
@@ -134,6 +137,7 @@ fn rules_should_preserve_long_nonblank_text(#[case] field: &str) {
             SymbolMatcher::Regex(regex) => regex.as_str(),
         },
     };
+
     assert_eq!(actual, value);
 }
 
@@ -247,6 +251,7 @@ fn rules_should_reject_incompatible_fields(#[case] entry: &str, #[case] expected
     } else {
         format!("title: API\n{entry}")
     };
+
     let rule: SymbolRule = serde_yml::from_str(&entry).unwrap();
 
     let error = compile_symbol_rules(&[rule]).unwrap_err();

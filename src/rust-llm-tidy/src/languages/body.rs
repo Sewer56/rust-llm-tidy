@@ -26,6 +26,7 @@ pub(crate) fn has_simple_body(member: Node<'_>) -> bool {
         Some(list) => list,
         None => return member.child_by_field_name("value").is_some_and(simple_body),
     };
+
     let mut cursor = list.walk();
     let mut accessors = list.named_children(&mut cursor).filter(|n| !n.is_extra());
     accessors.next().is_some_and(has_simple_body) && accessors.all(has_simple_body)

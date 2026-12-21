@@ -99,6 +99,7 @@ impl ReorderProfile for RustProfile {
             ItemKind::Macro => 4,
             ItemKind::MacroInvocation => {
                 let name = item.name().unwrap_or("");
+
                 // Only invocations of a locally-defined macro_rules! follow
                 // their definition.
                 //
@@ -642,6 +643,7 @@ mod tests {
     #[test]
     fn walk_data_drives_declaration_matching() {
         let source = "mod m { fn f() { g(); } }\nfn g() {}\n";
+
         // Indices: m=0, g=1 (listed order).
         let name_to_idx = idx_map(&["m", "g"]);
 

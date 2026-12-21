@@ -29,12 +29,14 @@
 #[inline]
 pub(super) fn is_fence_candidate(segment: &str, prefixes: &[&str]) -> bool {
     let bytes = segment.as_bytes();
+
     // Skip ASCII whitespace (the ASCII subset of `char::is_whitespace`); a tight
     // byte scan. `i` lands on a `char` boundary, so slicing below is safe.
     let mut i = 0;
     while i < bytes.len() && matches!(bytes[i], 0x09..=0x0d | 0x20) {
         i += 1;
     }
+
     match bytes.get(i).copied() {
         // ASCII first byte: after the pipeline's Unicode trim, a fence can only
         // start with a marker run or a comment prefix from the family. All of
@@ -57,11 +59,13 @@ pub(super) fn is_fence_candidate(segment: &str, prefixes: &[&str]) -> bool {
 #[inline]
 pub(crate) fn parse_fence(stripped: &str) -> Option<(char, usize, &str)> {
     let bytes = stripped.as_bytes();
+
     // `stripped` is the trimmed line body; it may be empty for a blank line.
     let &marker = bytes.first()?;
     if marker != b'`' && marker != b'~' {
         return None;
     }
+
     // Backticks and tildes are ASCII, so the byte run length equals the char
     // run length and the byte offset is a valid `char` boundary.
     let run_len = bytes
@@ -71,6 +75,7 @@ pub(crate) fn parse_fence(stripped: &str) -> Option<(char, usize, &str)> {
     if run_len < 3 {
         return None;
     }
+
     let info = &stripped[run_len..];
     Some((marker as char, run_len, info))
 }

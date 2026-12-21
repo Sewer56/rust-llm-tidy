@@ -28,9 +28,11 @@ pub(super) fn extract<'a>(
             if name.kind() == "generic_function" {
                 name = name.child_by_field_name("function")?;
             }
+
             if name.kind() == "field_expression" {
                 name = name.child_by_field_name("field")?;
             }
+
             (name, "call")
         }
         (SymbolLanguage::Rust, "macro_invocation") => (node.child_by_field_name("macro")?, "macro"),
@@ -48,6 +50,7 @@ pub(super) fn extract<'a>(
         }
         _ => return None,
     };
+
     let (mut path, name_lines) = written_path(name, source)?;
     if kind == "macro" {
         path.push('!');
@@ -94,10 +97,12 @@ fn array_creation(node: Node<'_>) -> Usage<'static> {
                     if child.kind() == "," {
                         return false;
                     }
+
                     if child.is_named() && !child.is_extra() {
                         sizes += 1;
                     }
                 }
+
                 sizes == 1
             })
     });
@@ -135,6 +140,7 @@ fn written_path(node: Node<'_>, source: &str) -> Option<(String, RangeInclusive<
                 if !path.is_empty() {
                     path.push_str("::");
                 }
+
                 path.push_str(source.get(current.byte_range())?);
                 first_line.get_or_insert(current.start_position().row + 1);
                 last_line = current.end_position().row + 1;
@@ -150,6 +156,7 @@ fn written_path(node: Node<'_>, source: &str) -> Option<(String, RangeInclusive<
             | "member_access_expression" => true,
             _ => false,
         };
+
         if descend && cursor.goto_first_child() {
             continue;
         }
@@ -175,6 +182,7 @@ fn written_name<'a>(
     } else {
         name
     };
+
     let original = match (language, original.kind()) {
         (SymbolLanguage::Rust, "field_expression") => {
             original.child_by_field_name("field").unwrap_or(original)
@@ -184,6 +192,7 @@ fn written_name<'a>(
         }
         _ => original,
     };
+
     let text = source.get(original.byte_range()).unwrap_or_default().trim();
     if kind == "creation" {
         text.split('<')

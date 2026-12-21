@@ -22,9 +22,11 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
     if !has_test_marker(decl.node, decl.source) {
         return Vec::new();
     }
+
     if has_leading_comment(decl.node, decl.source) {
         return Vec::new();
     }
+
     if decl.name.is_none() {
         return Vec::new();
     }

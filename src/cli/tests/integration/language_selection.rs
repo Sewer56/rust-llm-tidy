@@ -21,6 +21,7 @@ fn extension_flag_rejects_malformed_values() {
             "stderr should name the bad extension: {stderr}"
         );
     }
+
     let _ = fs::remove_file(&file);
 }
 
@@ -115,6 +116,7 @@ this line is deliberately made far longer than eighty characters so the line-len
         assert_eq!(stderr, md_stderr, ".{ext} stderr must match .md");
         let _ = fs::remove_file(&file);
     }
+
     let _ = fs::remove_file(&md);
 }
 

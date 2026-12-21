@@ -73,6 +73,7 @@ pub(crate) fn check(parsed: &ParseResult, max_lines: usize) -> Vec<Diagnostic> {
             ));
         }
     }
+
     diags
 }
 
@@ -111,13 +112,16 @@ fn walk<'a>(
             }
             _ => {}
         }
+
         if cursor.goto_first_child() {
             continue 'walk;
         }
+
         loop {
             if cursor.goto_next_sibling() {
                 continue 'walk;
             }
+
             if !cursor.goto_parent() || cursor.node() == root {
                 return;
             }
@@ -139,12 +143,15 @@ fn measured_lines(source: &str, inner: &Range<usize>, comments: &[(usize, usize)
         if offset == inner.end {
             break;
         }
+
         let line_end = offset + line.len();
         if line_has_code(source, offset, line_end, comments, &mut first) {
             count += 1;
         }
+
         offset = line_end + 1;
     }
+
     count
 }
 
@@ -182,18 +189,23 @@ fn line_has_code(
         while *first < comments.len() && comments[*first].1 <= segment {
             *first += 1;
         }
+
         let Some(&(comment_start, comment_end)) = comments.get(*first) else {
             return has_code(bytes, segment, line_end);
         };
+
         if comment_start >= line_end {
             return has_code(bytes, segment, line_end);
         }
+
         // Code ahead of the comment, when present, decides the line.
         if comment_start > segment && has_code(bytes, segment, comment_start) {
             return true;
         }
+
         segment = comment_end;
     }
+
     false
 }
 

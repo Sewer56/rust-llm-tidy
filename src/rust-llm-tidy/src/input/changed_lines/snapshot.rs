@@ -54,6 +54,7 @@ impl ChangedLineSnapshot {
         {
             return ChangedLines::empty();
         }
+
         if transformed == self.source.as_ref() {
             return self.changed.clone();
         }
@@ -66,6 +67,7 @@ impl ChangedLineSnapshot {
             entry.0 += 1;
             entry.2 &= self.changed.overlaps(index + 1, index + 1);
         }
+
         for line in transformed.split_inclusive('\n') {
             if let Some(entry) = candidates.get_mut(line) {
                 entry.1 += 1;

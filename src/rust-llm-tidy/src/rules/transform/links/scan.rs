@@ -39,6 +39,7 @@ pub(super) fn definition_text(body: &str) -> Option<&str> {
     if !s.starts_with('[') {
         return None;
     }
+
     parse_definition(s)
 }
 
@@ -80,8 +81,10 @@ pub(super) fn inline_links(body: &str) -> impl Iterator<Item = InlineLink<'_>> {
                     end,
                 });
             }
+
             next = open + 1;
         }
+
         None
     })
 }
@@ -106,15 +109,18 @@ pub(super) fn inline_links(body: &str) -> impl Iterator<Item = InlineLink<'_>> {
 #[inline]
 pub(super) fn parse_inline_link(body: &str, open: usize) -> Option<(&str, &str, usize)> {
     let bytes = body.as_bytes();
+
     // An odd-length backslash run escapes the `[` (an even run escapes
     // itself), so the candidate is a literal `\[`, never a link opener.
     let mut escapes = 0usize;
     while escapes < open && bytes[open - 1 - escapes] == b'\\' {
         escapes += 1;
     }
+
     if escapes % 2 == 1 {
         return None;
     }
+
     // Walk to the matching `]`, allowing balanced nested `[ ]`.
     //
     // The same pass tracks whether the text qualifies as a hoisted label:
@@ -135,41 +141,52 @@ pub(super) fn parse_inline_link(body: &str, open: usize) -> Option<(&str, &str, 
                 if depth == 0 {
                     break;
                 }
+
                 flat = false;
             }
             b' ' | b'\t' => {}
             _ => non_blank = true,
         }
+
         j += 1;
     }
+
     if depth != 0 || j >= bytes.len() {
         return None;
     }
+
     if !flat || !non_blank {
         return None;
     }
+
     let close_bracket = j;
     let text = &body[open + 1..close_bracket];
+
     // Require `(` immediately after `]`.
     let paren_open = close_bracket + 1;
     if paren_open >= bytes.len() || bytes[paren_open] != b'(' {
         return None;
     }
+
     // Walk to `)`, rejecting whitespace/newline inside the URL.
     let mut k = paren_open + 1;
     while k < bytes.len() && bytes[k] != b')' {
         if matches!(bytes[k], b' ' | b'\t' | b'\n' | b'\r') {
             return None;
         }
+
         k += 1;
     }
+
     if k >= bytes.len() {
         return None;
     }
+
     let url = &body[paren_open + 1..k];
     if url.is_empty() || url.starts_with('<') {
         return None;
     }
+
     Some((text, url, k + 1))
 }
 
@@ -198,6 +215,7 @@ pub(super) fn line_segments(input: &str) -> impl Iterator<Item = (usize, &str)> 
             if end == start {
                 return None;
             }
+
             let segment_start = start;
             start = end;
             Some((segment_start, &input[segment_start..end]))
@@ -232,10 +250,12 @@ pub(super) fn step_fence(stack: &mut Vec<(char, usize)>, body: &str) -> bool {
     if !is_fence_candidate_body(body) {
         return false;
     }
+
     let stripped = body.trim_start();
     let Some((marker, run_len, info)) = parse_fence(stripped) else {
         return false;
     };
+
     match stack.last() {
         // A fence is open: only a matching closer ends it.
         //
@@ -247,6 +267,7 @@ pub(super) fn step_fence(stack: &mut Vec<(char, usize)>, body: &str) -> bool {
             if is_closer {
                 stack.pop();
             }
+
             is_closer
         }
         // No fence open: this run opens one.
@@ -281,15 +302,19 @@ fn parse_definition(s: &str) -> Option<&str> {
     let after = s.strip_prefix('[')?;
     let close = closing_bracket(after)?;
     let text = &after[..close];
+
     // CommonMark: a label needs one character that is not a space or tab.
     if text.bytes().all(|b| matches!(b, b' ' | b'\t')) {
         return None;
     }
+
     let rest = after[close + 1..].strip_prefix(':')?;
+
     // CommonMark: whitespace after the colon is optional, so trim it away
     // whether present or not.
     let rest = rest.trim_start();
     let dest_len = parse_destination(rest)?;
+
     // Optional title, then only whitespace to end-of-line.
     //
     // A title must be separated from the destination by whitespace
@@ -299,15 +324,18 @@ fn parse_definition(s: &str) -> Option<&str> {
     if !after_dest.is_empty() && tail.len() == after_dest.len() {
         return None;
     }
+
     if tail.is_empty() {
         return Some(text);
     }
+
     let close = match tail.as_bytes()[0] {
         b'"' => b'"',
         b'\'' => b'\'',
         b'(' => b')',
         _ => return None,
     };
+
     let end = closing_delimiter(&tail[1..], close)?;
     tail[end + 2..].trim().is_empty().then_some(text)
 }
@@ -334,6 +362,7 @@ fn is_fence_candidate_body(body: &str) -> bool {
     while i < bytes.len() && matches!(bytes[i], 0x09..=0x0d | 0x20) {
         i += 1;
     }
+
     match bytes.get(i).copied() {
         // ASCII first byte: a fence - after the pipeline's Unicode trim - can
         // only start with a marker run.
@@ -363,6 +392,7 @@ fn closing_bracket(after: &str) -> Option<usize> {
             _ => i += 1,
         }
     }
+
     None
 }
 
@@ -388,6 +418,7 @@ fn parse_destination(rest: &str) -> Option<usize> {
                 _ => i += 1,
             }
         }
+
         None
     } else {
         // Fast path: a destination without `(`, `)`, or `\` anywhere (the
@@ -400,6 +431,7 @@ fn parse_destination(rest: &str) -> Option<usize> {
                 .iter()
                 .position(|&b| b <= b' ' || b == 0x7f)
                 .unwrap_or(bytes.len());
+
             // Empty is not a destination; an ASCII control byte invalidates
             // the whole run (whitespace or end-of-line merely ends it).
             return match bytes.get(end) {
@@ -407,6 +439,7 @@ fn parse_destination(rest: &str) -> Option<usize> {
                 _ => None,
             };
         }
+
         let mut i = 0;
         let mut depth = 0usize;
         while i < bytes.len() {
@@ -428,6 +461,7 @@ fn parse_destination(rest: &str) -> Option<usize> {
                             _ => {}
                         }
                     }
+
                     i += 1;
                 }
                 b' ' | b'\t' => return (i > 0).then_some(i),
@@ -435,6 +469,7 @@ fn parse_destination(rest: &str) -> Option<usize> {
                 _ => i += 1,
             }
         }
+
         (i > 0 && depth == 0).then_some(i)
     }
 }
@@ -462,11 +497,13 @@ fn closing_delimiter(tail: &str, close: u8) -> Option<usize> {
                     if depth == 0 {
                         return Some(i);
                     }
+
                     i += 1;
                 }
                 _ => i += 1,
             }
         }
+
         None
     } else {
         while i < bytes.len() {
@@ -476,6 +513,7 @@ fn closing_delimiter(tail: &str, close: u8) -> Option<usize> {
                 _ => i += 1,
             }
         }
+
         None
     }
 }

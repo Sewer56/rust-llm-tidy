@@ -46,5 +46,6 @@ fn reorder_pass(c: &mut Criterion) {
             });
         });
     }
+
     group.finish();
 }

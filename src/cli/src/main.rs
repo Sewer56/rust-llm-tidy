@@ -21,6 +21,7 @@ fn main() -> anyhow::Result<()> {
         if cli.no_config {
             bail!("--no-config was passed; no config to validate");
         }
+
         let path = config_path
             .context("no config file found; run from a directory with .rust-llm-tidy.yml")?;
         println!("config valid: {}", path.display());
@@ -52,5 +53,6 @@ fn main() -> anyhow::Result<()> {
     if cli.dry_run && report.files.iter().any(|file| !file.changes.is_empty()) {
         bail!("dry-run found proposed transformations; rerun without --dry-run to apply them");
     }
+
     Ok(())
 }

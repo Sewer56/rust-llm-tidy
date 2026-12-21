@@ -339,6 +339,7 @@ fn snapshots_should_require_an_enabled_supported_scoped_lint(
 ) {
     let config = compile(yaml, &[]);
     let context = LintContext::new(Some(&config), false);
+
     // Isolate the existing reminder families; DUP001, TEST002, and TEXT010
     // have separate cases.
     let disabled = disabled

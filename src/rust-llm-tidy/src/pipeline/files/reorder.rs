@@ -45,6 +45,7 @@ pub(crate) fn reorder_file(
     let Some(backend) = backend_for(ext) else {
         return Ok(Vec::new());
     };
+
     let parsed = backend
         .parse(&source)
         .with_context(|| format!("failed to parse {}", path.display()))?;
@@ -57,6 +58,7 @@ pub(crate) fn reorder_file(
     else {
         return Ok(Vec::new());
     };
+
     permutation.protect(&parsed, &ranges)?;
 
     // Emit the reordered source and verify every line is preserved

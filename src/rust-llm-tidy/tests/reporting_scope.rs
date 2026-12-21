@@ -135,6 +135,7 @@ fn run_should_prioritize_all_lines_then_entry_then_config_then_severity(
     if count != 0 {
         assert_eq!(report.files[0].diagnostics[0].severity, severity.1);
     }
+
     assert_eq!(
         report.ensure_success().is_err(),
         count != 0 && severity.1 == Severity::Error
@@ -152,6 +153,7 @@ fn run_should_reject_explicit_baseline_without_snapshot_inputs(
     if file {
         fs::write(directory.path().join("input.rs"), "fn f() {}").unwrap();
     }
+
     let options = RunOptions {
         paths: vec![directory.path().into()],
         include: vec!["links".into()],

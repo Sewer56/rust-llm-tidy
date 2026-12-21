@@ -246,6 +246,7 @@ pub fn build_crate_context(
         .iter()
         .map(|(p, s)| (p.to_string(), s.to_string()))
         .collect();
+
     // Parse each file once into a `ParsedFile` shared by the module-tree build
     // and the crate-wide re-export scan (single parse per file).
     let files: Vec<ParsedFile> = owned

@@ -19,6 +19,7 @@ fn mod004_should_flag_every_crate_when_run_spans_workspace() {
         .arg(&root)
         .output()
         .unwrap();
+
     // Hint paths anchor inside each crate, so normalize separators first.
     let stderr = unix_separators(&String::from_utf8_lossy(&output.stderr));
 

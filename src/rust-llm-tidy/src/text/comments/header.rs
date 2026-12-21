@@ -58,6 +58,7 @@ pub fn header_lines(source: &str, ext: &str) -> usize {
     let Some(syntax) = syntax_for(ext) else {
         return 0;
     };
+
     let (line, block, alone_markers, docstring_allowed) = (
         syntax.line,
         syntax.block,
@@ -68,11 +69,14 @@ pub fn header_lines(source: &str, ext: &str) -> usize {
     // The last physical line of the header block; blank lines inside
     // the block stay skipped, so trailing blanks after it still count.
     let mut end = 0usize;
+
     // The header length before the currently open region: restored when
     // the region never closes, keeping its uncertain lines counted.
     let mut before_open_region = 0usize;
+
     // The closing delimiter of the open block comment or docstring.
     let mut fence: Option<&'static str> = None;
+
     // Whether the open fence belongs to Python's module docstring: its
     // close is the header's last part, later comments are body comments.
     let mut in_docstring = false;
@@ -102,6 +106,7 @@ pub fn header_lines(source: &str, ext: &str) -> usize {
                 // Fully inside the region.
                 None => end = number,
             }
+
             continue;
         }
 
@@ -139,6 +144,7 @@ pub fn header_lines(source: &str, ext: &str) -> usize {
                     fence = Some(close);
                 }
             }
+
             continue;
         }
 
@@ -150,6 +156,7 @@ pub fn header_lines(source: &str, ext: &str) -> usize {
                     if tail_is_comment_or_empty(&after[pos + fence_str.len()..], line) {
                         end = number;
                     }
+
                     // The module docstring is the last header part:
                     // the line counts only when code follows its
                     // closer, and either way the header ends.
@@ -160,6 +167,7 @@ pub fn header_lines(source: &str, ext: &str) -> usize {
                     fence = Some(fence_str);
                 }
             }
+
             continue;
         }
 
@@ -171,6 +179,7 @@ pub fn header_lines(source: &str, ext: &str) -> usize {
         // An unterminated region is uncertain: keep its lines counted.
         end = before_open_region;
     }
+
     end
 }
 
@@ -189,6 +198,7 @@ fn syntax_for(ext: &str) -> Option<HeaderSyntax> {
             item_docs: true,
         });
     }
+
     if ext.eq_ignore_ascii_case("py") || ext.eq_ignore_ascii_case("pyi") {
         return Some(HeaderSyntax {
             line: "#",
@@ -198,6 +208,7 @@ fn syntax_for(ext: &str) -> Option<HeaderSyntax> {
             item_docs: false,
         });
     }
+
     let lexicon = super::lexicon_for(ext)?;
     Some(HeaderSyntax {
         line: lexicon.line,
@@ -233,6 +244,7 @@ fn module_docstring_open(text: &str) -> Option<(&'static str, &str)> {
             return Some((fence, after));
         }
     }
+
     None
 }
 

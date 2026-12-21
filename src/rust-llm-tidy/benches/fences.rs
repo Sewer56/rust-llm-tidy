@@ -35,5 +35,6 @@ fn fence_pass(c: &mut Criterion) {
             });
         });
     }
+
     group.finish();
 }

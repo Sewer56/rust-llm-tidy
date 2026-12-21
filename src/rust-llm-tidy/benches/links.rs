@@ -35,5 +35,6 @@ fn link_pass(c: &mut Criterion) {
             });
         });
     }
+
     group.finish();
 }

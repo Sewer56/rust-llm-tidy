@@ -42,6 +42,7 @@ fn entrypoints_should_apply_edit_control_to_visibility(#[case] exclude_edits: bo
     } else {
         "pub(crate) mod m {\n pub(crate) fn load() {}\n}\n"
     };
+
     assert_eq!(output, expected);
     assert!(diagnostics.is_empty());
 }
@@ -74,6 +75,7 @@ fn entrypoints_should_apply_independent_controls_after_reordering(
     } else {
         source
     };
+
     assert_eq!(output, expected);
     assert_eq!(diagnostics.len(), usize::from(!suppress));
     if !suppress {
@@ -322,6 +324,7 @@ fn file_should_apply_postprocessing_opt_out_independently(
     } else {
         "symbol: load,"
     };
+
     let rules = format!("[{{{matcher} target: declaration, action: exclude, {controls}}}]");
 
     assert_postprocessing("fn load() {}\n", &rules, skipped, false, false);
@@ -419,6 +422,7 @@ fn assert_postprocessing(
                 .contains("syntax-error tree")
         );
     }
+
     assert_eq!(
         report.post_process_failures.len(),
         usize::from(executed && command_fails)

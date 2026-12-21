@@ -33,6 +33,7 @@ pub(crate) fn validate_baseline(directory: &Path, reference: &str) -> anyhow::Re
     } else {
         directory
     };
+
     baseline::resolve(directory, Some(reference))?;
     Ok(())
 }

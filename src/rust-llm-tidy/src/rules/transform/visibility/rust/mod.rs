@@ -155,6 +155,7 @@ pub fn collect_crate_reexports<'a>(files: impl IntoIterator<Item = &'a ParsedFil
             out.0.extend(names);
         }
     }
+
     out
 }
 
@@ -179,6 +180,7 @@ pub(crate) fn visibility_node<'a>(node: Node<'a>) -> Option<Node<'a>> {
             return Some(c);
         }
     }
+
     None
 }
 

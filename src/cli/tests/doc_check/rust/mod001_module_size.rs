@@ -119,6 +119,7 @@ fn mod001_should_skip_files_under_a_tests_directory_while_other_codes_run() {
     let dir = temp_dir();
     let tests_dir = dir.join("tests");
     fs::create_dir_all(&tests_dir).unwrap();
+
     // Over-cap module plus an undocumented pub fn: MOD001 must stay silent
     // while DOC001 still fires.
     fs::write(

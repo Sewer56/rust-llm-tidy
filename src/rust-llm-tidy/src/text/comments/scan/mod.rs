@@ -124,13 +124,16 @@ impl<'a> Scanner<'a> {
             } else {
                 raw
             };
+
             if terminator == pending.word.as_str() {
                 self.heredocs.remove(0);
             }
+
             return Some(());
         }
 
         let bytes = raw.as_bytes();
+
         // Start of the pending block-comment content on this line.
         self.seg_start = 0;
         let mut i = 0;
@@ -144,6 +147,7 @@ impl<'a> Scanner<'a> {
                 State::Triple { single } => self.triple_step(raw, i, single)?,
                 State::Hole { depth } => self.hole_step(bytes, i, depth)?,
             };
+
             match step {
                 Step::Advanced(width) => i += width,
                 Step::LineDone => break 'chars,
@@ -177,6 +181,7 @@ impl<'a> Scanner<'a> {
                     {
                         return None;
                     }
+
                     self.state = if self.lex.multiline_quotes || raw.ends_with('\\') {
                         State::Quote {
                             double,
@@ -192,6 +197,7 @@ impl<'a> Scanner<'a> {
             State::Hole { .. } => return None,
             _ => {}
         }
+
         Some(())
     }
 }
@@ -231,9 +237,11 @@ fn scan_source<'a>(source: &str, lex: &'a Lexicon, strict: bool) -> Option<Scann
         scanner.scan_line(idx + 1, raw)?;
         scanner.line_offset += line.len();
     }
+
     if scanner.state != State::Code || !scanner.heredocs.is_empty() {
         return None;
     }
+
     close_run(&mut scanner.run, &mut scanner.regions);
     Some(scanner)
 }
@@ -255,6 +263,7 @@ fn push_block_line(seg: &str, opener: bool, number: usize, lines: &mut Vec<Regio
     } else {
         seg.trim()
     };
+
     lines.push(RegionLine {
         number,
         text: text.to_string(),

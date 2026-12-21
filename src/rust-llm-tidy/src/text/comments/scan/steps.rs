@@ -15,6 +15,7 @@ impl<'a> Scanner<'a> {
     pub(super) fn block_step(&mut self, raw: &str, i: usize, number: usize) -> Option<Step> {
         let bytes = raw.as_bytes();
         let (open, close) = self.lex.block.expect("block state implies a pair");
+
         // Alone-marker families close only on a lone closer
         // line (MATLAB); a mid-line `%}` is block content.
         if bytes[i..].starts_with(close.as_bytes())
@@ -24,6 +25,7 @@ impl<'a> Scanner<'a> {
             if let Some(spans) = &mut self.comment_spans {
                 spans.push(self.block_start..self.line_offset + i + close.len());
             }
+
             push_block_line(
                 &raw[self.seg_start..i],
                 self.block_opener,
@@ -40,12 +42,14 @@ impl<'a> Scanner<'a> {
             self.seg_start = i + close.len();
             return Some(Step::Advanced(close.len()));
         }
+
         // A nested opener is ambiguous (Swift, Haskell,
         // Elm, and Scheme nest; C, Lua, SQL, and MATLAB
         // do not): fail closed.
         if bytes[i..].starts_with(open.as_bytes()) {
             return None;
         }
+
         Some(Step::Advanced(1))
     }
 
@@ -69,9 +73,11 @@ impl<'a> Scanner<'a> {
         {
             return Some(Step::Advanced(2));
         }
+
         if bytes[i] == quote {
             self.state = State::Code;
         }
+
         Some(Step::Advanced(1))
     }
 
@@ -123,6 +129,7 @@ impl<'a> Scanner<'a> {
                 } else {
                     State::Hole { depth: depth - 1 }
                 };
+
                 Some(Step::Advanced(1))
             }
             _ => Some(Step::Advanced(1)),

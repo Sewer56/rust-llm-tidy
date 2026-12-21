@@ -147,6 +147,7 @@ impl<'names> ReferenceCollector<'names> {
             if pushed.is_some() {
                 self.item_stack.pop();
             }
+
             return;
         }
 
@@ -220,7 +221,9 @@ impl<'names> ReferenceCollector<'names> {
             // only recorded edges when item_stack was non-empty).
             return;
         };
+
         let is_macro_call = self.is_macro_call(node);
+
         // `probe_first_segment` writes the first segment into `self.scratch`
         // and returns the target index (copied), so no borrow is held across
         // the edge push.
@@ -229,9 +232,11 @@ impl<'names> ReferenceCollector<'names> {
         let Some(target_idx) = self.probe_first_segment(node, source) else {
             return;
         };
+
         if target_idx == current_idx {
             return;
         }
+
         let is_macro_target = is_macro_call && self.macro_names.contains(self.scratch.as_str());
         if is_macro_target {
             // Macro definitions must precede their uses, so reverse the edge.
@@ -255,11 +260,13 @@ impl<'names> ReferenceCollector<'names> {
     fn probe_first_segment(&mut self, node: Node, source: &[u8]) -> Option<usize> {
         let seg = first_segment_node(self.walk, node)?;
         self.scratch.clear();
+
         // Copy the segment text (borrowed from `source`) into the reusable
         // scratch buffer, then probe by `&str`. No per-ident allocation.
         if let Ok(text) = seg.utf8_text(source) {
             self.scratch.push_str(text);
         }
+
         self.name_to_idx.get(self.scratch.as_str()).copied()
     }
 }
@@ -296,9 +303,11 @@ fn is_decl_position(walk: &'static ReferenceWalk, node: Node) -> bool {
     let Some(parent) = node.parent() else {
         return false;
     };
+
     let Some(field) = parent_field_name(node) else {
         return false;
     };
+
     let parent_kind = parent.kind();
     walk.decl_name_positions
         .iter()
@@ -308,6 +317,7 @@ fn is_decl_position(walk: &'static ReferenceWalk, node: Node) -> bool {
 /// Field name of `node` within its parent, if any.
 fn parent_field_name<'a>(node: Node<'a>) -> Option<&'a str> {
     let parent = node.parent()?;
+
     // Find the child index of `node` among the parent's children (named +
     // anonymous) and look up its field name.
     let count = parent.child_count();
@@ -316,5 +326,6 @@ fn parent_field_name<'a>(node: Node<'a>) -> Option<&'a str> {
             return parent.field_name_for_child(i);
         }
     }
+
     None
 }

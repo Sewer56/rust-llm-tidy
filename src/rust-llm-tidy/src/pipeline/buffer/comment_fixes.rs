@@ -31,13 +31,16 @@ pub(super) fn comment_runs_protected(
     let Some(language) = backend_for(ext).and_then(|backend| backend.language().ok()) else {
         return Vec::new();
     };
+
     let mut parser = tree_sitter::Parser::new();
     if parser.set_language(&language).is_err() {
         return Vec::new();
     }
+
     let Some(tree) = parser.parse(source, None) else {
         return Vec::new();
     };
+
     let root = tree.root_node();
     if root.has_error() {
         return Vec::new();
@@ -65,6 +68,7 @@ pub(super) fn comment_runs_protected(
                     row: node.start_position().row,
                 });
             }
+
             previous_prefix = prefix;
         }
 
@@ -72,10 +76,12 @@ pub(super) fn comment_runs_protected(
         if cursor.goto_first_child() {
             continue;
         }
+
         loop {
             if cursor.goto_next_sibling() {
                 continue 'walk;
             }
+
             if !cursor.goto_parent() {
                 // Drop the whole run: partial fixes could change fence/link ownership.
                 runs.retain(|run| {
@@ -113,6 +119,7 @@ fn standalone_line<'a>(
     if prefix.is_empty() || line.contains(['\r', '\n']) {
         return None;
     }
+
     // A longer marker run (Rust `////`) is a different comment class:
     // re-applying the profile marker would turn it into documentation.
     if prefix
@@ -123,6 +130,7 @@ fn standalone_line<'a>(
     {
         return None;
     }
+
     let tail = &source[content_end..];
     let terminator = if tail.starts_with("\r\n") {
         2

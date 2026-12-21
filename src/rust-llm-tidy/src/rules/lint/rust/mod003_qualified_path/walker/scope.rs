@@ -65,6 +65,7 @@ pub(super) fn covering_import<'frames, 'a>(
             }
         }
     }
+
     covering
 }
 
@@ -103,12 +104,15 @@ pub(super) fn is_full_path(scopes: &[ScopeFrame<'_>], segments: &[&str], start: 
     let Some(root) = segments.first().copied() else {
         return false;
     };
+
     if root.is_empty() {
         return segments.len() >= 3;
     }
+
     if segments.len() < 2 || matches!(root, "self" | "super") {
         return false;
     }
+
     if root == "crate" {
         return true;
     }
@@ -126,9 +130,11 @@ pub(super) fn is_full_path(scopes: &[ScopeFrame<'_>], segments: &[&str], start: 
         {
             return false;
         }
+
         if frame.external_crates.contains(&root) {
             return true;
         }
+
         if frame.module_scope {
             break;
         }

@@ -73,6 +73,7 @@ impl CSharpIndex {
             let parsed = backend_for("cs")?.parse(&source).ok()?;
             Some((path, parsed))
         };
+
         let parses: HashMap<_, _> = if pipeline::should_parallelize(&files) {
             files.into_par_iter().filter_map(parse).collect()
         } else {
@@ -175,12 +176,14 @@ fn missing_source_key(path: &Path) -> PathBuf {
     let Some(name) = path.file_name() else {
         return path.to_path_buf();
     };
+
     let parent = path.parent().unwrap_or(Path::new(""));
     let anchor = if parent.as_os_str().is_empty() {
         std::env::current_dir().unwrap_or_default()
     } else {
         parent.to_path_buf()
     };
+
     anchor.canonicalize().unwrap_or(anchor).join(name)
 }
 
@@ -279,10 +282,12 @@ fn scan_projects(roots: &[PathBuf]) -> anyhow::Result<(ProjectFiles, ProjectFile
             Some(dir) => dir,
             None => continue,
         };
+
         let source = match std::fs::read_to_string(&project) {
             Ok(source) => source,
             Err(_) => continue,
         };
+
         let mut sources = Vec::new();
         paths::collect_project_files(dir, &["cs"], &mut sources, true, true)?;
         own_files.insert(
@@ -325,6 +330,7 @@ fn build_scopes(
                     depth > previous_depth || (depth == previous_depth && project < previous)
                 }
             };
+
             if replace {
                 owners.insert(file.clone(), project.clone());
             }
@@ -450,6 +456,7 @@ fn literal_project_includes(source: &str) -> Vec<String> {
                 if e.name().local_name().as_ref() != "ProjectReference" {
                     continue;
                 }
+
                 for attr in e.attributes().flatten() {
                     if attr.key.local_name().as_ref() == "Include"
                         && let Ok(value) = attr.normalized_value(XmlVersion::Implicit1_0)
@@ -463,6 +470,7 @@ fn literal_project_includes(source: &str) -> Vec<String> {
             Ok(_) => {}
         }
     }
+
     includes
 }
 
@@ -550,6 +558,7 @@ mod tests {
             ["a/src/A.cs", "b/B.cs", "c/C.cs"].map(|p| root.join(p))
         );
         assert_eq!(scope_files(&loose, None), [root.join("loose/L.cs")]);
+
         // The project that scans each closure file owns it.
         for (file, project) in [
             ("a/src/A.cs", "a/a.csproj"),
@@ -656,6 +665,7 @@ mod tests {
             scope_files(&scopes, Some(&root.join("y/y.csproj"))),
             [root.join("x/X.cs"), root.join("y/Y.cs")]
         );
+
         // The shared file belongs to its own project's scope only.
         assert!(scopes.owned_by(&root.join("x/X.cs"), Some(&root.join("x/x.csproj"))));
         assert!(!scopes.owned_by(&root.join("x/X.cs"), Some(&root.join("y/y.csproj"))));
@@ -715,6 +725,7 @@ mod tests {
             &root.join("outer/inner/I.cs"),
             Some(&root.join("outer/outer.csproj"))
         ));
+
         // The outer project still owns its own file.
         assert!(scopes.owned_by(
             &root.join("outer/O.cs"),
@@ -741,6 +752,7 @@ mod tests {
         // Both projects scan the shared directory; `a` wins the tie.
         assert!(scopes.owned_by(&root.join("p/F.cs"), Some(&root.join("p/a.csproj"))));
         assert!(!scopes.owned_by(&root.join("p/F.cs"), Some(&root.join("p/b.csproj"))));
+
         // Each project still gets its own scope.
         assert_eq!(scopes.list().len(), 2);
     }
@@ -832,9 +844,11 @@ mod tests {
         for _ in common..cwd.len() {
             rel.push("..");
         }
+
         for part in &target_parts[common..] {
             rel.push(part.as_os_str());
         }
+
         rel
     }
 }

@@ -42,6 +42,7 @@ fn analyze(
     if eligible.is_empty() || source.contains('\0') {
         return Vec::new();
     }
+
     let lines = Lines::new(source, eligible, config.exact_whitespace);
     let minimum = config.min_meaningful_lines;
     if minimum == 0 || config.min_occurrences < 2 || minimum > lines.meaningful.len() {
@@ -90,6 +91,7 @@ fn analyze(
         if found.iter().any(|longer: &Group| longer.covers(&seed)) {
             continue;
         }
+
         extend(&lines, seed, config.min_occurrences, &mut found);
     }
 
@@ -138,6 +140,7 @@ fn extend(lines: &Lines<'_>, seed: Group, minimum_sites: usize, found: &mut Vec<
                 Some((_, sites)) => sites,
                 None => continue,
             };
+
             covered = covered
                 || sites
                     .iter()
@@ -169,8 +172,10 @@ fn diagnostic(group: &Group, anchor: usize, sites: &[usize]) -> Diagnostic {
         if index != 0 {
             message.push_str(", ");
         }
+
         let _ = write!(message, "{}-{}", start + 1, start + group.length);
     }
+
     message.push('.');
 
     Diagnostic {

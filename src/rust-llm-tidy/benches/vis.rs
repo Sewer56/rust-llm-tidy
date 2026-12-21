@@ -44,5 +44,6 @@ fn vis_crate_aware(c: &mut Criterion) {
             });
         });
     }
+
     group.finish();
 }

@@ -81,19 +81,23 @@ pub(crate) fn analyze(index: &NamespaceRefIndex) -> SoleCallerFindings {
         let Some((caller, first, count)) = sole_caller(&namespace, edges) else {
             continue;
         };
+
         // Parent-to-child references never flag.
         if caller.len() == namespace.len() - 1 && caller[..] == namespace[..caller.len()] {
             continue;
         }
+
         // Mutual sole-caller pairs stay silent.
         if sole_external_referencer_is(&caller, &namespace, edges) {
             continue;
         }
+
         by_file
             .entry(first.file.clone())
             .or_default()
             .push(diagnostic(&namespace, &caller, first, count));
     }
+
     SoleCallerFindings::new(by_file)
 }
 
@@ -126,22 +130,27 @@ fn sole_caller<'a>(
         if edge.target.as_ref() != name {
             continue;
         }
+
         // References from inside the namespace count for no caller.
         let from = edge.from.as_ref();
         if is_within(from, namespace) {
             continue;
         }
+
         let unit: Vec<&'a str> = from.split('.').take(namespace.len()).collect();
         match &caller {
             None => caller = Some(unit),
             Some(seen) if *seen != unit => return None, // two caller units
             _ => {}
         }
+
         if first.is_none() {
             first = Some(edge);
         }
+
         count += 1;
     }
+
     Some((caller?, first?, count))
 }
 
@@ -159,9 +168,11 @@ fn sole_external_referencer_is(
         if edge.target.as_ref() != name {
             continue;
         }
+
         if is_within(edge.from.as_ref(), caller) {
             continue;
         }
+
         let unit: Vec<&str> = edge.from.as_ref().split('.').take(caller.len()).collect();
         match &referencer {
             None => referencer = Some(unit),
@@ -169,6 +180,7 @@ fn sole_external_referencer_is(
             _ => {}
         }
     }
+
     let namespace_unit: Vec<&str> = namespace.iter().take(caller.len()).copied().collect();
     referencer.is_some_and(|seen| seen == namespace_unit)
 }
@@ -205,6 +217,7 @@ fn is_within(name: &str, namespace: &[&str]) -> bool {
             return false;
         }
     }
+
     true
 }
 
@@ -299,6 +312,7 @@ mod tests {
             "{}",
             found[0].message
         );
+
         // Both references aggregate into one finding under one anchor.
         let at_run1 = findings.for_file(Path::new("run1.cs"));
         let at_run2 = findings.for_file(Path::new("run2.cs"));

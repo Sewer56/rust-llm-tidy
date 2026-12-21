@@ -40,6 +40,7 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
 
         let sentences = sentence_count(&para.text);
         let over_sentences = sentences > OPENER_SENTENCE_LIMIT;
+
         // Exclusions can only shorten the opener; skip remeasurement when
         // the cached count already fits or the character budget does not apply.
         let size = if para.kind == ParagraphKind::Plain && para.size > OPENER_CHAR_LIMIT {
@@ -47,6 +48,7 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
         } else {
             para.size
         };
+
         let over_chars = para.kind == ParagraphKind::Plain && size > OPENER_CHAR_LIMIT;
         if over_sentences || over_chars {
             let summary = if over_sentences {
@@ -54,9 +56,11 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
             } else {
                 format!("Opening paragraph has {size} characters; limit: {OPENER_CHAR_LIMIT}.")
             };
+
             diags.push(opener_diagnostic(para, summary));
         }
     }
+
     diags
 }
 
@@ -75,6 +79,7 @@ fn is_opener(doc: &Document, headings: &[usize], index: usize, para: &Paragraph)
     if para.opens_region {
         return true;
     }
+
     let previous_end = doc.paragraphs[index - 1]
         .line_starts
         .last()
@@ -102,19 +107,23 @@ fn sentence_count(text: &str) -> usize {
         if !matches!(ch, '.' | '!' | '?') {
             continue;
         }
+
         // A boundary needs whitespace after the terminator: decimals and
         // URLs never split because no whitespace follows their periods.
         if !chars.get(i + 1).is_some_and(|next| next.is_whitespace()) {
             continue;
         }
+
         let Some(&next) = chars[i + 1..].iter().find(|c| !c.is_whitespace()) else {
             // Terminator at the end of the text: no new sentence follows.
             continue;
         };
+
         if !next.is_lowercase() {
             count += 1;
         }
     }
+
     count
 }
 
@@ -464,6 +473,7 @@ mod tests {
         assert_eq!(sentence_count("One."), 1);
         assert_eq!(sentence_count("One. Two."), 2);
         assert_eq!(sentence_count("e.g. like this."), 1);
+
         // `ü` is lowercase Unicode but not ASCII: the abbreviation must
         // still not split here.
         assert_eq!(sentence_count("e.g. über configuration. It works."), 2);

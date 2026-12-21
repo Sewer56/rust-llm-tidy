@@ -23,15 +23,19 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
     let Some(vis) = item.visibility() else {
         return Vec::new();
     };
+
     if vis == VisibilityTier::Private {
         return Vec::new();
     }
+
     if !is_documentable(item.kind()) {
         return Vec::new();
     }
+
     if item.is_test_module() {
         return Vec::new();
     }
+
     if !item.doc_comments().is_empty() {
         return Vec::new();
     }

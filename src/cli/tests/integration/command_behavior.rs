@@ -232,6 +232,7 @@ fn dry_run_should_report_status_without_writing_source(
     if let Some(failure) = failure {
         assert!(stderr.contains(failure), "{stderr}");
     }
+
     if mode == "json" {
         let records: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(records.len(), usize::from(change_code.is_some()));

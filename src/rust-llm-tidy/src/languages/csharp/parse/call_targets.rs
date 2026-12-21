@@ -23,6 +23,7 @@ pub(crate) fn qualified_call_target<'a>(
     if constructor {
         return Some((member, member));
     }
+
     if member == "nameof" {
         return None;
     }
@@ -38,12 +39,14 @@ pub(crate) fn qualified_call_target<'a>(
                 if !matches!(receiver.kind(), "identifier" | "generic_name") {
                     return None;
                 }
+
                 let name = call_target_name(receiver, source)?;
                 if known_types.is_some_and(|types| !types.contains(name))
                     || value_names.contains(name)
                 {
                     return None;
                 }
+
                 name
             }
         }
@@ -63,6 +66,7 @@ pub(crate) fn call_target_name<'a>(
         if node.kind() == "identifier" {
             return node.utf8_text(source.as_bytes()).ok();
         }
+
         node = node
             .child_by_field_name("name")
             .or_else(|| node.named_child(0))?;
@@ -94,6 +98,7 @@ pub(crate) fn receiver_value_names<'a>(
         if cursor.goto_first_child() {
             continue;
         }
+
         while !cursor.goto_next_sibling() {
             if !cursor.goto_parent() {
                 return names;
@@ -139,9 +144,11 @@ mod tests {
                 ) {
                     break node;
                 }
+
                 if cursor.goto_first_child() {
                     continue;
                 }
+
                 while !cursor.goto_next_sibling() {
                     assert!(cursor.goto_parent(), "call exists: {label}");
                 }

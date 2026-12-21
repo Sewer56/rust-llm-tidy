@@ -165,6 +165,7 @@ pub(super) fn is_participle(word: &str) -> bool {
     if matches_any(word, ADJECTIVAL_PARTICIPLES) {
         return false;
     }
+
     (word.bytes().all(|byte| byte.is_ascii_alphabetic())
         && ends_with_ci(word, "ed")
         && !matches_any(word, ED_NON_PARTICIPLES))

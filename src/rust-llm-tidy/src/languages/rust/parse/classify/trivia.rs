@@ -116,6 +116,7 @@ impl<'a> PendingTrivia<'a> {
                 Some(args) if args.kind() == "token_tree" && args.named_child_count() == 1 => args,
                 _ => continue,
             };
+
             if let Some(arg) = args.named_child(0)
                 && arg.kind() == "identifier"
                 && text_of(arg, source) == Some("test")
@@ -152,6 +153,7 @@ pub(super) fn extract_doc_comments(trivia: &[Node], source: &str) -> Vec<String>
                 if !is_outer_doc(*node) {
                     continue;
                 }
+
                 if let Some(doc) = node.child_by_field_name("doc")
                     && let Ok(text) = doc.utf8_text(source.as_bytes())
                 {
@@ -171,6 +173,7 @@ pub(super) fn extract_doc_comments(trivia: &[Node], source: &str) -> Vec<String>
             _ => {}
         }
     }
+
     docs
 }
 
@@ -225,6 +228,7 @@ pub(crate) fn doc_attribute_content<'a>(item: Node<'a>, source: &str) -> Option<
 /// The assigned expression or [`None`] for other attributes.
 pub(crate) fn doc_attribute_value<'a>(item: Node<'a>, source: &str) -> Option<Node<'a>> {
     let attr = child_of_kind(item, "attribute")?;
+
     // The attribute path must be exactly `doc` (a plain identifier, not scoped).
     let path = attr_path(attr)?;
     if path.kind() != "identifier" || path.utf8_text(source.as_bytes()).ok()? != "doc" {

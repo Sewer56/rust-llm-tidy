@@ -133,6 +133,7 @@ pub fn fix_fences<'a>(input: &'a str, prefixes: &[&str]) -> FixOutcome<'a> {
                     expected_marker
                 }
             };
+
             if source_marker != expected {
                 let lead = &body[..body.len() - stripped.len()];
                 let output = ensure_output(&mut out, input, seg_start);
@@ -316,6 +317,7 @@ inner
         if !input.contains('`') && !input.contains('~') {
             return Cow::Borrowed(input);
         }
+
         let mut output = String::with_capacity(input.len());
         let mut changed = false;
         let mut stack: Vec<OpenFence> = Vec::new();
@@ -353,11 +355,13 @@ inner
                     } else {
                         stack[0].source_marker
                     };
+
                     let expected_marker = if depth.is_multiple_of(2) {
                         root_marker
                     } else {
                         alternate(root_marker)
                     };
+
                     if source_marker != expected_marker {
                         emit_fence(
                             &mut output,
@@ -372,6 +376,7 @@ inner
                     } else {
                         output.push_str(segment);
                     }
+
                     stack.push(OpenFence {
                         source_marker,
                         run_len,
@@ -382,6 +387,7 @@ inner
                 output.push_str(segment);
             }
         }
+
         if changed {
             Cow::Owned(output)
         } else {
@@ -448,6 +454,7 @@ inner
                 matches!(want, Cow::Borrowed(_)),
                 "Cow variant divergence from bc51750 for input {input:?}"
             );
+
             // The optimized version must remain idempotent on each input.
             let once = fix_fences(input, DOC_PREFIXES).text.into_owned();
             let twice = fix_fences(&once, DOC_PREFIXES).text.into_owned();
@@ -475,6 +482,7 @@ inner
                 .wrapping_add(1442695040888963407);
             seed
         };
+
         let frags: &[&str] = &[
             "```text\n",
             "```\n",
@@ -510,6 +518,7 @@ inner
             for _ in 0..n {
                 input.push_str(frags[(next() as usize) % frags.len()]);
             }
+
             let got = fix_fences(&input, DOC_PREFIXES);
             let want = fix_fences_ref(&input);
             assert_eq!(

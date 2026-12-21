@@ -203,6 +203,7 @@ fn validate_thresholds(config: &Config) -> anyhow::Result<()> {
                 links.min_occurrences
             );
         }
+
         for (ext, &count) in &links.by_extension {
             if count < 1 {
                 bail!("links.by_extension.{ext} must be >= 1, got {count}");
@@ -237,6 +238,7 @@ fn validate_thresholds(config: &Config) -> anyhow::Result<()> {
             method_length.max_lines
         );
     }
+
     Ok(())
 }
 
@@ -267,11 +269,13 @@ fn compile_rule_groups(
         } else {
             compile_glob_set(&rule.paths)?
         };
+
         compiled.push(CompiledRuleGroup {
             set,
             rules: rule.rules.clone(),
         });
     }
+
     Ok(compiled)
 }
 
@@ -286,6 +290,7 @@ fn compile_glob_set(patterns: &[impl AsRef<str>]) -> anyhow::Result<GlobSet> {
             .with_context(|| format!("invalid glob pattern `{p}`"))?;
         builder.add(g);
     }
+
     builder
         .build()
         .map_err(|e| anyhow!("failed to build glob set: {e}"))
@@ -308,6 +313,7 @@ fn check_pattern_matches(config_dir: &Path, pattern: &str) -> anyhow::Result<()>
             config_dir.display()
         );
     }
+
     Ok(())
 }
 
@@ -323,6 +329,7 @@ mod tests {
             "exclude_files: []\n",
             &[("src/lib.rs", "pub fn example() {}\n")],
         );
+
         // Use a file that actually exists inside the config dir so
         // canonicalize succeeds and the no-pattern-match path is exercised.
         let policy = cc.policy_for(&dir.path().join("src/lib.rs"));

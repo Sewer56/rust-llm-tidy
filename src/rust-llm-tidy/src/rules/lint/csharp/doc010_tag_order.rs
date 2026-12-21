@@ -25,6 +25,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
         let Some(rank) = tag_rank(doc) else {
             continue;
         };
+
         if let Some(before) = previous
             && rank < before
         {
@@ -40,6 +41,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
                 ),
             )];
         }
+
         previous = Some(rank);
     }
 

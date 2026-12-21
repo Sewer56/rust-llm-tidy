@@ -147,6 +147,7 @@ fn rs_diagnostics_match_direct_check_composition() {
                     rust_llm_tidy::reporting::Severity::Reminder => "reminder",
                     rust_llm_tidy::reporting::Severity::AiReminder => "ai_reminder",
                 };
+
                 (d.line, sev.to_string(), d.code.to_string())
             })
             .collect();

@@ -12,6 +12,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
     let Some((_, tags)) = &decl.param_scan else {
         return Vec::new();
     };
+
     if !tags.is_empty() {
         return Vec::new();
     }

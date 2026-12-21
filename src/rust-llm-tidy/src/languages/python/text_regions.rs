@@ -44,9 +44,11 @@ pub(crate) fn doc_regions(parsed: &ParseResult) -> Vec<DocRegion> {
     let source = parsed.source.as_str();
     let root = parsed.syntax_tree().root_node();
     let mut regions = Vec::new();
+
     // The open standalone-comment run; every other region closes it.
     let mut run: Option<DocRegion> = None;
     walk(root, source, &mut regions, &mut run);
+
     // The module body is visited before its children, so its docstring
     // lands ahead of leading comments that precede it in the file.
     //
@@ -67,10 +69,12 @@ pub(crate) fn module_doc_missing(parsed: &ParseResult) -> bool {
         Some(first) => first,
         None => return false,
     };
+
     let open = match string_literal(first) {
         Some((_, open)) => open,
         None => return true,
     };
+
     let prefix = &parsed.source[open.byte_range()];
     prefix.contains(['b', 'B'])
 }
@@ -138,13 +142,16 @@ fn walk(
             close_run(run, regions);
             regions.push(doc);
         }
+
         if cursor.goto_first_child() {
             continue 'walk;
         }
+
         loop {
             if cursor.goto_next_sibling() {
                 continue 'walk;
             }
+
             if !cursor.goto_parent() || cursor.node() == node {
                 close_run(run, regions);
                 return;
@@ -240,6 +247,7 @@ fn docstring_region(body: tree_sitter::Node<'_>, source: &str) -> Option<DocRegi
 
     let content = &source[open.end_byte()..close.start_byte()];
     let raw_lines: Vec<&str> = content.split('\n').collect();
+
     // The docstring's continuation indent: the common leading whitespace
     // of the lines after the first, which sits at the body's own indent.
     //
@@ -259,12 +267,14 @@ fn docstring_region(body: tree_sitter::Node<'_>, source: &str) -> Option<DocRegi
             let lead = text.len() - text.trim_start_matches([' ', '\t']).len();
             text = &text[lead.min(margin)..];
         }
+
         lines.push(RegionLine {
             number: first_row + i + 1,
             text: text.to_string(),
             indented: text.starts_with('\t') || text.starts_with("    "),
         });
     }
+
     Some(DocRegion {
         dialect: Dialect::Docstring,
         lines,
@@ -343,8 +353,10 @@ mod tests {
             if i + 1 == PROSE.len() {
                 out.push_str("\"\"\"");
             }
+
             out.push('\n');
         }
+
         out
     }
 
@@ -602,6 +614,7 @@ mod tests {
         let run: String = (0..5)
             .map(|_| "# filler words pad the paragraph past the two hundred forty limit\n")
             .collect();
+
         // The long comment line warns TEXT002; it joins the run past the
         // TEXT001 paragraph budget; the module lacks a docstring.
         let source = format!("#{long}\n{run}VALUE = 1\n");

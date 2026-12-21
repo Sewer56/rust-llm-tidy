@@ -42,6 +42,7 @@ pub(crate) fn declarations(parsed: &ParseResult, ext: &str) -> Result<Vec<Declar
     if !ext.eq_ignore_ascii_case("rs") && !ext.eq_ignore_ascii_case("cs") {
         return Ok(Vec::new());
     }
+
     let root = parsed.syntax_tree().root_node();
     ensure!(
         !root.has_error(),
@@ -54,6 +55,7 @@ pub(crate) fn declarations(parsed: &ParseResult, ext: &str) -> Result<Vec<Declar
     } else {
         csharp::collect(root, "", &parsed.source, &mut declarations);
     }
+
     Ok(declarations)
 }
 
@@ -70,14 +72,17 @@ fn declaration(node: Node<'_>, name: Node<'_>, path: Box<str>, source: &str) -> 
         {
             break;
         }
+
         let text = &source[previous.byte_range()];
         if text.starts_with("//!") || text.starts_with("/*!") {
             break;
         }
+
         let line_start = previous.start_byte() - previous.start_position().column;
         if !source[line_start..previous.start_byte()].trim().is_empty() {
             break;
         }
+
         first = previous;
     }
 
@@ -87,6 +92,7 @@ fn declaration(node: Node<'_>, name: Node<'_>, path: Box<str>, source: &str) -> 
     } else {
         first.start_byte()
     };
+
     Declaration {
         path,
         bytes: start..node.end_byte(),

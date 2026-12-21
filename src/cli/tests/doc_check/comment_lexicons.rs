@@ -95,6 +95,7 @@ fn default_run_lints_comment_prose_in_every_comment_family() {
             "{name}: the comment paragraph must fire in the default run:\n{stderr}"
         );
     }
+
     assert_eq!(
         stderr.matches("TEXT001").count(),
         names.len(),

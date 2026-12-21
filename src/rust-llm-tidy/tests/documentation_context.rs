@@ -53,6 +53,7 @@ fn detected_files_should_receive_one_reminder(
         diagnostics[0].title(),
         "review docs for the intended reader"
     );
+
     // Detection skips the blank opening line: the reminder anchors to line 2.
     assert_eq!(diagnostics[0].line, 2);
     assert!(

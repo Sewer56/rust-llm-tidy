@@ -31,6 +31,7 @@ fn cli_should_measure_retained_opener_text(
     if ext == "rs" {
         source.push_str("fn main() {}\n");
     }
+
     let path = temp_named_file(&format!("opener.{ext}"), &source);
 
     // Act

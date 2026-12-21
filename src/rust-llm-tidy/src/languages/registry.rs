@@ -34,6 +34,7 @@ pub(crate) const DEFAULT_EXTENSIONS: &[&str] = &{
         out[i] = LANG_ENTRIES[i].0;
         i += 1;
     }
+
     out
 };
 /// Extensions outside the language tables: no profile ops.
@@ -305,9 +306,11 @@ pub(crate) fn allowed_extensions<'a>(
             .collect(),
         None => DEFAULT_EXTENSIONS.to_vec(),
     };
+
     if let Some(config) = config {
         exts.extend(config.extra_extensions().iter().map(String::as_str));
     }
+
     exts.extend(extensions.iter().map(String::as_str));
     exts
 }
@@ -327,12 +330,14 @@ pub(crate) fn profile_for(ext: &str) -> &'static Profile {
     if let Ok(i) = LANG_ENTRIES.binary_search_by(|probe| cmp_ext(probe.0, ext)) {
         return &LANG_ENTRIES[i].1;
     }
+
     if DATA_EXTENSIONS
         .binary_search_by(|probe| cmp_ext(probe, ext))
         .is_ok()
     {
         return &DATA;
     }
+
     &UNMAPPED
 }
 
@@ -362,6 +367,7 @@ pub(crate) fn validate_extension(ext: &str) -> anyhow::Result<()> {
              dot, path separator, or whitespace"
         );
     }
+
     Ok(())
 }
 
@@ -449,6 +455,7 @@ mod tests {
         for ext in DATA_EXTENSIONS {
             assert_profile(ext, &DATA);
         }
+
         for ext in ["toml", "yaml", "yml"] {
             assert_eq!(profile_for(ext).text_lints, TextLints::Lexicon, ".{ext}");
         }
@@ -603,6 +610,7 @@ mod tests {
                     ".{ext}: the Ast text tier needs the backend column"
                 );
             }
+
             if let Some(backend) = backend {
                 for op in ["reorder", "vis"] {
                     assert_eq!(
@@ -611,6 +619,7 @@ mod tests {
                         ".{ext}: {op} availability disagrees"
                     );
                 }
+
                 assert!(
                     !backend.ast_ops().contains(&"lints") || profile.allows("lints"),
                     ".{ext}: the backend's parser-driven lints must be allowed"
@@ -727,6 +736,7 @@ mod tests {
                 ".{ext} must measure whole-file prose"
             );
         }
+
         for ext in ["rs", "cs", "py", "pyi"] {
             assert_eq!(
                 profile_for(ext).text_lints,
@@ -734,6 +744,7 @@ mod tests {
                 ".{ext} must source text regions from its backend"
             );
         }
+
         for exts in CODE_FAMILIES {
             for ext in *exts {
                 assert_eq!(
@@ -744,6 +755,7 @@ mod tests {
                 assert_eq!(profile_for(ext).ops, &["lints"], ".{ext}");
             }
         }
+
         for (ext, profile) in LANG_ENTRIES {
             match profile.text_lints {
                 TextLints::Prose => assert!(
@@ -767,6 +779,7 @@ mod tests {
                 ),
             }
         }
+
         for ext in ["org", "", "json"] {
             assert_eq!(
                 profile_for(ext).text_lints,
@@ -790,6 +803,7 @@ mod tests {
                 ".{ext}: tier and lexicon coverage disagree"
             );
         }
+
         for ext in ["org", "", "json"] {
             assert!(
                 !crate::text::comments::covers(ext),
@@ -845,6 +859,7 @@ mod tests {
         for ext in DEFAULT_EXTENSIONS {
             assert!(allowed.contains(&ext.to_string()), ".{ext} missing");
         }
+
         for ext in ["log", "org", "MD"] {
             assert!(allowed.contains(&ext.to_string()), "addition {ext} missing");
         }
@@ -869,6 +884,7 @@ mod tests {
         for ext in ["rs", "MD", "c++"] {
             assert!(validate_extension(ext).is_ok(), "`{ext}` should be valid");
         }
+
         for ext in ["", ".rs", "a.md", "src/rs", "a\\b", "a b"] {
             assert!(
                 validate_extension(ext).is_err(),

@@ -59,6 +59,7 @@ impl<'a> Lines<'a> {
             let start = (range.start() - 1).min(end);
             query_end[start..end].fill(end);
         }
+
         Self {
             ids,
             meaningful,

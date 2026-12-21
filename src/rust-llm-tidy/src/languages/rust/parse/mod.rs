@@ -91,6 +91,7 @@ fn collect_impl_members(
             ItemKind::Mod if !pending.is_test_module(source) => false,
             _ => return,
         };
+
         if let Some(body) = node.child_by_field_name("body") {
             collect_impl_members(body, inside_impl, source, out);
         }
@@ -216,6 +217,7 @@ fn a() {}\n";
             source.len(),
             "last item end == source.len() when no trailing newline"
         );
+
         // Trailer is empty.
         assert_eq!(parsed.trailer_start, source.len());
     }
@@ -264,6 +266,7 @@ fn a() {}\n";
         let parsed = parse_source(source).unwrap();
         assert_eq!(parsed.items.len(), 1);
         assert!(parsed.items[0].is_test_module());
+
         // Attached trivia lowers start_line to the attribute line.
         assert_eq!(parsed.items[0].start_line(), 1);
         assert_eq!(parsed.items[0].start, 0);

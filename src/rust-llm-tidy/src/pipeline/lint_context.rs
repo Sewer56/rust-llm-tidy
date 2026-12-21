@@ -104,6 +104,7 @@ impl<'a> LintContext<'a> {
             if include_array {
                 rules.push(symbols::builtins::array_reminder());
             }
+
             rules
         };
 
@@ -213,6 +214,7 @@ impl<'a> LintContext<'a> {
                 && self.scope_for(rule.code, rule.severity, rule.scope)
                     == ReportingScope::ChangedLines
         };
+
         if self.rules().iter().any(symbol_hint) || self.builtin_hints(ext).iter().any(symbol_hint) {
             return true;
         }
@@ -237,6 +239,7 @@ impl<'a> LintContext<'a> {
                 code if code.starts_with("TEXT") => profile.text_lints != langs::TextLints::None,
                 _ => language.is_some(),
             };
+
             // Reminder-severity lint families report on changed lines by
             // default, so the changed-line filter needs their snapshots.
             let severity = match *code {
@@ -318,6 +321,7 @@ impl<'a> LintContext<'a> {
         if disabled.contains(lint::CODE_DOCUMENTATION_CONTEXT) {
             return None;
         }
+
         let signal = self.documentation.signal(path)?;
         let all_lines =
             self.scope_for(lint::CODE_DOCUMENTATION_CONTEXT, Severity::AiReminder, None)
@@ -348,6 +352,7 @@ impl<'a> LintContext<'a> {
                 .hints
                 .extend(symbols::check(parsed, ext, self.builtin_hints(ext))?.hints);
         }
+
         Ok(observations)
     }
 
@@ -370,11 +375,13 @@ pub(super) fn protected_ranges(
     let Some(language) = SymbolLanguage::for_extension(ext) else {
         return Ok(Vec::new());
     };
+
     if !rules.iter().any(|rule| {
         rule.action == SymbolAction::Exclude && rule.exclude_edits && rule.applies_to(language)
     }) {
         return Ok(Vec::new());
     }
+
     let Some(backend) = backend_for(ext) else {
         return Ok(Vec::new());
     };
@@ -414,5 +421,6 @@ fn first_eligible_line(source: &str, changed: &ChangedLines, all_lines: bool) ->
             return Some(index + 1);
         }
     }
+
     None
 }

@@ -16,6 +16,7 @@ fn csharp_doc006_warns_on_placeholders() {
     for name in ["Todo", "Fixme", "Tbd"] {
         assert_has_diagnostic(&stderr, "DOC006", Some(name));
     }
+
     assert!(
         !stderr.contains("`Done`"),
         "described members pass:\n{stderr}"

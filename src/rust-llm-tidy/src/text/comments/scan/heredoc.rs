@@ -31,12 +31,14 @@ pub(super) fn heredoc_open(
     heredocs: &mut Vec<PendingHeredoc>,
 ) -> Option<usize> {
     let mut j = i + 2;
+
     // Shells allow the delimiter as the next word (`cat << EOF`).
     if style == Heredoc::Shell {
         while matches!(bytes.get(j), Some(b' ') | Some(b'\t')) {
             j += 1;
         }
     }
+
     // `<<-` and `<<~` permit an indented terminator line.
     let mut indented = false;
     if matches!(bytes.get(j), Some(b'-') | Some(b'~')) {
@@ -48,6 +50,7 @@ pub(super) fn heredoc_open(
             }
         }
     }
+
     let quote = match bytes.get(j) {
         Some(&q @ (b'"' | b'\'')) => {
             j += 1;
@@ -55,20 +58,25 @@ pub(super) fn heredoc_open(
         }
         _ => None,
     };
+
     if !matches!(bytes.get(j), Some(&b) if ident_start(b)) {
         return None;
     }
+
     let word_start = j;
     while matches!(bytes.get(j), Some(&b) if ident_byte(b)) {
         j += 1;
     }
+
     let word = str::from_utf8(&bytes[word_start..j]).expect("ASCII identifier");
     if let Some(q) = quote {
         if bytes.get(j) != Some(&q) {
             return None;
         }
+
         j += 1;
     }
+
     heredocs.push(PendingHeredoc {
         word: word.to_string(),
         indented,

@@ -113,6 +113,7 @@ impl RustCrateIndex {
         }
 
         let mut indexes = Vec::with_capacity(crates.len());
+
         // Distinct roots already indexed; inputs may share a root.
         let mut seen_roots: AHashSet<PathBuf> = AHashSet::new();
         for (manifest, group) in crates {
@@ -127,6 +128,7 @@ impl RustCrateIndex {
                     continue;
                 }
             };
+
             let mut warned_missing_target = false;
             for input in group {
                 let root = match target_root(&package, input) {
@@ -141,6 +143,7 @@ impl RustCrateIndex {
                     }
                     None => continue,
                 };
+
                 if !seen_roots.contains(&root)
                     && let Some(index) = Self::index_crate(&root, warnings)
                 {
@@ -167,6 +170,7 @@ impl RustCrateIndex {
                 return None;
             }
         };
+
         warnings.extend(index.warnings().iter().cloned());
         Some(index)
     }
@@ -379,8 +383,10 @@ fn has_cfg_test_attribute(node: Node, source: &str) -> bool {
             "line_comment" | "block_comment" => {}
             _ => return false,
         }
+
         prev = item.prev_named_sibling();
     }
+
     false
 }
 
@@ -532,6 +538,7 @@ mod tests {
             (src("src/a/mod.rs"), "mod b;\npub fn g() {}\n".into()),
             (src("src/a/b.rs"), "pub fn f() {}\n".into()),
         ]);
+
         // Both `a` and `a::b` match the path `crate::a::b::f`; the
         // deepest module prefix must win.
         assert_eq!(
@@ -622,6 +629,7 @@ mod tests {
             "a file reached only through a gated mod is no production caller: {:?}",
             edge_triples(&idx)
         );
+
         // The gated file still resolves to a module path (it is in the tree).
         assert!(idx.segments_for(&src("src/ctx.rs")).is_some());
     }
@@ -731,6 +739,7 @@ mod tests {
         }
 
         let mut warnings = Vec::new();
+
         // The pipeline resolves directories before this call; the
         // sorted file list mirrors a whole-workspace run.
         let inputs = [
@@ -741,6 +750,7 @@ mod tests {
             dir.join("beta/src/lib.rs"),
             dir.join("beta/src/codec.rs"),
         ];
+
         // Act
         let indexes = RustCrateIndex::build_all(&inputs, &mut warnings);
 
@@ -791,6 +801,7 @@ mod tests {
             2,
             "one index per target root; warnings: {warnings:?}"
         );
+
         // Sorted inputs put the lib root first; only the bin tree
         // references a module.
         let edge_counts: Vec<usize> = indexes.iter().map(|i| i.edges().len()).collect();
@@ -824,6 +835,7 @@ mod tests {
         )
         .unwrap();
         fs::write(dir.join("good/src/lib.rs"), "pub fn f() {}\n").unwrap();
+
         // Invalid manifest: `cargo metadata` fails for this crate only.
         fs::write(dir.join("bad/Cargo.toml"), "[package]\nname =\n").unwrap();
         fs::write(dir.join("bad/src/lib.rs"), "pub fn g() {}\n").unwrap();

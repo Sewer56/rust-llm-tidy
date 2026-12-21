@@ -54,8 +54,10 @@ fn scan_line(
     pending: &mut Option<PendingParagraph>,
 ) {
     let mut measured = String::with_capacity(text.len());
+
     // Whether any non-whitespace text landed inside an exempt subtree.
     let mut saw_code_text = false;
+
     // Bounds within `text` of the current text node and tag fragment.
     let mut seg_start = 0;
     let mut frag_start = 0;
@@ -122,9 +124,11 @@ fn close_tag(fragment: &str, scan: &mut TagScan) {
     let Some((name, closing, self_closing)) = tag_kind(fragment) else {
         return;
     };
+
     if !matches!(name, "code" | "example") {
         return;
     }
+
     if closing {
         scan.exempt = scan.exempt.saturating_sub(1);
     } else if !self_closing {
@@ -166,6 +170,7 @@ fn tag_kind(fragment: &str) -> Option<(&str, bool, bool)> {
         Some(rest) => (true, rest),
         None => (false, fragment),
     };
+
     let rest = rest.trim_start();
     let self_closing = rest.ends_with('/');
     let name_end = rest

@@ -29,6 +29,7 @@ pub(super) fn plain_end(bytes: &[u8], i: usize, flow: bool) -> Option<usize> {
         {
             break;
         }
+
         end += 1;
     }
 

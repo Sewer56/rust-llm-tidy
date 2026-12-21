@@ -62,6 +62,7 @@ pub(super) fn check_file(
                 &owned
             }
         };
+
         diagnostics.extend(match index {
             Some(index) => backend.lint_indexed(parsed, &index.throws),
             None => backend.lint(parsed),
@@ -231,6 +232,7 @@ fn forbidden_diagnostics_parsed(
     if disabled.contains(check::CODE_FORBIDDEN_CHARACTERS) {
         return None;
     }
+
     let rules = config
         .map(CompiledConfig::forbidden_characters)
         .unwrap_or_else(|| defaults());
@@ -295,6 +297,7 @@ fn forbidden_diagnostics_text(
     if disabled.contains(check::CODE_FORBIDDEN_CHARACTERS) {
         return None;
     }
+
     let rules = config
         .map(CompiledConfig::forbidden_characters)
         .unwrap_or_else(|| defaults());
@@ -304,6 +307,7 @@ fn forbidden_diagnostics_text(
         langs::TextLints::Lexicon => comments::doc_regions(source, ext),
         _ => Vec::new(),
     };
+
     Some(check::text::forbidden_characters::scoped_diagnostics(
         &measure(regions),
         rules,

@@ -50,6 +50,7 @@ fn extensions_key_composes_with_include_whitelist() {
     let dir = temp_dir();
     fs::create_dir_all(&dir).unwrap();
     let cfg = dir.join(".rust-llm-tidy.yml");
+
     // Omitted `paths` implies every path.
     fs::write(
         &cfg,

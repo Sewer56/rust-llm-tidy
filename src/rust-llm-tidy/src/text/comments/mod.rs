@@ -199,6 +199,7 @@ mod tests {
             out.push_str(line);
             out.push('\n');
         }
+
         out.push_str(close);
         out.push('\n');
         out
@@ -485,6 +486,7 @@ mod tests {
                 ".{ext}: mid-word marker must stay code"
             );
         }
+
         let tail = "w".repeat(85);
         let measured = format!("value = 1 # a real trailing comment {tail}\n");
         let diags = text_checks(&measured, "sh");
@@ -764,6 +766,7 @@ mod tests {
                 "tex" | "erl" | "m" => "%",
                 _ => ";",
             };
+
             let source = format!("{probe}{}", long_comment(marker));
             assert!(
                 text_checks(&source, ext).is_empty(),
@@ -995,6 +998,7 @@ mod tests {
         for (ext, _) in LEXED_EXTENSIONS {
             assert!(covers(ext), ".{ext} must be covered");
         }
+
         // The lookup binary-searches the table, so rows must stay
         // ASCII-sorted.
         for pair in LEXED_EXTENSIONS.windows(2) {
@@ -1005,6 +1009,7 @@ mod tests {
                 pair[1].0
             );
         }
+
         assert!(covers("JS"), "lookup is case-insensitive");
         assert!(covers("SQL"), "dash-family lookup is case-insensitive");
         for ext in ["rs", "cs", "md", "org", ""] {

@@ -40,6 +40,7 @@ pub fn doc_regions(source: &str, ext: &str) -> Vec<DocRegion> {
             in_region = false;
             continue;
         };
+
         // Indented code: a tab or 4-space lead after the marker. In
         // marker-less files the strip removed all leading whitespace, so
         // the raw indent decides.
@@ -48,6 +49,7 @@ pub fn doc_regions(source: &str, ext: &str) -> Vec<DocRegion> {
         } else {
             text.starts_with('\t') || text.starts_with("    ")
         };
+
         let line = RegionLine {
             number: idx + 1,
             text: text.to_string(),
@@ -65,6 +67,7 @@ pub fn doc_regions(source: &str, ext: &str) -> Vec<DocRegion> {
             in_region = true;
         }
     }
+
     regions
 }
 
@@ -107,11 +110,13 @@ fn strip_comment_prefix<'a>(raw: &'a str, markers: &[&str]) -> Option<(&'a str, 
     if markers.is_empty() {
         return Some((without_indent, raw_indent));
     }
+
     for marker in markers {
         if let Some(after) = without_indent.strip_prefix(marker) {
             let after = after.strip_prefix(' ').unwrap_or(after);
             return Some((after, raw_indent));
         }
     }
+
     None
 }

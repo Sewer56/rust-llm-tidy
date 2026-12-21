@@ -55,6 +55,7 @@ fn run_should_honor_selection_when_directory_contains_only_mod(
     if include == ["MOD005"] {
         assert_eq!(diagnostics.len(), 1);
     }
+
     if let Some(finding) = findings.first() {
         assert_eq!(finding.severity, Severity::Hint);
         assert_eq!(finding.line, 1);
@@ -70,6 +71,7 @@ fn run_should_honor_selection_when_directory_contains_only_mod(
                 .contains("do not overwrite")
         );
     }
+
     assert_eq!(fs::read_to_string(&path).unwrap(), source);
     assert!(!root.path().join("banana.rs").exists());
     assert!(report.files.iter().all(|file| file.changes.is_empty()));

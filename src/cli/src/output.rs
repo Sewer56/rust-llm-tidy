@@ -75,6 +75,7 @@ pub(crate) fn emit_report(report: &RunReport, json: bool) -> anyhow::Result<()> 
                 writeln!(stderr, "error processing {}: {error}", file.path.display())?;
             }
         }
+
         emit_json(report)?;
     } else {
         let styled = stderr.is_terminal()
@@ -92,6 +93,7 @@ pub(crate) fn emit_report(report: &RunReport, json: bool) -> anyhow::Result<()> 
         } else {
             "failed"
         };
+
         writeln!(
             stderr,
             "post_process `{}` {action} on {}: {}",
@@ -100,6 +102,7 @@ pub(crate) fn emit_report(report: &RunReport, json: bool) -> anyhow::Result<()> 
             failure.message
         )?;
     }
+
     Ok(())
 }
 
@@ -185,6 +188,7 @@ fn write_text(output: &mut impl Write, report: &RunReport, width: Option<usize>)
             writeln!(output, "{}", location.apply(line))?;
         }
     }
+
     Ok(())
 }
 

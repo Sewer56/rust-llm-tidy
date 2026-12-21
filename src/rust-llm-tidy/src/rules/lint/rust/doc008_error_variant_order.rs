@@ -49,9 +49,11 @@ pub(super) fn check(item: &SourceItem, enums: &[DeclaredEnum<'_>]) -> Vec<Diagno
     let Some(error_enum) = item.result_error_type() else {
         return Vec::new();
     };
+
     let Ok(idx) = enums.binary_search_by(|e| e.name.cmp(error_enum)) else {
         return Vec::new();
     };
+
     let declared = &enums[idx].variants;
 
     let Some(start) = find_errors_section(item.doc_comments()) else {
@@ -167,12 +169,14 @@ fn link_variant<'a>(inner: &'a str, enum_name: &str, declared: &[&str]) -> Optio
     let mut segments = inner.rsplit("::");
     let variant = segments.next()?;
     let linked_enum = segments.next()?;
+
     // Only unqualified and crate-root-qualified links target a same-file
     // enum; other prefixes (`io::Error::V`) are foreign enums.
     let crate_rooted = matches!(
         segments.next(),
         None | Some("crate") | Some("self") | Some("super")
     );
+
     // Unresolved links (undeclared variants) never participate.
     (linked_enum == enum_name && crate_rooted && declared.contains(&variant)).then_some(variant)
 }
@@ -328,6 +332,7 @@ pub fn load() -> Result<(), Wrapper> { Ok(()) }\n";
         let source = documented_fn(
             "/// Fails hard sometimes.\n/// See [Other::Z] for context.\n/// Returns [Error::Denied] then [Error::NotFound].",
         );
+
         // The two participating links are alphabetical -> silent.
         assert!(lint(&source).is_empty());
 

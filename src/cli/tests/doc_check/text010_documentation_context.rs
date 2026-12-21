@@ -99,6 +99,7 @@ fn audit(files: &[(&str, &str)], target: &str, extra_args: &[&str]) -> Vec<serde
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, content).unwrap();
     }
+
     let config = write_config(&dir);
 
     let output = Command::new(binary())
@@ -129,6 +130,7 @@ fn audit(files: &[(&str, &str)], target: &str, extra_args: &[&str]) -> Vec<serde
             "checks-only must not rewrite {target}"
         );
     }
+
     let _ = fs::remove_dir_all(&dir);
 
     records
@@ -140,6 +142,7 @@ fn files_for<'a>(target: &'a str, markers: &'a [(&'a str, &'a str)]) -> Vec<(&'a
     if !files.iter().any(|(relative, _)| *relative == target) {
         files.push((target, BLANK_OPENER));
     }
+
     files
 }
 
@@ -185,6 +188,7 @@ fn relative_selections_should_match_absolute_selections(
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, content).unwrap();
     }
+
     let config = write_config(&dir);
     let absolute = dir.join(cwd).join(target);
 
@@ -207,6 +211,7 @@ fn relative_selections_should_match_absolute_selections(
             "{records:?}"
         );
     }
+
     assert_eq!(
         normalized(&relative_run.0),
         normalized(&absolute_run.0),

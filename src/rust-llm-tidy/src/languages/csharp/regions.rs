@@ -130,11 +130,13 @@ impl Regions {
                     // code across one can change what it applies to.
                     _ => {}
                 }
+
                 // A directive line is consumed whole: its own comments or
                 // strings cannot open a multi-line literal.
                 ids.push(region);
                 continue;
             }
+
             ids.push(region);
             state = lex_line(state, line)?;
         }
@@ -142,6 +144,7 @@ impl Regions {
         if state != LexState::Code || depth != 0 {
             return None;
         }
+
         Some(Self { ids })
     }
 
@@ -206,9 +209,11 @@ fn lex_line(mut state: LexState, line: &str) -> Option<LexState> {
                 interp_hole_step(bytes, i, verbatim, depth)?
             }
         };
+
         state = next;
         i += advanced;
     }
+
     // An unterminated regular string, char literal, or classic
     // interpolated string is invalid source.
     //
@@ -240,8 +245,10 @@ fn code_step(bytes: &[u8], i: usize) -> Option<(LexState, usize)> {
         if interpolated {
             return None;
         }
+
         return Some((LexState::RawString { len }, width));
     }
+
     Some(match bytes[i] {
         // Line comment: the rest of the line is comment text.
         b'/' if bytes.get(i + 1) == Some(&b'/') => (LexState::Code, bytes.len() - i),
@@ -293,6 +300,7 @@ fn quoted_step(bytes: &[u8], i: usize, quote: u8) -> (LexState, usize) {
     } else {
         LexState::Char
     };
+
     if bytes[i] == b'\\' && bytes.get(i + 1).is_some() {
         (literal, 2)
     } else if bytes[i] == quote {
@@ -343,6 +351,7 @@ fn interp_text_step(bytes: &[u8], i: usize, verbatim: bool) -> (LexState, usize)
     } else {
         LexState::InterpString
     };
+
     match bytes[i] {
         b'\\' if !verbatim && bytes.get(i + 1).is_some() => (text, 2),
         b'"' if verbatim && bytes.get(i + 1) == Some(&b'"') => (text, 2),
@@ -382,6 +391,7 @@ fn interp_hole_step(
             } else {
                 LexState::InterpString
             };
+
             Some((literal, 1))
         }
         b'}' => Some((
@@ -406,6 +416,7 @@ fn raw_string_open(bytes: &[u8], i: usize) -> Option<(usize, usize, bool)> {
     while j < bytes.len() && (bytes[j] == b'$' || bytes[j] == b'@') && j - i < 3 {
         j += 1;
     }
+
     if j < bytes.len() && bytes[j] == b'"' {
         let run = quote_run_len(bytes, j);
         if run >= 3 {
@@ -413,6 +424,7 @@ fn raw_string_open(bytes: &[u8], i: usize) -> Option<(usize, usize, bool)> {
             return Some((run, j - i + run, interpolated));
         }
     }
+
     None
 }
 

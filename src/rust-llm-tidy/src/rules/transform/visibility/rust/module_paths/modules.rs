@@ -132,10 +132,12 @@ pub fn build_module_tree(root: &Path, files: &[ParsedFile]) -> anyhow::Result<Mo
         if floors.contains_key(&path) {
             continue;
         }
+
         floors.insert(path.clone(), floor.clone());
         let Some(pf) = by_path.get(&path) else {
             continue;
         };
+
         let parent_dir = path.parent().unwrap_or_else(|| Path::new("."));
         let children_dir = mod_children_dir(&path, root);
         for child in resolve_mod_children(
@@ -162,6 +164,7 @@ pub fn build_module_tree(root: &Path, files: &[ParsedFile]) -> anyhow::Result<Mo
             }
         }
     }
+
     Ok(ModuleTree { floors, warnings })
 }
 
@@ -242,6 +245,7 @@ pub fn find_cargo_toml(start: &Path) -> anyhow::Result<PathBuf> {
             return Ok(m);
         }
     }
+
     anyhow::bail!("no Cargo.toml found walking up from {}", start.display())
 }
 
@@ -258,6 +262,7 @@ pub(super) fn mod_children_dir(file: &Path, root: &Path) -> PathBuf {
     if file == root || file.file_name().is_some_and(|n| n == "mod.rs") {
         return dir.to_path_buf();
     }
+
     dir.join(file.file_stem().unwrap_or_default())
 }
 
@@ -305,6 +310,7 @@ pub(super) fn resolve_mod_children(
                     pending_attrs.clear();
                     continue;
                 }
+
                 let vis_text = vis_text_of(visibility_node(item), source);
                 let path_attr = find_path_attr(&pending_attrs, source);
                 let gated = has_cfg_test_attr(&pending_attrs, source);
@@ -313,6 +319,7 @@ pub(super) fn resolve_mod_children(
                     .and_then(|n| n.utf8_text(source.as_bytes()).ok())
                     .map(str::to_string);
                 let name_str = name.as_deref().unwrap_or("");
+
                 // A `#[path]` override was used: a missing target already
                 // emits the dedicated "target not found" warning below.
                 //
@@ -324,6 +331,7 @@ pub(super) fn resolve_mod_children(
                     Some(p) => {
                         path_attr_used = true;
                         let candidate = path_dir.join(&p);
+
                         // Canonicalize the candidate for lookup against the known set.
                         let cand_canon = fs::canonicalize(&candidate).unwrap_or(candidate.clone());
                         if known_files.contains(&cand_canon)
@@ -342,6 +350,7 @@ pub(super) fn resolve_mod_children(
                     }
                     None => resolve_mod_file(children_dir, name_str, known_files, warnings, parent),
                 };
+
                 match resolved {
                     Some(p) => out.push(ModChild::File {
                         path: p,
@@ -358,11 +367,13 @@ pub(super) fn resolve_mod_children(
                     )),
                     None => {} // `#[path]` target warning already emitted
                 }
+
                 pending_attrs.clear();
             }
             _ => pending_attrs.clear(),
         }
     }
+
     out
 }
 
@@ -436,23 +447,29 @@ fn find_path_attr(attrs: &[Node], source: &str) -> Option<String> {
         let Some(first) = attr.named_child(0) else {
             continue;
         };
+
         if first.kind() != "identifier" {
             continue;
         }
+
         if first.utf8_text(source.as_bytes()).ok() != Some("path") {
             continue;
         }
+
         let Some(val) = attr.child_by_field_name("value") else {
             continue;
         };
+
         let Some(content) = child_of_kind(val, "string_content") else {
             continue;
         };
+
         return content
             .utf8_text(source.as_bytes())
             .ok()
             .map(str::to_string);
     }
+
     None
 }
 
@@ -464,6 +481,7 @@ fn has_cfg_test_attr(attrs: &[Node], source: &str) -> bool {
         let Some(attr) = child_of_kind(*a, "attribute") else {
             return false;
         };
+
         attr.utf8_text(source.as_bytes())
             .is_ok_and(|t| t.trim() == "cfg(test)")
     })
@@ -484,10 +502,12 @@ fn resolve_mod_file(
     if known_files.contains(&file) || file.is_file() {
         return Some(file);
     }
+
     let modrs = dir.join(name).join("mod.rs");
     if known_files.contains(&modrs) || modrs.is_file() {
         return Some(modrs);
     }
+
     None
 }
 
@@ -523,6 +543,7 @@ mod tests {
             (src("src/foo.rs"), "pub fn f() {}\n".into()),
         ]);
         let tree = build_module_tree(&src("src/lib.rs"), &files).unwrap();
+
         // foo.rs is in the tree; lib.rs is the root (floor None).
         assert!(tree.contains(&src("src/foo.rs")));
         assert_eq!(
@@ -670,6 +691,7 @@ mod tests {
                 .any(|s| s.contains("#[path") && s.contains("not found")),
             "missing #[path] warning: {w:?}"
         );
+
         // The generic "resolves to no" warning must only fire for the plain
         // `mod missing;` declaration, not the `#[path]`-gated `mod gone;`.
         assert_eq!(
@@ -757,8 +779,10 @@ mod tests {
             core::sync::atomic::AtomicU64::new(0).load(core::sync::atomic::Ordering::Relaxed),
         ));
         let _ = std::fs::write(&tmp, "pub fn f() {}\n");
+
         // Walk up from temp dir is unlikely to hit a Cargo.toml belonging to us.
         let res = discover_crate_root(&tmp);
+
         // Not asserting Err strictly (a Cargo.toml may exist far up); assert it
         // never panics and returns a Result.
         let _ = res;

@@ -48,6 +48,7 @@ impl CanThrowIndex {
             if parsed.syntax_tree().root_node().has_error() {
                 continue;
             }
+
             let mut declarations = Vec::with_capacity(parsed.items.len());
             collect_children(
                 parsed.syntax_tree().root_node(),
@@ -77,6 +78,7 @@ impl CanThrowIndex {
         {
             return Cow::Borrowed(self);
         }
+
         let mut declarations = Vec::with_capacity(parsed.items.len());
         collect_children(
             parsed.syntax_tree().root_node(),
@@ -114,9 +116,11 @@ impl CanThrowIndex {
                 merged.members.insert(key, target);
             }
         }
+
         for (position, callers) in local.callers.into_iter().enumerate() {
             merged.callers[offset + position].extend(callers.into_iter().map(|i| offset + i));
         }
+
         for (position, calls) in local.qualified_calls.into_iter().enumerate() {
             merged.qualified_calls[offset + position] = calls;
         }
@@ -165,11 +169,13 @@ impl CanThrowIndex {
             } else {
                 index.can_throw.len()
             };
+
             if position == index.can_throw.len() {
                 index.can_throw.push(false);
                 index.callers.push(Vec::new());
                 index.qualified_calls.push(Vec::new());
             }
+
             index.declarations.push(position);
             if THROWING.contains(&decl.kind)
                 && let Some(name) = decl.name.as_deref()
@@ -187,11 +193,13 @@ impl CanThrowIndex {
                 }
             }
         }
+
         if let Some(first) = declarations.first() {
             let mut root = first.node;
             while let Some(parent) = root.parent() {
                 root = parent;
             }
+
             let values = receiver_value_names(root, first.source);
             let mut cursor = first.node.walk();
             for (ordinal, decl) in declarations.iter().enumerate() {
@@ -271,6 +279,7 @@ impl CanThrowIndex {
                     if let Some(positions) = names.get(name) {
                         self.callers[positions[0]].push(caller);
                     }
+
                     if let Some((owner, member)) = qualified_call_target(
                         target,
                         name,
@@ -293,6 +302,7 @@ impl CanThrowIndex {
                 if cursor.goto_next_sibling() {
                     continue 'walk;
                 }
+
                 if !cursor.goto_parent() || cursor.node() == decl.node {
                     break 'walk;
                 }

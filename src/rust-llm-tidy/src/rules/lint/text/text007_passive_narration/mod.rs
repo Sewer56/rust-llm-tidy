@@ -98,15 +98,18 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
         if line.number != previous_number + 1 || line.in_code_block || line.text.trim().is_empty() {
             code_delimiter = 0;
         }
+
         previous_number = line.number;
 
         if line.in_code_block {
             continue;
         }
+
         let trimmed = line.text.trim();
         if trimmed.is_empty() || trimmed.starts_with('|') || is_link_reference_definition(trimmed) {
             continue;
         }
+
         if let Some(summary) = find_offense(trimmed, &mut code_delimiter) {
             diags.push(diagnostic(line, summary));
         }
@@ -148,9 +151,11 @@ fn find_offense(line: &str, code_delimiter: &mut usize) -> Option<String> {
             participle.to_ascii_lowercase()
         ));
     }
+
     if let Some(marker) = find_narration_marker(line, &words) {
         return Some(format!("{NARRATION_MARKER_SUMMARY}`{marker}`."));
     }
+
     None
 }
 

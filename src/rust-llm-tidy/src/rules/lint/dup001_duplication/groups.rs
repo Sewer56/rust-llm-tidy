@@ -13,6 +13,7 @@ impl Group {
         if self.length <= other.length || self.starts.len() < other.starts.len() {
             return false;
         }
+
         let first = other.starts[0];
         self.starts
             .iter()
@@ -56,6 +57,7 @@ pub(super) fn select_sites(
     if group.starts.len() < minimum {
         return None;
     }
+
     let starts = &group.starts;
     let length = group.length;
     let mut suffix = vec![0; starts.len() + 1];
@@ -74,8 +76,10 @@ pub(super) fn select_sites(
                 prefix_count += 1;
                 prefix_end = start + length;
             }
+
             prefix_index += 1;
         }
+
         let after = starts.partition_point(|&start| start < query + length);
         query_end[query] >= query + length && prefix_count + 1 + suffix[after] >= minimum
     })?;
@@ -88,6 +92,7 @@ pub(super) fn select_sites(
             end = start + length;
         }
     }
+
     sites.push(anchor);
     end = anchor + length;
     for &start in starts {
@@ -96,5 +101,6 @@ pub(super) fn select_sites(
             end = start + length;
         }
     }
+
     Some((anchor, sites))
 }

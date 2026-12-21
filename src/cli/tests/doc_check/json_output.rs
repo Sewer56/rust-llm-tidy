@@ -46,6 +46,7 @@ fn csharp_json_dry_run_records_the_member_reorder() {
             "change records carry no title:\n{stdout}"
         );
     }
+
     assert!(
         array
             .iter()
@@ -389,6 +390,7 @@ fn json_output_records_reorder_changes() {
     let rec = &array[0];
     assert_eq!(rec["severity"], "success");
     assert_eq!(rec["code"], "REORDER");
+
     // Presence and null are separate pins: indexing a missing key also
     // yields null, so `is_null` alone would not catch a dropped field.
     assert!(

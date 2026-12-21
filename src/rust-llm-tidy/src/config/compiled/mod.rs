@@ -212,10 +212,12 @@ impl CompiledConfig {
             Ok(path) => path,
             Err(_) => return FilePolicy::default(),
         };
+
         let relative = match canon.strip_prefix(&self.config_dir) {
             Ok(path) => path.to_string_lossy(),
             Err(_) => return FilePolicy::default(),
         };
+
         let matching_rules = |groups: &[CompiledRuleGroup]| -> HashSet<String> {
             groups
                 .iter()
@@ -223,6 +225,7 @@ impl CompiledConfig {
                 .flat_map(|group| group.rules.iter().cloned())
                 .collect()
         };
+
         let mut policy = FilePolicy {
             skip: self.exclude_files_set.is_match(&*relative),
             ..FilePolicy::default()
@@ -291,6 +294,7 @@ mod tests {
             "exclude_files:\n  - \"**\"\n",
             &[("src/lib.rs", "pub fn example() {}\n")],
         );
+
         // A file that exists but is outside the config dir yields an empty
         // policy via the strip_prefix failure path (canonicalize succeeds).
         let outside_dir = tempfile::tempdir().unwrap();

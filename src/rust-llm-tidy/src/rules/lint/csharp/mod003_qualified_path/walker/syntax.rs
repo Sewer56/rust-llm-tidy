@@ -7,6 +7,7 @@ pub(super) fn contains_conditional(node: Node) -> bool {
     if node.kind().starts_with("preproc_if") {
         return true;
     }
+
     let mut cursor = node.walk();
     node.named_children(&mut cursor).any(contains_conditional)
 }

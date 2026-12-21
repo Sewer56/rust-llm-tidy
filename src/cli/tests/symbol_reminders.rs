@@ -227,6 +227,7 @@ fn symbol_reminders_should_render_documented_messages_in_all_lines_audit(
             "    array_kind: {kind}\n    no_initializer: true\n"
         ));
     }
+
     fs::write(directory.path().join("config.yml"), config).unwrap();
     fs::write(directory.path().join(filename), source).unwrap();
 

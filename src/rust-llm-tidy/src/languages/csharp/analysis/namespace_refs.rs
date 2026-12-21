@@ -87,6 +87,7 @@ impl NamespaceRefIndex {
             if parsed.syntax_tree().root_node().has_error() {
                 continue;
             }
+
             let source = parsed.source.as_str();
             let root = parsed.syntax_tree().root_node();
             let mut namespaces = Vec::new();
@@ -105,6 +106,7 @@ impl NamespaceRefIndex {
             let root = parsed.syntax_tree().root_node();
             index.walk(root, path, "", first, usings, parsed.source.as_str());
         }
+
         index
     }
 
@@ -144,6 +146,7 @@ impl NamespaceRefIndex {
         namespaces: &mut Vec<String>,
     ) {
         let mut cursor = node.walk();
+
         // A file-scoped namespace covers every following sibling, so
         // later members update `current` instead of recursing.
         let mut current = ns.to_string();
@@ -153,6 +156,7 @@ impl NamespaceRefIndex {
                 && let Some(qualified) = child_namespace(child, &current, bytes)
             {
                 namespaces.push(qualified.clone());
+
                 // Every declared namespace maps, even with no top-level
                 // types of its own.
                 self.types.entry(Box::from(qualified.as_str())).or_default();
@@ -191,6 +195,7 @@ impl NamespaceRefIndex {
     ) {
         let bytes = source.as_bytes();
         let mut cursor = node.walk();
+
         // A file-scoped namespace covers every following sibling.
         let mut current = ns.to_string();
         for child in node.named_children(&mut cursor) {
@@ -198,6 +203,7 @@ impl NamespaceRefIndex {
             if matches!(kind, "comment" | "attribute_list" | "global_attribute") {
                 continue;
             }
+
             if kind == "file_scoped_namespace_declaration"
                 && let Some(qualified) = child_namespace(child, &current, bytes)
             {
@@ -216,11 +222,13 @@ impl NamespaceRefIndex {
                 if GATED_KINDS.contains(&kind) && has_test_marker(child, source) {
                     continue;
                 }
+
                 if is_occurrence_head(child)
                     && let Some(segments) = chain_segments(child, bytes)
                 {
                     self.record_edge(&segments, child, path, &current, usings);
                 }
+
                 self.walk(child, path, &current, first_ns, usings, source);
             }
         }
@@ -240,10 +248,12 @@ impl NamespaceRefIndex {
         if !is_static_using(node) {
             return;
         }
+
         let from = if ns.is_empty() { first_ns } else { ns };
         if from.is_empty() {
             return;
         }
+
         if let Some(segments) = using_target(node, bytes)
             && let Some(target) = self.resolve_qualified(&segments)
             && target.as_ref() != from
@@ -269,6 +279,7 @@ impl NamespaceRefIndex {
         if ns.is_empty() {
             return;
         }
+
         if let Some(target) = self.resolve(segments, ns, usings)
             && target.as_ref() != ns
         {
@@ -291,6 +302,7 @@ impl NamespaceRefIndex {
         {
             return Some(target);
         }
+
         self.resolve_bare(segments[0], enclosing, usings)
     }
 
@@ -303,6 +315,7 @@ impl NamespaceRefIndex {
                 return Some(namespace.into_boxed_str());
             }
         }
+
         None
     }
 
@@ -312,6 +325,7 @@ impl NamespaceRefIndex {
         if self.declares(enclosing, name) {
             return Some(Box::from(enclosing));
         }
+
         usings
             .iter()
             .filter(|ns| self.declares(ns, name))
@@ -390,6 +404,7 @@ fn using_target<'a>(node: Node<'_>, bytes: &'a [u8]) -> Option<Vec<&'a str>> {
         let Some(child) = node.named_child(i) else {
             continue;
         };
+
         if Some(child.id()) == alias_id
             || !matches!(
                 child.kind(),
@@ -398,8 +413,10 @@ fn using_target<'a>(node: Node<'_>, bytes: &'a [u8]) -> Option<Vec<&'a str>> {
         {
             continue;
         }
+
         return chain_segments(child, bytes);
     }
+
     None
 }
 
@@ -431,6 +448,7 @@ fn chain_segments<'a>(node: Node<'_>, bytes: &'a [u8]) -> Option<Vec<&'a str>> {
             _ => return None,
         }
     }
+
     segments.reverse();
     Some(segments)
 }
@@ -454,6 +472,7 @@ fn is_occurrence_head(node: Node<'_>) -> bool {
     let Some(parent) = node.parent() else {
         return false;
     };
+
     let in_chain = matches!(parent.kind(), "qualified_name" | "member_access_expression");
     match node.kind() {
         "qualified_name" | "member_access_expression" => !in_chain,
@@ -533,6 +552,7 @@ mod tests {
         let types = index.declared_types("Lib").map(|names| names.to_vec());
         assert_eq!(types, Some(vec!["Outer".into()]));
         assert_eq!(index.declared_types("Lib.Outer"), None);
+
         // A declared namespace with no top-level types still maps.
         let index = index_from(&[("empty.cs", "namespace Empty\n{\n}\n")]);
         assert_eq!(index.declared_types("Empty"), Some(&[][..]));

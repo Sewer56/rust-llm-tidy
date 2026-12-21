@@ -26,10 +26,12 @@ pub(crate) fn append_block_definitions(
     if !buf.ends_with('\n') {
         buf.push_str(le);
     }
+
     if needs_blank_before_defs(buf, prefix) {
         buf.push_str(blank_line_prefix(prefix));
         buf.push_str(le);
     }
+
     for &(text, url) in defs {
         append_definition(buf, prefix, text, url, le);
     }
@@ -61,9 +63,11 @@ pub(crate) fn append_definitions(buf: &mut String, hoist: &[(&str, &str)], le: &
     if !buf.ends_with('\n') {
         buf.push_str(le);
     }
+
     if needs_blank_before_defs(buf, "") {
         buf.push_str(le);
     }
+
     for &(text, url) in hoist {
         append_definition(buf, "", text, url, le);
     }
@@ -89,6 +93,7 @@ pub(super) fn needs_blank_before_defs(text: &str, prefix: &str) -> bool {
             end -= 1;
         }
     }
+
     let start = memchr::memrchr(b'\n', &bytes[..end]).map_or(0, |nl| nl + 1);
     let last_line = &text[start..end];
     let body = last_line
@@ -203,6 +208,7 @@ pub(crate) fn tally_links<'a>(
         if prev == 0 {
             order.push((link.text, link.url));
         }
+
         counts.insert((link.text, link.url), prev + 1);
     }
 }
@@ -234,6 +240,7 @@ where
             last = link.end;
         }
     }
+
     let mut o = out?;
     o.push_str(&body[last..]);
     o.push_str(term);

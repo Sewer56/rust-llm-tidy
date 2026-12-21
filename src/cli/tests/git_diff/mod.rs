@@ -52,6 +52,7 @@ fn array_reminders_should_respect_code_selection_and_changed_anchor(
             "class C {{ void M() {{\nvar a = new {element}[\n{size}];\nvar b = new List<int>();\n}} }}\n"
         )
     };
+
     fs::write(repo.join("input.CS"), source("int", "3")).unwrap();
     git(repo, &["add", "."]);
     git(repo, &["commit", "--quiet", "-m", "baseline"]);

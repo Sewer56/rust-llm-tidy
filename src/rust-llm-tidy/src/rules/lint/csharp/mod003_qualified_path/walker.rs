@@ -103,6 +103,7 @@ impl<'a> Walker<'a> {
 
         let pushed = if is_scope(node.kind()) {
             self.scopes.push(ScopeFrame::default());
+
             // Declarations and usings are visible throughout their scope.
             for i in 0..node.named_child_count() as u32 {
                 if let Some(child) = node.named_child(i) {
@@ -112,10 +113,12 @@ impl<'a> Walker<'a> {
                     }
                 }
             }
+
             true
         } else {
             false
         };
+
         self.record_bindings(node);
         if is_chain_head(node) {
             self.record_occurrence(node);
@@ -126,6 +129,7 @@ impl<'a> Walker<'a> {
                 self.walk(child);
             }
         }
+
         if pushed && self.scopes.len() > 1 {
             self.scopes.pop();
         }
@@ -145,6 +149,7 @@ impl<'a> Walker<'a> {
             {
                 frame.bindings.push(Binding { name, start: 0 });
             }
+
             frame.imports.extend(imports);
         }
     }
@@ -191,6 +196,7 @@ impl<'a> Walker<'a> {
             "field_declaration" | "event_field_declaration" => declarator_names(self.bytes, node),
             _ => return,
         };
+
         if let Some(frame) = self.scopes.last_mut() {
             frame
                 .bindings
@@ -231,10 +237,12 @@ impl<'a> Walker<'a> {
         let Some(segments) = name_segments(node, self.bytes) else {
             return; // not a plain dotted chain: file-local text cannot decide
         };
+
         let absolute = leftmost_name(node).is_some_and(|n| n.kind() == "alias_qualified_name");
         if segments.len() < 2 {
             return;
         }
+
         if !absolute
             && (!ROOT_SEGMENTS.contains(&segments[0])
                 || self.relative_roots.contains(segments[0])
@@ -271,6 +279,7 @@ impl<'a> Walker<'a> {
             } else {
                 segments.len()
             };
+
             let short = segments[imported_len - 1];
             let shadowed = self
                 .scopes
@@ -333,6 +342,7 @@ impl<'a> Walker<'a> {
         } else {
             tail.split_first()?.0
         };
+
         let shadowed = self
             .scopes
             .iter()
@@ -347,6 +357,7 @@ impl<'a> Walker<'a> {
         if shadowed {
             return None;
         }
+
         let replacement = if !matched.aliased {
             tail.join(".")
         } else if tail.is_empty() {
@@ -354,6 +365,7 @@ impl<'a> Walker<'a> {
         } else {
             format!("{}.{}", matched.short, tail.join("."))
         };
+
         Some(Suggestion {
             short: matched.short,
             replacement,
@@ -390,6 +402,7 @@ impl<'a> Walker<'a> {
                     continue;
                 }
             };
+
             let name = if declarator {
                 declarator_names(self.bytes, parent).into_iter().next()
             } else {
@@ -397,8 +410,10 @@ impl<'a> Walker<'a> {
                     .child_by_field_name("name")
                     .and_then(|n| leaf_text(n, self.bytes))
             };
+
             return (kind, name);
         }
+
         (ItemKind::Other, None)
     }
 }

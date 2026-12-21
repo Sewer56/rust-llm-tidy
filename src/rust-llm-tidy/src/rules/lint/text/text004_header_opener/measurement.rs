@@ -22,6 +22,7 @@ pub(super) fn char_count(para: &Paragraph) -> usize {
         size += usize::from(retained) + line.chars().count();
         retained = true;
     }
+
     size
 }
 
@@ -38,10 +39,12 @@ fn is_link_line(line: &str) -> bool {
         if !line[url.end..].contains('>') {
             return false;
         }
+
         label
     } else {
         prefix
     };
+
     if !prefix.is_empty() && !prefix.ends_with(char::is_whitespace) {
         return false;
     }

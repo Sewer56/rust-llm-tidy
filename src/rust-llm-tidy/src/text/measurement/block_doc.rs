@@ -43,6 +43,7 @@ pub(super) fn measure_region(
             // A block tag starts its own block: the description never
             // joins it, and consecutive tags never join each other.
             flush(pending, doc);
+
             // Drain the exempt prefix in place: the owned buffer moves
             // on to the measured line without a second allocation.
             text.replace_range(..prefix, "");
@@ -72,6 +73,7 @@ fn strip_continuation(mut text: String) -> String {
     if run == 0 {
         return text;
     }
+
     let rest = &text[run..];
     if rest.is_empty() || rest.starts_with(' ') || rest.starts_with('\t') {
         let keep_space = usize::from(rest.starts_with(' '));
@@ -79,6 +81,7 @@ fn strip_continuation(mut text: String) -> String {
     } else {
         text.replace_range(..1, "");
     }
+
     text
 }
 
@@ -99,23 +102,27 @@ fn tag_prefix_len(text: &str) -> usize {
     let Some(after_at) = text.strip_prefix('@') else {
         return 0;
     };
+
     let word_end = after_at
         .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
         .unwrap_or(after_at.len());
     if word_end == 0 {
         return 0;
     }
+
     let word = &after_at[..word_end];
     let mut rest = after_at[word_end..].trim_start();
     if !NAME_TAGS.contains(&word) {
         return text.len() - rest.len();
     }
+
     // JSDoc types: `@param {string} name prose` exempts the brace group.
     if let Some(after_brace) = rest.strip_prefix('{')
         && let Some(close) = after_brace.find('}')
     {
         rest = after_brace[close + 1..].trim_start();
     }
+
     let name_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
     let prose = rest[name_end..].trim_start();
     text.len() - prose.len()

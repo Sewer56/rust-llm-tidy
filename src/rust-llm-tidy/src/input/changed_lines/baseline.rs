@@ -90,8 +90,10 @@ pub(super) fn resolve(root: &Path, baseline: Option<&str>) -> Result<Option<Stri
                 root.display()
             );
         }
+
         return Ok(None);
     }
+
     let head = from_utf8(&head)?.trim();
     let Some(reference) = baseline else {
         return Ok(Some(head.to_owned()));
@@ -155,16 +157,19 @@ pub(super) fn sources(
                     input.display()
                 );
             }
+
             total = total
                 .checked_add(size + oid.len() + 64)
                 .context("baseline size overflow")?;
             if total > MAX_COLLECTION_BYTES {
                 bail!("baseline batch exceeds {MAX_COLLECTION_BYTES} bytes; narrow the input list");
             }
+
             writeln!(requests, "{oid}")?;
             selected.push((input, size));
         }
     }
+
     if selected.is_empty() {
         return Ok(HashMap::new());
     }
@@ -193,12 +198,14 @@ pub(super) fn sources(
                 input.display()
             );
         }
+
         remaining = &remaining[end + 1..];
         let source = remaining.get(..size).context("truncated Git blob")?;
         sources.insert(input.clone(), source.to_vec());
         if remaining.get(size) != Some(&b'\n') {
             bail!("missing Git blob terminator");
         }
+
         remaining = &remaining[size + 1..];
     }
 

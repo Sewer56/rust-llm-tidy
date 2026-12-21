@@ -118,6 +118,7 @@ pub fn run(options: &RunOptions, config: Option<&CompiledConfig>) -> anyhow::Res
     } else {
         &options.paths
     };
+
     let paths = dedup_inputs(paths::resolve_inputs(
         inputs,
         options.git_changed,
@@ -167,6 +168,7 @@ pub fn run(options: &RunOptions, config: Option<&CompiledConfig>) -> anyhow::Res
 
         file
     };
+
     report.files = if parallel {
         paths.par_iter().map(mutate).collect()
     } else {
@@ -201,6 +203,7 @@ pub fn run(options: &RunOptions, config: Option<&CompiledConfig>) -> anyhow::Res
                 csharp_callers.as_ref(),
             );
         };
+
         if parallel {
             report.files.par_iter_mut().for_each(lint);
         } else {
@@ -240,6 +243,7 @@ pub(crate) fn validate_selection(
     for ext in extensions {
         langs::validate_extension(ext)?;
     }
+
     Ok(())
 }
 
@@ -284,6 +288,7 @@ fn dedup_inputs(paths: Vec<PathBuf>) -> Vec<PathBuf> {
             if !by_path.insert(canon) {
                 return false;
             }
+
             #[cfg(unix)]
             use std::os::unix::fs::MetadataExt;
             #[cfg(unix)]
@@ -293,6 +298,7 @@ fn dedup_inputs(paths: Vec<PathBuf>) -> Vec<PathBuf> {
                     Err(_) => true, // unstat-able; path key already accepted it
                 }
             }
+
             #[cfg(not(unix))]
             {
                 true
@@ -319,10 +325,12 @@ fn effective_policy(
         policy.enabled = Some(included.clone());
         policy.disabled.clear();
     }
+
     policy.disabled.extend(disabled.iter().cloned());
     if let Some(enabled) = &mut policy.enabled {
         enabled.retain(|rule| !disabled.contains(rule));
     }
+
     policy
 }
 
@@ -391,6 +399,7 @@ fn run_post_process(steps: &[PostProcessStep], files: &[&Path]) -> Vec<PostProce
                 ),
                 Err(error) => (true, error.to_string()),
             };
+
             failures.push(PostProcessFailure {
                 path: file.to_owned(),
                 command: step.command.clone(),
@@ -625,6 +634,7 @@ mod tests {
         let dir = temp.path();
         fs::write(dir.join("a.rs"), "fn a() {}\n").unwrap();
         fs::write(dir.join("b.rs"), "fn b() {}\n").unwrap();
+
         // Same inode spelled three ways: plain, `./` component, literal
         // duplicate. Only the first spelling must survive, in order.
         let input = vec![
@@ -646,6 +656,7 @@ mod tests {
         let dir = temp.path();
         fs::write(dir.join("a.rs"), "fn a() {}\n").unwrap();
         std::os::unix::fs::symlink(dir.join("a.rs"), dir.join("link.rs")).unwrap();
+
         // Hardlink: distinct resolved path, same (dev, ino) - a symlink-only
         // dedup would miss it.
         fs::hard_link(dir.join("a.rs"), dir.join("hard.rs")).unwrap();

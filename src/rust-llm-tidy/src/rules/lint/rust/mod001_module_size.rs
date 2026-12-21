@@ -90,6 +90,7 @@ pub(crate) fn check_with_options(
     if header > 0 {
         spans.push((0, header_span_end(&parsed.source, header)));
     }
+
     spans.extend(
         parsed
             .items
@@ -97,6 +98,7 @@ pub(crate) fn check_with_options(
             .filter(|item| item.is_test_module())
             .map(|item| (item.start, item.end)),
     );
+
     // File-order items keep the start lines sorted, as the count requires.
     let production_start_lines: Vec<usize> = parsed
         .items
@@ -155,6 +157,7 @@ pub(crate) fn check(
     } else {
         0
     };
+
     let lines = source.lines().count() - header;
     let exclusions = if header > 0 {
         " outside module headers"
@@ -206,11 +209,13 @@ fn with_test_counts(
     } else {
         "excluded"
     };
+
     let files = if include_test_files {
         "checked"
     } else {
         "skipped"
     };
+
     write!(
         finding.message,
         " Inline tests {regions}; test files {files}."
@@ -226,6 +231,7 @@ fn header_span_end(source: &str, header: usize) -> usize {
     for line in source.split('\n').take(header) {
         offset += line.len() + 1;
     }
+
     // `offset` sits one past the newline (or past the source end for a
     // final unterminated line). Back up one byte so the next line stays
     // outside the span.
@@ -265,14 +271,17 @@ fn count_lines_outside_spans(
         if offset == source.len() {
             break;
         }
+
         line_number += 1;
         let line_end = offset + line.len();
+
         // CRLF: the `\r` is line dressing, not span content.
         let line_end_no_cr = if line.ends_with('\r') {
             line_end - 1
         } else {
             line_end
         };
+
         let hosts_production = production_start_lines.binary_search(&line_number).is_ok();
         let span_owns_line = !hosts_production
             && spans
@@ -284,8 +293,10 @@ fn count_lines_outside_spans(
                 crossing_line = Some(line_number);
             }
         }
+
         offset = line_end + 1;
     }
+
     (non_test_lines, crossing_line)
 }
 

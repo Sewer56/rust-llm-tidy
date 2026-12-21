@@ -107,6 +107,7 @@ fn run_should_respect_license_exclusion_when_selecting_files_or_directories(
         )
         .unwrap();
     }
+
     let options = RunOptions {
         paths: if explicit {
             inputs
@@ -121,6 +122,7 @@ fn run_should_respect_license_exclusion_when_selecting_files_or_directories(
     let report = run(&options, compiled.as_ref()).unwrap();
 
     let expected_license_count = if excluded { 0 } else { licenses.len() };
+
     // Only directory scans can pick up the YAML config itself, since
     // `.yml` files are scanned by default.
     let config_count = usize::from(config_yaml.is_some() && !explicit);
@@ -135,6 +137,7 @@ fn run_should_respect_license_exclusion_when_selecting_files_or_directories(
             prose
         );
     }
+
     for name in licenses {
         assert_eq!(
             fs::read_to_string(directory.path().join(name)).unwrap(),
@@ -331,6 +334,7 @@ fn source_should_preserve_configuration_values(
     } else {
         Vec::new()
     };
+
     let source_options = SourceOptions {
         include: include.clone(),
         ..SourceOptions::default()

@@ -13,8 +13,10 @@ pub(super) fn collect(container: Node<'_>, parent: &str, source: &str, out: &mut
             if let Some(name) = node.child_by_field_name("name") {
                 namespace = Some(path(parent, &namespace_name(name, source)));
             }
+
             continue;
         }
+
         if node.kind().starts_with("preproc_") {
             collect(node, parent, source, out);
             continue;
@@ -24,6 +26,7 @@ pub(super) fn collect(container: Node<'_>, parent: &str, source: &str, out: &mut
             collect_fields(node, parent, source, out);
             continue;
         }
+
         if !matches!(
             node.kind(),
             "namespace_declaration"
@@ -42,14 +45,17 @@ pub(super) fn collect(container: Node<'_>, parent: &str, source: &str, out: &mut
         ) {
             continue;
         }
+
         let Some(name) = node.child_by_field_name("name") else {
             continue;
         };
+
         let qualified = if node.kind() == "namespace_declaration" {
             path(parent, &namespace_name(name, source))
         } else {
             path(parent, &source[name.byte_range()])
         };
+
         if let Some(body) = node.child_by_field_name("body")
             && matches!(
                 body.kind(),
@@ -58,6 +64,7 @@ pub(super) fn collect(container: Node<'_>, parent: &str, source: &str, out: &mut
         {
             collect(body, &qualified, source, out);
         }
+
         out.push(declaration(node, name, qualified, source));
     }
 }

@@ -81,6 +81,7 @@ pub(crate) fn realign_table(lines: &[&str]) -> Option<Vec<String>> {
     if lines.len() < 2 {
         return None;
     }
+
     // Every line of a table must carry a pipe.
     if !lines.iter().all(|l| l.contains('|')) {
         return None;
@@ -90,6 +91,7 @@ pub(crate) fn realign_table(lines: &[&str]) -> Option<Vec<String>> {
     if header.is_empty() {
         return None;
     }
+
     let ncols = header.len();
     let alignments = parse_delimiter_row(lines[1], ncols)?;
 
@@ -101,10 +103,12 @@ pub(crate) fn realign_table(lines: &[&str]) -> Option<Vec<String>> {
         row_buf.clear();
         split_cells_into(raw, &mut row_buf);
         drop_border_empties(&mut row_buf);
+
         // Normalize to exactly `ncols` cells.
         while row_buf.len() < ncols {
             row_buf.push("");
         }
+
         row_buf.truncate(ncols);
         body.extend_from_slice(&row_buf);
     }
@@ -127,6 +131,7 @@ pub(crate) fn realign_table(lines: &[&str]) -> Option<Vec<String>> {
     if buf != lines[0] {
         return Some(emit_all(&header, &body, ncols, &widths, &alignments));
     }
+
     buf.clear();
 
     // Did delimiter match?
@@ -154,6 +159,7 @@ fn parse_delimiter_row(line: &str, ncols: usize) -> Option<Vec<Alignment>> {
     if cells.len() != ncols {
         return None;
     }
+
     cells.iter().map(|c| parse_delimiter(c)).collect()
 }
 
@@ -209,13 +215,16 @@ fn split_cells_into<'a>(line: &'a str, out: &mut Vec<&'a str>) {
             i += 2;
             continue;
         }
+
         if b == b'|' {
             // SAFETY: `i` sits on an ASCII `|`, which is always a char boundary.
             out.push(line[start..i].trim());
             start = i + 1;
         }
+
         i += 1;
     }
+
     out.push(line[start..].trim());
 }
 
@@ -241,6 +250,7 @@ fn drop_border_empties(cells: &mut Vec<&str>) {
     if cells.first().is_some_and(|c| c.is_empty()) {
         cells.remove(0);
     }
+
     if cells.last().is_some_and(|c| c.is_empty()) {
         cells.pop();
     }
@@ -267,6 +277,7 @@ fn compute_widths(header: &[&str], body: &[&str], ncols: usize) -> Vec<usize> {
             widths[col_index] = widths[col_index].max(char_width(cell));
         }
     }
+
     widths
 }
 
@@ -296,6 +307,7 @@ fn emit_all(
         build_row_into(row, widths, alignments, &mut s);
         out.push(s);
     }
+
     out
 }
 
@@ -308,6 +320,7 @@ fn build_row_into(cells: &[&str], widths: &[usize], alignments: &[Alignment], ou
         write_padded(cell, w, a, out);
         sep = " | ";
     }
+
     out.push_str(" |");
 }
 
@@ -320,6 +333,7 @@ fn build_delimiter_into(widths: &[usize], alignments: &[Alignment], out: &mut St
         write_delimiter_cell(w, a, out);
         sep = " | ";
     }
+
     out.push_str(" |");
 }
 
@@ -335,9 +349,11 @@ fn parse_delimiter(cell: &str) -> Option<Alignment> {
         Some(c) => (c, true),
         None => (rest, false),
     };
+
     if core.is_empty() || !core.bytes().all(|b| b == b'-') {
         return None;
     }
+
     Some(match (has_leading, has_trailing) {
         (true, true) => Alignment::Center,
         (true, false) => Alignment::Left,
@@ -363,6 +379,7 @@ fn write_padded(cell: &str, width: usize, alignment: Alignment, out: &mut String
         out.push_str(cell);
         return;
     }
+
     let pad = width - len;
     match alignment {
         Alignment::Right => {
@@ -406,17 +423,21 @@ fn write_delimiter_cell(width: usize, alignment: Alignment, out: &mut String) {
         Alignment::Center => (true, true),
         Alignment::Right => (false, true),
     };
+
     let mut dashes = width;
     if leading {
         dashes = dashes.saturating_sub(1);
     }
+
     if trailing {
         dashes = dashes.saturating_sub(1);
     }
+
     let dashes = dashes.max(1);
     if leading {
         out.push(':');
     }
+
     out.extend(repeat_n('-', dashes));
     if trailing {
         out.push(':');
@@ -506,6 +527,7 @@ mod tests {
     fn ragged_rows_normalized() {
         let lines = ["| a | b |", "| --- | --- |", "| c | d | e |", "| f |"];
         let out = realign_table(&lines).expect("is a table");
+
         // header has 2 cols; row 3 drops excess, row 4 pads with empty.
         assert_eq!(out.len(), 4);
         assert_eq!(out[2], "| c | d |");
@@ -529,6 +551,7 @@ mod tests {
         assert_eq!(split_cells("|a|b|"), ["a", "b"]);
         assert_eq!(split_cells("  |  a  |  "), ["a"]);
         assert_eq!(split_cells("no pipes"), ["no pipes"]);
+
         // escaped pipe stays in the cell
         assert_eq!(split_cells(r"| a\|b | c |"), ["a\\|b", "c"]);
     }
@@ -557,6 +580,7 @@ mod tests {
     #[test]
     fn char_width_ascii_fast_path() {
         assert_eq!(char_width("abc"), 3);
+
         // non-ASCII: 'é' is two bytes, one char.
         assert_eq!(char_width("aé"), 2);
     }

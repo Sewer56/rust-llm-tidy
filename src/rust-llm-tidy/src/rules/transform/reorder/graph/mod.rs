@@ -96,6 +96,7 @@ pub fn compute_member_order(
                 _ => out.extend_from_slice(group),
             }
         }
+
         run_start = run_end;
     }
 
@@ -185,6 +186,7 @@ pub fn compute_order(
         while run_end < n && parsed.items[run_end].region() == region {
             run_end += 1;
         }
+
         order_region(
             parsed,
             profile,
@@ -290,6 +292,7 @@ fn emit_macro_definitions(
     for &def_idx in &def_order {
         out.push(def_idx);
         let def_name = parsed.items[def_idx].name().unwrap_or("");
+
         // `remove` (not `get`): duplicate definition names would attach
         // the shared invocations once per definition and repeat indices.
         //
@@ -299,6 +302,7 @@ fn emit_macro_definitions(
             out.extend(invocs);
         }
     }
+
     out.extend(&orphans);
 }
 
@@ -329,6 +333,7 @@ fn emit_impls_after_target_type(parsed: &ParseResult, items: &[usize], out: &mut
                 if placed_inherent.contains(&impl_idx) {
                     continue;
                 }
+
                 if let Some(impl_target) = parsed.items[impl_idx].impl_target_name()
                     && impl_target == type_name
                 {
@@ -348,6 +353,7 @@ fn emit_impls_after_target_type(parsed: &ParseResult, items: &[usize], out: &mut
                 if placed_trait.contains(&impl_idx) {
                     continue;
                 }
+
                 if let Some(impl_target) = parsed.items[impl_idx].impl_target_name()
                     && impl_target == type_name
                 {
@@ -364,6 +370,7 @@ fn emit_impls_after_target_type(parsed: &ParseResult, items: &[usize], out: &mut
             out.push(impl_idx);
         }
     }
+
     for &impl_idx in &trait_impls {
         if !placed_trait.contains(&impl_idx) {
             out.push(impl_idx);
@@ -587,6 +594,7 @@ mod tests {
             TypeMember::new(10, 20, 0, ItemKind::Const, Some("Field".into())),
             TypeMember::new(20, 30, 0, ItemKind::Fn, Some("helper".into())),
         ];
+
         // calls_helper (0) calls helper (2).
         let edges = vec![(0usize, 2usize)];
 
@@ -623,6 +631,7 @@ mod tests {
             TypeMember::new(10, 20, 1, ItemKind::Const, Some("Field".into())),
             TypeMember::new(20, 30, 2, ItemKind::Fn, Some("callee".into())),
         ];
+
         // caller (0) calls callee (2), but they sit in different regions.
         let edges = vec![(0usize, 2usize)];
 

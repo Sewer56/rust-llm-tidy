@@ -89,6 +89,7 @@ pub(crate) fn collect_children<'a>(
         if !child.is_named() || kind == "comment" {
             continue;
         }
+
         if let Some(body) = child
             .child_by_field_name("body")
             .filter(|b| b.kind() == "declaration_list")
@@ -132,6 +133,7 @@ pub(crate) fn exception_tags(docs: &[String]) -> (usize, Vec<String>) {
             crefs.push(value);
         }
     }
+
     (count, crefs)
 }
 
@@ -147,6 +149,7 @@ pub(crate) fn tag_slices<'a>(docs: &'a [String], tag: &str) -> impl Iterator<Ite
         let mut out = Vec::new();
         while let Some(pos) = rest.find(&needle) {
             let after = &rest[pos..];
+
             // The byte after the tag name must end it: whitespace, `>`,
             // or the self-closing `/` of `<param/>`.
             let boundary = after[needle.len()..]
@@ -157,8 +160,10 @@ pub(crate) fn tag_slices<'a>(docs: &'a [String], tag: &str) -> impl Iterator<Ite
                 let end = after.find('>').map_or(rest.len(), |gt| pos + gt);
                 out.push(&rest[pos..end]);
             }
+
             rest = &rest[pos + needle.len()..];
         }
+
         out.into_iter()
     })
 }
@@ -203,6 +208,7 @@ fn collect_declaration<'a>(
             Some("void") | None => ReturnKind::NoValue,
             Some(_) => ReturnKind::Value,
         };
+
         (kind, tag_slices(&docs, "returns").next().is_some())
     });
     declarations.push(Declaration {

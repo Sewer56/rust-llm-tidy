@@ -45,9 +45,11 @@ pub fn binary() -> PathBuf {
                 return candidate;
             }
         }
+
         if !dir.pop() {
             break;
         }
     }
+
     panic!("could not locate the rust-llm-tidy binary next to the test executable");
 }

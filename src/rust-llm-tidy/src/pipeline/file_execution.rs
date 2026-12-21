@@ -37,6 +37,7 @@ pub(super) fn lint(
         Some(SymbolLanguage::Rust) => (None, rust_callers),
         None => (None, None),
     };
+
     let disabled = lint_disabled_set(&policy.enabled, &policy.disabled, context.config);
     match files::check_file(&report.path, ext, &disabled, context, index, callers) {
         Ok((diagnostics, warnings)) => {

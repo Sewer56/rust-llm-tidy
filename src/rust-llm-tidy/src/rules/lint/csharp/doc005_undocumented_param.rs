@@ -12,9 +12,11 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
     let Some((params, tags)) = &decl.param_scan else {
         return Vec::new();
     };
+
     if tags.is_empty() {
         return Vec::new();
     }
+
     let missing: Vec<&str> = params
         .iter()
         .map(String::as_str)

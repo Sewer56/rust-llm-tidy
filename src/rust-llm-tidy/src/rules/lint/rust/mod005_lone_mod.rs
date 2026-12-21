@@ -31,10 +31,12 @@ pub(crate) fn check(path: &Path) -> io::Result<Option<Diagnostic>> {
             &current_dir
         }
     };
+
     let mut entries = fs::read_dir(directory)?;
     let Some(entry) = entries.next().transpose()? else {
         return Ok(None);
     };
+
     if entry.file_name() != OsStr::new(MODULE_ENTRY_FILE_NAME)
         || entries.next().transpose()?.is_some()
         || !entry.file_type()?.is_file()
@@ -51,9 +53,11 @@ pub(crate) fn check(path: &Path) -> io::Result<Option<Diagnostic>> {
             let Some(name) = resolved.file_name() else {
                 return Ok(None);
             };
+
             name
         }
     };
+
     let name = name.to_string_lossy();
 
     Ok(Some(Diagnostic {

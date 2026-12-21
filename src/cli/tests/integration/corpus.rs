@@ -21,6 +21,7 @@ fn all_after_fixtures_should_be_idempotent_on_rerun() {
         .join("tests")
         .join("fixtures")
         .join("reorder");
+
     // Each language directory under the fixture root holds its own
     // `<name>_after.<ext>` fixture pairs.
     let mut after_files: Vec<PathBuf> = Vec::new();
@@ -37,6 +38,7 @@ fn all_after_fixtures_should_be_idempotent_on_rerun() {
             }
         }
     }
+
     after_files.sort();
 
     assert!(!after_files.is_empty(), "no _after fixtures found");
@@ -107,6 +109,7 @@ fn repo_corpus_dry_run_emits_zero_change_records() {
         .join("..")
         .canonicalize()
         .expect("repo root must resolve");
+
     // Guard against a vacuous pass: only this repository's root holds both
     // the workspace manifest and the tidy config, so the walk below covers
     // real files.

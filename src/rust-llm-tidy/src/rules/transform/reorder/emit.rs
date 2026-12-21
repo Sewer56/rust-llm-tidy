@@ -142,9 +142,11 @@ impl Permutation {
                 "invalid protection byte range"
             );
         }
+
         if ranges.is_empty() {
             return Ok(());
         }
+
         ensure!(
             !parsed.syntax_tree().root_node().has_error(),
             "cannot protect a syntax-error tree"
@@ -164,6 +166,7 @@ impl Permutation {
                 .iter()
                 .any(|range| start < range.end && range.start < end)
         };
+
         pin_runs(&mut self.order, |index| {
             let item = &parsed.items[index];
             overlaps(item.start, item.end)
@@ -174,6 +177,7 @@ impl Permutation {
                 overlaps(members[index].start, members[index].end)
             });
         }
+
         self.preserve_spacing = true;
         Ok(())
     }
@@ -234,6 +238,7 @@ pub fn compute_moves(items: &[SourceItem], perm: &Permutation) -> Vec<ReorderMov
         if from <= to {
             continue;
         }
+
         let item = &items[item_idx];
         let before = perm.order.get(to_idx + 1).map(|&next_idx| {
             let next = &items[next_idx];
@@ -250,6 +255,7 @@ pub fn compute_moves(items: &[SourceItem], perm: &Permutation) -> Vec<ReorderMov
             item.start_line(),
         ));
     }
+
     moves
 }
 
@@ -308,6 +314,7 @@ pub fn emit(parsed: &ParseResult, perm: &Permutation) -> Result<String> {
     if perm.preserve_spacing {
         return Ok(emit_protected(parsed, perm));
     }
+
     let source = &parsed.source;
     let le = dominant_line_ending(source);
     let mut output = String::with_capacity(source.len());
@@ -326,6 +333,7 @@ pub fn emit(parsed: &ParseResult, perm: &Permutation) -> Result<String> {
             // Keep the type head/tail fixed and splice verbatim member spans
             // between them. Carried whitespace travels with each member.
             let members = item.members();
+
             // Re-check the member count against the parsed members so a
             // divergent count errors instead of indexing out of bounds.
             //
@@ -344,10 +352,12 @@ pub fn emit(parsed: &ParseResult, perm: &Permutation) -> Result<String> {
                 let member = &members[member_idx];
                 output.push_str(&source[member.start..member.end]);
             }
+
             output.push_str(tail.trim_end());
         } else {
             output.push_str(source[item.start..item.end].trim());
         }
+
         output.push_str(le);
 
         if i + 1 < perm.order.len() {
@@ -390,6 +400,7 @@ fn emit_protected(parsed: &ParseResult, perm: &Permutation) -> String {
                 let member = &members[index];
                 output.push_str(&source[member.start..member.end]);
             }
+
             output.push_str(&source[members[members.len() - 1].end..item.end]);
         } else {
             output.push_str(&source[item.start..item.end]);
@@ -401,6 +412,7 @@ fn emit_protected(parsed: &ParseResult, perm: &Permutation) -> String {
             output.push_str(dominant_line_ending(source));
         }
     }
+
     output.push_str(&source[parsed.trailer_start..]);
     output
 }
@@ -422,6 +434,7 @@ fn pin_runs(order: &mut [usize], pinned: impl Fn(usize) -> bool) {
     for (position, &index) in order.iter().enumerate() {
         rank[index] = position;
     }
+
     for (index, slot) in order.iter_mut().enumerate() {
         *slot = index;
     }
@@ -433,6 +446,7 @@ fn pin_runs(order: &mut [usize], pinned: impl Fn(usize) -> bool) {
             start = index + 1;
         }
     }
+
     order[start..].sort_unstable_by_key(|&item| rank[item]);
 }
 
@@ -589,6 +603,7 @@ mod tests {
             out.matches("\r\n").count(),
             "every newline must be CRLF after reorder: {out:?}"
         );
+
         // Caller (b) before callee (a).
         let b = out.find("fn b").unwrap();
         let a = out.find("fn a").unwrap();
@@ -747,6 +762,7 @@ mod tests {
                 Some("A".into()),
             ),
         ];
+
         // Z (member 0) calls A (member 2).
         let edges = vec![(0usize, 2usize)];
 
@@ -771,6 +787,7 @@ mod tests {
             crate::source::preservation::verify_line_preservation(&source, &output).is_ok(),
             "every non-blank line survives the splice"
         );
+
         // Idempotence: members parsed back from the output (F, Z, A in
         // source order) yield the identity permutation.
         let reordered = vec![members[1].clone(), members[0].clone(), members[2].clone()];

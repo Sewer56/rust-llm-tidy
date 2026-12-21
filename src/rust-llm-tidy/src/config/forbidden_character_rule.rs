@@ -123,6 +123,7 @@ pub(super) fn validate(rules: &[ForbiddenCharacterRule], base_len: usize) -> any
         } else {
             ("extra_forbidden_characters", index - base_len)
         };
+
         if rule.characters.is_empty()
             || rule.title.trim().is_empty()
             || rule.message.trim().is_empty()
@@ -143,5 +144,6 @@ pub(super) fn validate(rules: &[ForbiddenCharacterRule], base_len: usize) -> any
             }
         }
     }
+
     Ok(())
 }

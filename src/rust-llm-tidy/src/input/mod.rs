@@ -152,6 +152,7 @@ fn is_license_document(path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return false;
     };
+
     let conventional = ["LICENSE", "LICENCE", "COPYING"].iter().any(|prefix| {
         name.get(..prefix.len())
             .is_some_and(|start| start.eq_ignore_ascii_case(prefix))

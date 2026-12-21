@@ -46,6 +46,7 @@ pub(crate) fn doc_regions(parsed: &ParseResult) -> Vec<DocRegion> {
             text: text.to_string(),
             indented: false,
         };
+
         // A run continues while comment rows stay on adjacent (or equal)
         // rows; any gap of a non-comment line ends it.
         //
@@ -63,6 +64,7 @@ pub(crate) fn doc_regions(parsed: &ParseResult) -> Vec<DocRegion> {
             });
         }
     }
+
     regions
 }
 
@@ -89,13 +91,16 @@ fn collect_doc_comments(
                 node.end_byte(),
             ));
         }
+
         if cursor.goto_first_child() {
             continue 'walk;
         }
+
         loop {
             if cursor.goto_next_sibling() {
                 continue 'walk;
             }
+
             if !cursor.goto_parent() || cursor.node() == root {
                 return;
             }

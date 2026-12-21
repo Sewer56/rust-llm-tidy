@@ -41,9 +41,11 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
             lines = 0;
             continue;
         }
+
         if lines > LIST_LINE_LIMIT {
             continue;
         }
+
         if lines == 0 {
             first_line = para.first_line;
         }

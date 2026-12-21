@@ -35,14 +35,17 @@ fn include_and_exclude_xor_errors() {
 fn include_whitelist_runs_nothing_for_unmatched_file() {
     let dir = temp_dir();
     fs::create_dir_all(&dir).unwrap();
+
     // Sibling file under `other/` so the include pattern matches at least
     // one file (preserved semantic check); the target `lib.rs` is outside it.
     fs::create_dir_all(dir.join("other")).unwrap();
     fs::write(dir.join("other").join("lib.rs"), "fn matched() {}\n").unwrap();
     let tmp = dir.join("lib.rs");
+
     // Bare `pub` that vis would narrow and lints would flag - neither runs.
     fs::write(&tmp, "pub fn undocumented() {}\n").unwrap();
     let cfg = dir.join(".rust-llm-tidy.yml");
+
     // Whitelist: only run `vis, lints` (ops that would affect a .rs file),
     // and crucially NOT on this path.
     fs::write(

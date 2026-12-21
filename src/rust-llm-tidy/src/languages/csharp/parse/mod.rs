@@ -80,9 +80,11 @@ pub(crate) fn declaration_name(node: tree_sitter::Node<'_>, source: &str) -> Opt
             .find(|child| child.kind() == "variable_declarator")?;
         return declarator.child_by_field_name("name").map(text);
     }
+
     if kind == "operator_declaration" {
         return node.child_by_field_name("operator").map(text);
     }
+
     node.child_by_field_name("name").map(text)
 }
 
@@ -101,6 +103,7 @@ pub(crate) fn declared_return_type<'a>(
     if node.kind() != "method_declaration" {
         return None;
     }
+
     node.child_by_field_name("returns")
         .and_then(|ty| ty.utf8_text(source.as_bytes()).ok())
 }
@@ -144,12 +147,15 @@ pub(crate) fn has_test_marker(node: tree_sitter::Node<'_>, source: &str) -> bool
                 if !attribute.is_named() {
                     return false;
                 }
+
                 let Some(name) = attribute.child_by_field_name("name") else {
                     return false;
                 };
+
                 let Ok(text) = name.utf8_text(source.as_bytes()) else {
                     return false;
                 };
+
                 let bare = text.rsplit('.').next().unwrap_or(text);
                 let bare = bare.strip_suffix("Attribute").unwrap_or(bare);
                 TEST_MARKER_ATTRIBUTES
@@ -195,11 +201,13 @@ pub(crate) fn parameter_names(node: tree_sitter::Node<'_>, source: &str) -> Vec<
     else {
         return params;
     };
+
     let mut cursor = list.walk();
     for child in list.children(&mut cursor) {
         if !child.is_named() || child.kind() != "parameter" {
             continue;
         }
+
         if let Some(name) = child
             .child_by_field_name("name")
             .map(|n| n.utf8_text(source.as_bytes()).unwrap_or("").to_string())
@@ -207,6 +215,7 @@ pub(crate) fn parameter_names(node: tree_sitter::Node<'_>, source: &str) -> Vec<
             params.push(name);
         }
     }
+
     params
 }
 
@@ -258,12 +267,14 @@ pub(crate) fn visibility_of(node: tree_sitter::Node<'_>, source: &str) -> Option
         if !child.is_named() || child.kind() != "modifier" {
             continue;
         }
+
         match child.utf8_text(source.as_bytes()).unwrap_or("") {
             "public" => saw_public = true,
             "internal" | "protected" => saw_non_private = true,
             _ => {}
         }
     }
+
     Some(if saw_public {
         VisibilityTier::Pub
     } else if saw_non_private {
@@ -301,17 +312,20 @@ fn doc_lines(first: Option<tree_sitter::Node<'_>>, source: &str) -> Vec<String> 
         Some(comment) => comment,
         None => return Vec::new(),
     };
+
     let mut docs = Vec::new();
     loop {
         let text = current.utf8_text(source.as_bytes()).unwrap_or("");
         if let Some(rest) = text.strip_prefix("///") {
             docs.push(rest.to_string());
         }
+
         match current.next_named_sibling() {
             Some(next) if next.kind() == "comment" => current = next,
             _ => break,
         }
     }
+
     docs
 }
 
@@ -327,8 +341,10 @@ fn doc_run_node<'t>(node: tree_sitter::Node<'t>, source: &str) -> Option<tree_si
         if !text.starts_with("///") {
             break;
         }
+
         current = comment;
     }
+
     (current != node).then_some(current)
 }
 
@@ -341,6 +357,7 @@ fn adjacent_comment_above<'t>(
     if prev.kind() != "comment" {
         return None;
     }
+
     let gap = &source[prev.end_byte()..node.start_byte()];
     is_adjacent_line(gap).then_some(prev)
 }
@@ -457,6 +474,7 @@ fn is_adjacent_line(gap: &str) -> bool {
     let Some((before, after)) = gap.split_once('\n') else {
         return false;
     };
+
     before.chars().all(|c| c == '\r') && after.chars().all(|c| c == ' ' || c == '\t')
 }
 

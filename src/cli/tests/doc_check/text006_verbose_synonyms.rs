@@ -62,6 +62,7 @@ fn md_should_show_wording_hints_when_text006_is_enabled() {
             "expected {expected:?}, got:\n{stderr}"
         );
     }
+
     assert_eq!(
         stderr.matches("TEXT006").count(),
         hints.len(),

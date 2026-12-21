@@ -30,5 +30,6 @@ fn lint_pass(c: &mut Criterion) {
             });
         });
     }
+
     group.finish();
 }

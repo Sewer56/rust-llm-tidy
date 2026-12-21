@@ -94,6 +94,7 @@ fn fix_links_in_place_preserves_crlf() {
         actual.contains("[A]: http://x\r\n"),
         "hoisted definition must end with CRLF: {actual:?}"
     );
+
     // No bare LF: every `\n` is part of `\r\n`.
     assert_eq!(
         actual.matches('\n').count(),
@@ -181,6 +182,7 @@ fn fix_links_rs_output_is_doc_build_clean() {
         "[package]\nname = \"intradoc_repro\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n",
     )
     .unwrap();
+
     // Embed the fixed (post-op) output so the scratch crate documents the exact
     // bytes the fix produces.
     fs::write(src.join("lib.rs"), INTRA_DOC_REPRO_FIXED).unwrap();

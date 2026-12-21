@@ -34,6 +34,7 @@ fn text007_should_report_eligible_lines_against_git_baseline(
             String::from_utf8_lossy(&output.stderr)
         );
     };
+
     git(&["init", "--quiet"]);
     let file = dir.path().join("notes.md");
     fs::write(
@@ -59,6 +60,7 @@ fn text007_should_report_eligible_lines_against_git_baseline(
     if let Some(yaml) = yaml {
         fs::write(dir.path().join(".rust-llm-tidy.yml"), yaml).unwrap();
     }
+
     fs::write(
         &file,
         "Errors are returned by the scanner.\n\nInput is parsed by the scanner.\n",

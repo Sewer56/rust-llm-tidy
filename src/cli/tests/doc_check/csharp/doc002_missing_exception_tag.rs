@@ -180,6 +180,7 @@ fn csharp_doc002_should_refresh_diagnostic_positions_after_reorder() {
             .filter(|record| record["code"] == "DOC002")
             .collect::<Vec<_>>()
     };
+
     let combined_records = diagnostics(&combined.stdout);
     let fresh_records = diagnostics(&fresh.stdout);
     fs::remove_file(&caller).unwrap();

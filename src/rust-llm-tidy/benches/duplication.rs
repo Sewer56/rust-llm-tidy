@@ -40,6 +40,7 @@ fn main() {
         current.push_str(&block(defaults.min_meaningful_lines));
         fs::write(&path, current).unwrap();
     }
+
     let before = fs::read_to_string(&path).unwrap();
     let options = RunOptions {
         paths: vec![path.clone()],
@@ -89,6 +90,7 @@ fn fixture(workload: &str, lines: usize, config: DuplicationConfig) -> String {
             for index in 0..lines {
                 writeln!(source, "classify_{index}();").unwrap();
             }
+
             if workload == "tiny" {
                 source.push_str(
                     &block(config.min_meaningful_lines).repeat(config.min_occurrences - 1),
@@ -104,12 +106,14 @@ fn fixture(workload: &str, lines: usize, config: DuplicationConfig) -> String {
                     for line in 0..config.min_meaningful_lines {
                         writeln!(source, "classify_{group}_{line}();").unwrap();
                     }
+
                     writeln!(source, "separator_{group}_{site}();").unwrap();
                 }
             }
         }
         _ => panic!("unknown workload: {workload}"),
     }
+
     source
 }
 
@@ -144,5 +148,6 @@ fn block(lines: usize) -> String {
     for index in 0..lines {
         writeln!(source, "step_{index}();").unwrap();
     }
+
     source
 }

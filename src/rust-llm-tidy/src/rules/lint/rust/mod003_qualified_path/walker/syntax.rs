@@ -7,6 +7,7 @@ pub(super) fn contains_conditional(node: Node, bytes: &[u8]) -> bool {
     if is_conditional_attribute(node, bytes) {
         return true;
     }
+
     let mut cursor = node.walk();
     node.named_children(&mut cursor)
         .any(|child| contains_conditional(child, bytes))
@@ -19,14 +20,17 @@ pub(super) fn has_conditional_attribute(node: Node, bytes: &[u8]) -> bool {
         if is_conditional_attribute(attribute, bytes) {
             return true;
         }
+
         if !matches!(
             attribute.kind(),
             "attribute_item" | "line_comment" | "block_comment"
         ) {
             break;
         }
+
         previous = attribute.prev_named_sibling();
     }
+
     false
 }
 
@@ -100,6 +104,7 @@ pub(super) fn scoped_segments<'a>(node: Node, bytes: &'a [u8]) -> Option<Vec<&'a
             },
         }
     }
+
     segments.reverse();
     Some(segments)
 }

@@ -16,6 +16,7 @@ fn all_excludes_reorder_rule() {
     let dir = temp_dir();
     fs::create_dir_all(&dir).unwrap();
     let tmp = dir.join("lib.rs");
+
     // Two top-level fns in non-standard order: callee precedes caller, so a
     // normal run would reorder them. Standard is caller before callee, per
     // the reorder phase.
@@ -38,6 +39,7 @@ fn all_excludes_reorder_rule() {
         "pipeline should succeed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+
     // Default pipeline runs fix/reorder/vis/lints.
     //
     // With `reorder` disabled, the non-standard input order (callee before caller)
@@ -57,6 +59,7 @@ fn check_excludes_doc001_rule() {
     let dir = temp_dir();
     fs::create_dir_all(&dir).unwrap();
     let tmp = dir.join("lib.rs");
+
     // An undocumented pub fn triggers DOC001 + DOC002 (Result with no Errors).
     fs::write(&tmp, "pub fn load() -> Result<(), String> { Ok(()) }\n").unwrap();
     let cfg = dir.join(".rust-llm-tidy.yml");
@@ -76,6 +79,7 @@ fn check_excludes_doc001_rule() {
         !stderr.contains("DOC001"),
         "DOC001 must be suppressed by exclude: {stderr:?}"
     );
+
     // A non-disabled diagnostic (DOC002) must still be reported, proving
     // the filter is selective, not clearing all diagnostics.
     assert!(
@@ -138,6 +142,7 @@ fn exclude_lints_op_suppresses_all_lint_failure() {
     let dir = temp_dir();
     fs::create_dir_all(&dir).unwrap();
     let tmp = dir.join("lib.rs");
+
     // DOC001 + DOC002 would both fire on a normal run.
     fs::write(&tmp, "pub fn load() -> Result<(), String> { Ok(()) }\n").unwrap();
     let cfg = dir.join(".rust-llm-tidy.yml");
@@ -212,6 +217,7 @@ fn fix_excludes_links_rule() {
     let dir = temp_dir();
     fs::create_dir_all(&dir).unwrap();
     let tmp = dir.join("in.md");
+
     // A markdown table with multi-char cells that `fix_tables` would pad-align,
     // plus a repeated inline link that `fix_links` would hoist.
     fs::write(
@@ -247,6 +253,7 @@ fn fix_excludes_links_rule() {
         !stderr.contains("hoist link"),
         "links must NOT be hoisted when `links` is disabled: {stderr:?}"
     );
+
     // Tables are still applied (the `links` disable is selective, not blanket).
     assert!(
         stderr.contains("tables were aligned"),
@@ -288,6 +295,7 @@ fn include_and_exclude_cli_combine_in_whitelist_mode() {
     let dir = temp_dir();
     fs::create_dir(&dir).unwrap();
     let tmp = dir.join("lib.rs");
+
     // vis would narrow `pub fn f`; lints/DOC001 would normally flag it.
     fs::write(&tmp, "pub(crate) mod m {\n    pub fn f() {}\n}\n").unwrap();
     let output = Command::new(binary())
@@ -324,10 +332,12 @@ fn include_flag_overrides_config_mode() {
     let dir = temp_dir();
     fs::create_dir_all(&dir).unwrap();
     let tmp = dir.join("lib.rs");
+
     // Bare pub fn -> vis would narrow; lints would error (DOC001). --include vis
     // must override the default mode so lints does NOT run.
     fs::write(&tmp, "pub(crate) mod m {\n    pub fn f() {}\n}\n").unwrap();
     let cfg = dir.join(".rust-llm-tidy.yml");
+
     // Config is blacklist mode (lints on); --include must override it.
     fs::write(&cfg, "exclude:\n  - rules: [vis]\n").unwrap();
     let output = Command::new(binary())
@@ -377,6 +387,7 @@ fn include_single_lint_code_runs_only_that_code() {
     let dir = temp_dir();
     fs::create_dir(&dir).unwrap();
     let tmp = dir.join("lib.rs");
+
     // Undocumented Result-returning pub fn triggers DOC001 and DOC002.
     fs::write(&tmp, "pub fn load() -> Result<(), String> { Ok(()) }\n").unwrap();
     let output = Command::new(binary())
@@ -398,6 +409,7 @@ fn include_single_lint_code_runs_only_that_code() {
         !stderr.contains("DOC002"),
         "--include DOC001 must not report DOC002: {stderr:?}"
     );
+
     // No fix/reorder/vis in the whitelist -> file untouched.
     let actual = fs::read_to_string(&tmp).unwrap();
     assert_eq!(

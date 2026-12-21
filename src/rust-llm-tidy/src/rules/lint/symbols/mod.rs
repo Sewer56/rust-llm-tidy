@@ -82,6 +82,7 @@ pub(crate) fn check_enabled(
     let Some(language) = SymbolLanguage::for_extension(ext) else {
         return Ok(result);
     };
+
     let applicable: Vec<_> = rules
         .iter()
         .filter(|rule| {
@@ -103,20 +104,24 @@ pub(crate) fn check_enabled(
                         && matches_name(&rule.matcher, &declaration.path)
                 })
             };
+
             let mut lint_mask = 0;
             let mut exclude_edits = false;
             for rule in matching().filter(|rule| rule.action == SymbolAction::Exclude) {
                 lint_mask |= rule.exclude_lints;
                 exclude_edits |= rule.exclude_edits;
             }
+
             if lint_mask != 0 {
                 result
                     .lint_exclusions
                     .push((declaration.bytes.clone(), lint_mask));
             }
+
             if exclude_edits {
                 result.excluded_ranges.push(declaration.bytes);
             }
+
             if let Some(rule) = matching().find(|rule| rule.action == SymbolAction::Hint) {
                 result.hints.push(observation(
                     rule,
@@ -144,8 +149,10 @@ pub(crate) fn check_enabled(
                 if rule.capacity_reminder {
                     hint.diagnostic.item_name = Some(usage.written_name.to_owned());
                 }
+
                 result.hints.push(hint);
             }
+
             if cursor.goto_first_child() {
                 continue;
             }
@@ -157,6 +164,7 @@ pub(crate) fn check_enabled(
             }
         }
     }
+
     Ok(result)
 }
 
@@ -172,6 +180,7 @@ pub(crate) fn excluded_ranges(
     let Some(language) = SymbolLanguage::for_extension(ext) else {
         return Ok(Vec::new());
     };
+
     let exclusions: Vec<_> = rules
         .iter()
         .filter(|rule| {

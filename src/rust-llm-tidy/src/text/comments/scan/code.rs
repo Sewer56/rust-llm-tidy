@@ -39,26 +39,33 @@ impl<'a> Scanner<'a> {
         if let Step::Advanced(0) = step {
             step = self.reject_step(bytes, raw, i)?;
         }
+
         if let Step::Advanced(0) = step {
             step = self.block_open_step(bytes, raw, i)?;
         }
+
         if let Step::Advanced(0) = step {
             step = self.line_comment_step(raw, i, number)?;
         }
+
         if let Step::Advanced(0) = step {
             step = self.yaml_step(bytes, i)?;
         }
+
         if let Step::Advanced(0) = step {
             step = self.literal_open_step(bytes, raw, i)?;
         }
+
         if let Step::Advanced(0) = step {
             // Slash literals are not modeled. Strict span consumers must not
             // mistake their contents for comments, even at the cost of skips.
             if self.comment_spans.is_some() && bytes[i] == b'/' {
                 return None;
             }
+
             return code_step(bytes, i, self.lex, &mut self.heredocs).map(Step::Advanced);
         }
+
         Some(step)
     }
 
@@ -68,14 +75,17 @@ impl<'a> Scanner<'a> {
         if self.lex.syntax != Syntax::PowerShell {
             return Some(Step::Advanced(0));
         }
+
         // PowerShell escapes apply before comment and quote openers.
         if bytes[i] == b'`' {
             return Some(Step::Advanced(1 + usize::from(bytes.get(i + 1).is_some())));
         }
+
         // Here-strings need their own terminators; reject rather than guess.
         if bytes[i] == b'@' && matches!(bytes.get(i + 1), Some(b'"' | b'\'')) {
             return None;
         }
+
         Some(Step::Advanced(0))
     }
 
@@ -91,6 +101,7 @@ impl<'a> Scanner<'a> {
         if self.lex.rejects.iter().any(|reject| reject.opens(bytes, i)) {
             return None;
         }
+
         // TeX: an odd-length backslash run before the
         // marker escapes it, so the marker prints
         // literally.
@@ -102,9 +113,11 @@ impl<'a> Scanner<'a> {
             while bytes.get(i + run) == Some(&b'\\') {
                 run += 1;
             }
+
             if bytes.get(i + run) == Some(&self.lex.line.as_bytes()[0]) {
                 return Some(Step::Advanced(if run % 2 == 1 { run + 1 } else { run }));
             }
+
             // Mid-line and no marker: skip straight to
             // the run's last backslash.
             //
@@ -116,6 +129,7 @@ impl<'a> Scanner<'a> {
                 return Some(Step::Advanced(run - 1));
             }
         }
+
         Some(Step::Advanced(0))
     }
 
@@ -134,6 +148,7 @@ impl<'a> Scanner<'a> {
             self.seg_start = i + open.len();
             return Some(Step::Advanced(open.len()));
         }
+
         Some(Step::Advanced(0))
     }
 
@@ -141,6 +156,7 @@ impl<'a> Scanner<'a> {
     /// run, a trailing comment stands as its own region.
     fn line_comment_step(&mut self, raw: &str, i: usize, number: usize) -> Option<Step> {
         let bytes = raw.as_bytes();
+
         // Line comment: consumes the rest of the line.
         //
         // Word-start families (POSIX `#` rules, Ruby after a token)
@@ -156,6 +172,7 @@ impl<'a> Scanner<'a> {
             if let Some(spans) = &mut self.comment_spans {
                 spans.push(self.line_offset + i..self.line_offset + raw.len());
             }
+
             let text = &raw[i + self.lex.line.len()..];
             let text = text.trim_start_matches(self.lex.line.as_bytes()[0] as char);
             let text = text.strip_prefix(' ').unwrap_or(text);
@@ -192,8 +209,10 @@ impl<'a> Scanner<'a> {
                     lines: vec![line],
                 });
             }
+
             return Some(Step::LineDone);
         }
+
         Some(Step::Advanced(0))
     }
 
@@ -202,11 +221,13 @@ impl<'a> Scanner<'a> {
         if self.lex.syntax != Syntax::Yaml {
             return Some(Step::Advanced(0));
         }
+
         match bytes[i] {
             b'[' | b'{' => self.yaml_flow_depth += 1,
             b']' | b'}' => self.yaml_flow_depth = self.yaml_flow_depth.saturating_sub(1),
             _ => {}
         }
+
         match yaml::plain_end(bytes, i, self.yaml_flow_depth > 0) {
             Some(end) => Some(Step::Advanced(end - i)),
             None => Some(Step::Advanced(0)),
@@ -223,11 +244,13 @@ impl<'a> Scanner<'a> {
                 self.state = State::Triple { single: false };
                 return Some(Step::Advanced(3));
             }
+
             if bytes[i..].starts_with(b"'''") {
                 self.state = State::Triple { single: true };
                 return Some(Step::Advanced(3));
             }
         }
+
         Some(match bytes[i] {
             b'"' => {
                 self.state = State::Quote {
@@ -285,6 +308,7 @@ fn code_step(
             if lex.line == "//" && bytes[i..].starts_with(b"<<<") {
                 return None;
             }
+
             if lex.heredoc != Heredoc::None && bytes[i..].starts_with(b"<<") {
                 // A bare Ruby `<<word` is the push/shift operator in
                 // operand position and a heredoc opener after `=`:
@@ -297,10 +321,12 @@ fn code_step(
                 if lex.heredoc == Heredoc::Ruby && !marked && ident {
                     return None;
                 }
+
                 if let Some(width) = heredoc_open(bytes, i, lex.heredoc, heredocs) {
                     return Some(width);
                 }
             }
+
             Some(1)
         }
         // Swift raw multi-line strings.

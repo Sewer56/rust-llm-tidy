@@ -115,9 +115,11 @@ pub fn discover_config_path(arg: Option<&Path>, no_config: bool) -> Option<PathB
     if no_config {
         return None;
     }
+
     if let Some(p) = arg {
         return Some(p.to_path_buf());
     }
+
     let cwd = env::current_dir().ok()?;
     let mut dir: &Path = &cwd;
     loop {
@@ -125,10 +127,12 @@ pub fn discover_config_path(arg: Option<&Path>, no_config: bool) -> Option<PathB
         if candidate.is_file() {
             return Some(candidate);
         }
+
         if dir.join(".git").exists() {
             // Reached the repo root without finding a config; stop walking up.
             return None;
         }
+
         dir = dir.parent()?;
     }
 }
@@ -156,6 +160,7 @@ mod tests {
     #[test]
     fn known_rules_lists_every_code_and_op() {
         let rules = known_rules();
+
         // Sample lint codes from every prefix group (DOC, TEXT, TEST, and
         // MOD), plus the six fix/operation names (including lints).
         for code in [
@@ -165,6 +170,7 @@ mod tests {
         ] {
             assert!(rules.contains(&code), "missing lint code {code}");
         }
+
         // DOC007 stays retired; DOC008 is now a live rule name (D1).
         assert!(
             !rules.contains(&"DOC007"),

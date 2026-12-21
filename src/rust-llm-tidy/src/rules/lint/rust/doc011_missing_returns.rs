@@ -35,6 +35,7 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
     if !item.is_fn() || item.visibility() != Some(VisibilityTier::Pub) {
         return Vec::new();
     }
+
     let (severity, message) = match item.return_kind() {
         ReturnKind::Value => (Severity::Warning, VALUE_MESSAGE),
         ReturnKind::Bool => (Severity::Reminder, BOOL_MESSAGE),
@@ -42,6 +43,7 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
             return Vec::new();
         }
     };
+
     if find_returns_section(item.doc_comments()) {
         return Vec::new();
     }

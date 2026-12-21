@@ -26,6 +26,7 @@ fn csharp_doc001_flags_undocumented_non_private_members() {
     ] {
         assert_has_diagnostic(&stderr, "DOC001", Some(name));
     }
+
     for clean in [
         "Hidden",
         "InternalDefault",
@@ -38,6 +39,7 @@ fn csharp_doc001_flags_undocumented_non_private_members() {
             "`{clean}` must not be flagged:\n{stderr}"
         );
     }
+
     assert_eq!(
         stderr.matches("DOC001").count(),
         8,

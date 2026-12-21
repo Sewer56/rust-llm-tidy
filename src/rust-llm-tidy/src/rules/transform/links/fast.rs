@@ -191,6 +191,7 @@ fn plan_doc(input: &str, scan: &mut Scan<'_>) -> DocPlan {
             Some(url) => url,
             None => continue,
         };
+
         plan.capacity -= url.len() + 2;
 
         if candidate.last_block == NO_BLOCK {
@@ -334,6 +335,7 @@ fn scan<'a>(input: &'a str, prefixes: &[&str]) -> Scan<'a> {
 
         if let Some(text) = definition_text(body) {
             let candidate = candidate_for_definition(text, &mut candidates);
+
             // Disqualify labels with existing definitions.
             candidates[candidate].url = None;
         }
@@ -380,6 +382,7 @@ fn candidate_for_definition<'a>(text: &'a str, candidates: &mut Candidates<'a>) 
     {
         return index;
     }
+
     let index = candidates.len();
     candidates.push(Candidate {
         text,
@@ -403,6 +406,7 @@ fn candidate_for_link<'a>(
         // Keep conflicting targets inline.
         return (candidates[index].url == Some(url)).then_some(index);
     }
+
     let index = candidates.len();
     candidates.push(Candidate {
         text,

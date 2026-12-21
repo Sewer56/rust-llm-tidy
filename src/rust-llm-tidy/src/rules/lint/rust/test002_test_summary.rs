@@ -21,9 +21,11 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
     if !item.is_test_fn() {
         return Vec::new();
     }
+
     if item.has_summary_comment() {
         return Vec::new();
     }
+
     let Some(name) = item.name() else {
         return Vec::new();
     };

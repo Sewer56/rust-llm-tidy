@@ -164,8 +164,10 @@ pub fn build_module_paths(root: &Path, files: &[ParsedFile]) -> anyhow::Result<M
     //    chain reaches it.
     let mut paths: AHashMap<PathBuf, Vec<Box<str>>> = AHashMap::new();
     let mut production: AHashSet<PathBuf> = AHashSet::new();
+
     // Final warning count is unknown here; Vec::new() is fine.
     let mut warnings = Vec::new();
+
     // Re-expansions (ungated revisit) already collected this file's
     // warnings on first visit; sink re-run resolver output here so it
     // cannot duplicate.
@@ -178,13 +180,16 @@ pub fn build_module_paths(root: &Path, files: &[ParsedFile]) -> anyhow::Result<M
         if !first_visit && !newly_production {
             continue;
         }
+
         // First recorded path wins; an ungated revisit only re-expands.
         if first_visit {
             paths.insert(path.clone(), segments.clone());
         }
+
         let Some(pf) = by_path.get(&path) else {
             continue;
         };
+
         let parent_dir = path.parent().unwrap_or_else(|| Path::new("."));
         let children_dir = mod_children_dir(&path, root);
         let warning_sink = if first_visit {
@@ -192,6 +197,7 @@ pub fn build_module_paths(root: &Path, files: &[ParsedFile]) -> anyhow::Result<M
         } else {
             &mut discarded_warnings
         };
+
         for child in resolve_mod_children(
             pf.tree.root_node(),
             parent_dir,
@@ -217,6 +223,7 @@ pub fn build_module_paths(root: &Path, files: &[ParsedFile]) -> anyhow::Result<M
             }
         }
     }
+
     Ok(ModulePaths {
         paths,
         production,
@@ -297,6 +304,7 @@ mod tests {
             ),
             (src("src/nested/real.rs"), "pub fn f() {}\n".into()),
         ]);
+
         // The declared name wins even when the file path differs.
         assert_eq!(segs(&files, "src/nested/real.rs"), vec!["foo"]);
     }
@@ -494,6 +502,7 @@ mod tests {
             (src("src/a/b.rs"), "pub fn f() {}\n".into()),
         ]);
         let paths = build_module_paths(&src("src/lib.rs"), &files).unwrap();
+
         // Compare paths, not strings: on Windows the resolver joins children
         // with `\` separators, and `Path` equality ignores that difference.
         let mut got: Vec<(PathBuf, usize)> = paths

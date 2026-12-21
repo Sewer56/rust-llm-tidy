@@ -16,6 +16,7 @@ fn csharp_test001_flags_discouraged_names() {
     for name in ["Test1", "Test_foo", "Case_1", "Test"] {
         assert_has_diagnostic(&stderr, "TEST001", Some(name));
     }
+
     assert!(
         !stderr
             .lines()

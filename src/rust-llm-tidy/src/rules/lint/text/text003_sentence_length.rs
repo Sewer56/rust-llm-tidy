@@ -27,6 +27,7 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
     for para in &doc.paragraphs {
         paragraph_diagnostics(para, &mut diags);
     }
+
     diags
 }
 
@@ -37,14 +38,18 @@ fn paragraph_diagnostics(para: &Paragraph, diags: &mut Vec<Diagnostic>) {
     // `words` is positive.
     let mut sentence_start = 0;
     let mut words = 0;
+
     // Whether the last char ended a word, so the next word char opens a
     // new word: true after whitespace or terminal punctuation.
     let mut at_word_start = true;
+
     // Index of the member line holding the current sentence's first word.
     let mut member = 0;
+
     // Whether the sentence just ended, so adjacent closers like `")` are
     // skipped instead of opening a new word.
     let mut after_terminal = false;
+
     // Code-span state: terminal punctuation inside code spans
     // (`.csproj`, `` `3.5` ``) never ends a sentence.
     //
@@ -61,6 +66,7 @@ fn paragraph_diagnostics(para: &Paragraph, diags: &mut Vec<Diagnostic>) {
                 chars.next();
                 run += 1;
             }
+
             if !in_code_span {
                 in_code_span = true;
                 code_delim = run;
@@ -68,11 +74,14 @@ fn paragraph_diagnostics(para: &Paragraph, diags: &mut Vec<Diagnostic>) {
                 in_code_span = false;
                 code_delim = 0;
             }
+
             continue;
         }
+
         if after_terminal && CLOSERS.contains(&ch) {
             continue;
         }
+
         after_terminal = false;
         match ch {
             '.' | '!' | '?' if !in_code_span => {
@@ -87,12 +96,14 @@ fn paragraph_diagnostics(para: &Paragraph, diags: &mut Vec<Diagnostic>) {
                     if words == 0 {
                         sentence_start = offset;
                     }
+
                     words += 1;
                     at_word_start = false;
                 }
             }
         }
     }
+
     finish_sentence(diags, para, sentence_start, words, &mut member);
 }
 
@@ -108,12 +119,14 @@ fn finish_sentence(
     if words <= SENTENCE_LIMIT {
         return;
     }
+
     // The sentence begins on the last member line starting at or before
     // its first word; sentence starts only move forward through the text.
     while *member + 1 < para.line_starts.len() && para.line_starts[*member + 1].1 <= sentence_start
     {
         *member += 1;
     }
+
     diags.push(sentence_diagnostic(para.line_starts[*member].0, words));
 }
 
@@ -198,6 +211,7 @@ mod tests {
         let span = "`.csproj`";
         let head = words(9);
         let tail = words(SENTENCE_LIMIT - 9);
+
         // `span` counts as one word, so the sentence exceeds the limit.
         let source = format!("/// {head} {span} {tail}.\n");
 

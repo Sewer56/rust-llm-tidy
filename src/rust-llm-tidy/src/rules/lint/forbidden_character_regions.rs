@@ -13,6 +13,7 @@ pub(crate) fn parsed_regions(parsed: &ParseResult, ext: &str) -> (Vec<DocRegion>
     let Some(spans) = comment_spans(source, ext, Some(parsed)) else {
         return (Vec::new(), Vec::new());
     };
+
     let mut docs = match ext.to_ascii_lowercase().as_str() {
         "rs" => lint_rust::text_regions::attribute_regions(parsed),
         "py" | "pyi" => python::text_regions::doc_regions(parsed)
@@ -21,6 +22,7 @@ pub(crate) fn parsed_regions(parsed: &ParseResult, ext: &str) -> (Vec<DocRegion>
             .collect(),
         _ => Vec::new(),
     };
+
     let mut comments = Vec::new();
     let mut previous_end = 0;
     let mut row = 1;
@@ -32,6 +34,7 @@ pub(crate) fn parsed_regions(parsed: &ParseResult, ext: &str) -> (Vec<DocRegion>
         if let Some(newline) = source[previous_end..span.start].rfind('\n') {
             line_start = previous_end + newline + 1;
         }
+
         row += source[previous_end..span.start]
             .bytes()
             .filter(|&b| b == b'\n')
@@ -50,6 +53,7 @@ pub(crate) fn parsed_regions(parsed: &ParseResult, ext: &str) -> (Vec<DocRegion>
         } else {
             Dialect::Markdown
         };
+
         let body = if block {
             let body = raw.strip_prefix("/*").unwrap_or(raw);
             let body = if is_docs { &body[1..] } else { body };
@@ -62,6 +66,7 @@ pub(crate) fn parsed_regions(parsed: &ParseResult, ext: &str) -> (Vec<DocRegion>
                 body
             }
         };
+
         let lines = comment_lines(body, row, block);
 
         let target = if is_docs { &mut docs } else { &mut comments };
@@ -92,6 +97,7 @@ pub(crate) fn parsed_regions(parsed: &ParseResult, ext: &str) -> (Vec<DocRegion>
         if let Some(newline) = raw.rfind('\n') {
             line_start = span.start + newline + 1;
         }
+
         previous_end = span.end;
         previous_line_comment = !block && standalone;
         previous_docs = is_docs;

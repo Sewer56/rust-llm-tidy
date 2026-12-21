@@ -14,6 +14,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
     let Some((tag_count, crefs)) = &decl.exception_scan else {
         return Vec::new();
     };
+
     if *tag_count == 0 || crefs.iter().any(|cref| !cref.trim().is_empty()) {
         return Vec::new();
     }

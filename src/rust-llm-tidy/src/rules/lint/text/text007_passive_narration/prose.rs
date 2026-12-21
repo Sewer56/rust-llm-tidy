@@ -27,18 +27,22 @@ pub(super) fn words<'a>(line: &'a str, code_delimiter: &mut usize) -> Vec<Word<'
             chars.next();
             continue;
         }
+
         if ch == '`' {
             let mut run = 1;
             while chars.next_if(|&(_, next)| next == '`').is_some() {
                 run += 1;
             }
+
             if *code_delimiter == 0 {
                 *code_delimiter = run;
             } else if *code_delimiter == run {
                 *code_delimiter = 0;
             }
+
             continue;
         }
+
         if *code_delimiter != 0 {
             continue;
         }
@@ -62,6 +66,7 @@ pub(super) fn words<'a>(line: &'a str, code_delimiter: &mut usize) -> Vec<Word<'
                     }
                 }
             }
+
             continue;
         }
 
@@ -72,8 +77,10 @@ pub(super) fn words<'a>(line: &'a str, code_delimiter: &mut usize) -> Vec<Word<'
                     break;
                 }
             }
+
             continue;
         }
+
         if line[offset..].starts_with("https://") || line[offset..].starts_with("http://") {
             while chars.next_if(|&(_, next)| !next.is_whitespace()).is_some() {}
             continue;
@@ -86,11 +93,13 @@ pub(super) fn words<'a>(line: &'a str, code_delimiter: &mut usize) -> Vec<Word<'
             {
                 end = next_offset + next.len_utf8();
             }
+
             words.push(Word {
                 text: &line[offset..end],
                 offset,
             });
         }
     }
+
     words
 }

@@ -11,6 +11,7 @@ pub(super) fn declarator_names<'a>(bytes: &'a [u8], node: Node) -> Vec<&'a str> 
         if child.kind() != "variable_declaration" {
             continue;
         }
+
         let mut declarators = child.walk();
         for declarator in child.children(&mut declarators) {
             if declarator.kind() == "variable_declarator"
@@ -22,6 +23,7 @@ pub(super) fn declarator_names<'a>(bytes: &'a [u8], node: Node) -> Vec<&'a str> 
             }
         }
     }
+
     names
 }
 
@@ -64,19 +66,23 @@ pub(super) fn local_bindings<'a>(bytes: &'a [u8], node: Node) -> Vec<(&'a str, u
                 let Some(child) = node.named_child(i) else {
                     continue;
                 };
+
                 if Some(child.id()) == type_id {
                     continue;
                 }
+
                 if child.kind() == "identifier"
                     && let Some(name) = leaf_text(child, bytes)
                 {
                     names.push((name, child.start_byte()));
                 }
+
                 break;
             }
         }
         "variable_declarator" => {
             names.extend(field_name_at(bytes, node, node.start_byte()));
+
             // A deconstruction declaration (`var (a, b) = ...`)
             // binds its pattern names instead of a declarator name.
             for i in 0..node.named_child_count() as u32 {
@@ -116,6 +122,7 @@ pub(super) fn local_bindings<'a>(bytes: &'a [u8], node: Node) -> Vec<(&'a str, u
         }
         _ => {}
     }
+
     names
 }
 
@@ -138,6 +145,7 @@ pub(super) fn name_segments<'a>(node: Node, bytes: &'a [u8]) -> Option<Vec<&'a s
                 if name.kind() != "identifier" {
                     return None;
                 }
+
                 segments.push(leaf_text(name, bytes)?);
                 current = current.child_by_field_name("qualifier")?;
             }
@@ -146,6 +154,7 @@ pub(super) fn name_segments<'a>(node: Node, bytes: &'a [u8]) -> Option<Vec<&'a s
                 if name.kind() != "identifier" {
                     return None;
                 }
+
                 segments.push(leaf_text(name, bytes)?);
                 current = current.child_by_field_name("expression")?;
             }
@@ -153,6 +162,7 @@ pub(super) fn name_segments<'a>(node: Node, bytes: &'a [u8]) -> Option<Vec<&'a s
                 if leaf_text(current.child_by_field_name("alias")?, bytes)? != "global" {
                     return None;
                 }
+
                 current = current.child_by_field_name("name")?;
             }
             "identifier" => {
@@ -162,6 +172,7 @@ pub(super) fn name_segments<'a>(node: Node, bytes: &'a [u8]) -> Option<Vec<&'a s
             _ => return None,
         }
     }
+
     segments.reverse();
     Some(segments)
 }
@@ -193,6 +204,7 @@ fn identifier_children<'a>(bytes: &'a [u8], node: Node) -> Vec<(&'a str, usize)>
             names.push((name, child.start_byte()));
         }
     }
+
     names
 }
 
@@ -209,6 +221,7 @@ fn designation_names<'a>(bytes: &'a [u8], node: Node) -> Vec<&'a str> {
                     names.extend(designation_names(bytes, child));
                 }
             }
+
             names
         }
         "variable_declarator" => node
@@ -233,5 +246,6 @@ fn tuple_pattern_names<'a>(bytes: &'a [u8], node: Node) -> Vec<&'a str> {
             }
         }
     }
+
     names
 }

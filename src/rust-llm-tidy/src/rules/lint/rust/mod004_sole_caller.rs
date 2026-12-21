@@ -99,10 +99,12 @@ pub(crate) fn analyze(index: &RustCrateIndex) -> SoleCallerFindings {
             }
         }
     }
+
     modules.sort_unstable();
     modules.dedup();
 
     let mut by_file: AHashMap<PathBuf, Vec<Diagnostic>> = AHashMap::new();
+
     // Emitted module paths: a module nested inside an emitted subtree is
     // covered by that finding and stays silent. No known emitted-count bound.
     let mut emitted: Vec<&[Box<str>]> = Vec::new();
@@ -110,24 +112,29 @@ pub(crate) fn analyze(index: &RustCrateIndex) -> SoleCallerFindings {
         let Some((caller, first, count)) = sole_caller(module, &segments, edges) else {
             continue;
         };
+
         // Parent-to-child references never flag.
         if caller == &module[..module.len() - 1] {
             continue;
         }
+
         // Mutual sole-caller pairs stay silent.
         if sole_external_referencer_is(caller, module, &segments, edges) {
             continue;
         }
+
         // An emitted ancestor subtree already covers this module.
         if emitted.iter().any(|done| module.starts_with(done)) {
             continue;
         }
+
         emitted.push(module);
         by_file
             .entry(first.from.clone())
             .or_default()
             .push(diagnostic(module, caller, first, count));
     }
+
     SoleCallerFindings::new(by_file)
 }
 
@@ -160,28 +167,35 @@ fn sole_caller<'a>(
         let Some(target) = segments.get(edge.target.as_path()) else {
             continue;
         };
+
         if !target.starts_with(module) {
             continue;
         }
+
         let Some(from) = segments.get(edge.from.as_path()) else {
             continue;
         };
+
         // Internal and self-references from inside the subtree count
         // for no caller.
         if from.starts_with(module) {
             continue;
         }
+
         let unit = &from[..module.len().min(from.len())];
         match caller {
             None => caller = Some(unit),
             Some(seen) if seen != unit => return None, // two caller units
             _ => {}
         }
+
         if first.is_none() {
             first = Some(edge);
         }
+
         count += 1;
     }
+
     Some((caller?, first?, count))
 }
 
@@ -198,15 +212,19 @@ fn sole_external_referencer_is(
         let Some(target) = segments.get(edge.target.as_path()) else {
             continue;
         };
+
         if !target.starts_with(caller) {
             continue;
         }
+
         let Some(from) = segments.get(edge.from.as_path()) else {
             continue;
         };
+
         if from.starts_with(caller) {
             continue;
         }
+
         let unit = &from[..caller.len().min(from.len())];
         match referencer {
             None => referencer = Some(unit),
@@ -214,6 +232,7 @@ fn sole_external_referencer_is(
             _ => {}
         }
     }
+
     let module_unit = &module[..caller.len().min(module.len())];
     referencer == Some(module_unit)
 }

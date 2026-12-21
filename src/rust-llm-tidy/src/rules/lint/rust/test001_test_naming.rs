@@ -24,9 +24,11 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
     if !item.is_test_fn() {
         return Vec::new();
     }
+
     let Some(name) = item.name() else {
         return Vec::new();
     };
+
     if !is_bad_test_name(name) {
         return Vec::new();
     }
@@ -62,6 +64,7 @@ fn is_test_plus_digits(name: &str) -> bool {
     let Some(rest) = name.strip_prefix("test") else {
         return false;
     };
+
     !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit())
 }
 

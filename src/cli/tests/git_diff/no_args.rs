@@ -13,7 +13,9 @@ fn no_args_empty_diff_succeeds() {
         Some(dir) => dir,
         None => return,
     };
+
     let repo = dir.path();
+
     // Delete the only file (deletions are skipped by --diff-filter=ACMR).
     fs::remove_file(repo.join("a.rs")).unwrap();
 
@@ -39,10 +41,13 @@ fn no_args_empty_diff_with_bad_config_errors() {
         Some(dir) => dir,
         None => return,
     };
+
     let repo = dir.path();
+
     // Empty diff: delete the only file (deletions skipped by --diff-filter=ACMR).
     fs::remove_file(repo.join("a.rs")).unwrap();
     let cfg = repo.join(".rust-llm-tidy.yml");
+
     // include + exclude both present -> config-load error.
     fs::write(
         &cfg,
@@ -69,6 +74,7 @@ fn no_args_nested_cwd_ignores_relative_diff_config() {
         Some(dir) => dir,
         None => return,
     };
+
     let repo = dir.path();
     fs::write(repo.join("a.rs"), "fn a() {}\nfn b() { a(); }\n").unwrap();
     git(repo, &["config", "diff.relative", "true"]);
@@ -119,7 +125,9 @@ fn no_args_processes_git_diff() {
         Some(dir) => dir,
         None => return,
     };
+
     let repo = dir.path();
+
     // Stage an unsorted change: callee-first is non-standard.
     fs::write(repo.join(file), "fn a() {}\nfn b() { a(); }\n").unwrap();
     git(repo, &["add", file]);
@@ -149,6 +157,7 @@ fn no_args_selects_newly_allowed_extensions() {
         Some(dir) => dir,
         None => return,
     };
+
     let repo = dir.path();
     let py = repo.join("notes.py");
     let cs = repo.join("Doc.CS");
@@ -174,6 +183,7 @@ fn no_args_selects_newly_allowed_extensions() {
             "{name} must be selected and table-fixed: {stderr}"
         );
     }
+
     assert_eq!(
         stderr.matches("tables were aligned").count(),
         3,
@@ -202,6 +212,7 @@ fn no_args_selects_uppercase_extension_variants() {
         Some(dir) => dir,
         None => return,
     };
+
     let repo = dir.path();
     fs::write(repo.join("lib.RS"), "fn b() { a(); }\nfn a() {}\n").unwrap();
     fs::write(
@@ -211,9 +222,11 @@ fn no_args_selects_uppercase_extension_variants() {
     .unwrap();
     git(repo, &["add", "."]);
     git(repo, &["commit", "--quiet", "-m", "init"]);
+
     // Stage an unsorted change on `.RS` (caller-before-callee is standard).
     fs::write(repo.join("lib.RS"), "fn a() {}\nfn b() { a(); }\n").unwrap();
     git(repo, &["add", "lib.RS"]);
+
     // Stage an unaligned table change on `.MD`.
     fs::write(
         repo.join("README.MD"),
@@ -254,6 +267,7 @@ fn no_args_should_discover_repo_wide_untracked_files_from_any_cwd() {
         Some(dir) => dir,
         None => return,
     };
+
     let repo = dir.path();
     let nested = repo.join("nested");
     let sibling = repo.join("sibling");
@@ -264,6 +278,7 @@ fn no_args_should_discover_repo_wide_untracked_files_from_any_cwd() {
     }
 
     let args = ["--no-config", "--include", "TEST002", "--json"];
+
     // Act
     let root_paths = sorted_paths(&run(repo, &args));
     let nested_paths = sorted_paths(&run(&nested, &args));
@@ -299,6 +314,7 @@ fn no_args_should_discover_untracked_but_not_unchanged_files(
         Some(dir) => dir,
         None => return,
     };
+
     let repo = dir.path();
     if name != "tracked.rs" {
         fs::write(repo.join(name), "#[test]\nfn summarised() {}\n").unwrap();
@@ -326,6 +342,7 @@ fn no_args_should_exclude_ignored_untracked_files(#[case] name: &str, #[case] di
         Some(dir) => dir,
         None => return,
     };
+
     let repo = dir.path();
     fs::write(repo.join(name), "#[test]\nfn summarised() {}\n").unwrap();
 

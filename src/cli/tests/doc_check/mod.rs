@@ -131,6 +131,7 @@ fn check_recursive_directory() {
 
     // Clean file at the root.
     fs::copy(rust_fixture_dir().join("clean.rs"), dir.join("clean.rs")).unwrap();
+
     // Undocumented file in a nested dir.
     fs::write(sub.join("dirty.rs"), "pub fn dirty() {}\n").unwrap();
 

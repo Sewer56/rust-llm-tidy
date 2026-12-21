@@ -70,6 +70,7 @@ impl SoleCallerFindings {
         if let Some(found) = self.by_file.get(path) {
             return found;
         }
+
         let canonical = fs::canonicalize(path).ok();
         canonical
             .as_deref()

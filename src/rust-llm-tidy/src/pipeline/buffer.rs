@@ -204,6 +204,7 @@ pub fn tidy_source<'a>(
     } else {
         Vec::new()
     };
+
     if output.as_ref() == source {
         output = Cow::Borrowed(source);
     }
@@ -288,6 +289,7 @@ pub(super) fn fix_source<'a>(
         }
         None => Cow::Borrowed(source),
     };
+
     (output, changes)
 }
 
@@ -301,11 +303,13 @@ pub(super) fn reorder_source<'a>(
     let Some(backend) = backend_for(ext) else {
         return Ok((Cow::Borrowed(source), Vec::new()));
     };
+
     let parsed = backend.parse(source)?;
     let ranges = lint::symbols::excluded_ranges(&parsed, ext, rules)?;
     let Some(mut permutation) = backend.reorder_permutation(&parsed)? else {
         return Ok((Cow::Borrowed(source), Vec::new()));
     };
+
     permutation.protect(&parsed, &ranges)?;
 
     let output = transform::reorder::emit(&parsed, &permutation)?;
@@ -316,6 +320,7 @@ pub(super) fn reorder_source<'a>(
     } else {
         Cow::Owned(output)
     };
+
     Ok((output, changes))
 }
 
@@ -364,6 +369,7 @@ fn lint_buffer(
         warnings.extend(text.warnings);
         observations.hints.extend(text.hints);
     }
+
     observations.hints.retain(|hint| {
         enabled
             .as_ref()
@@ -444,6 +450,7 @@ fn lint_source(
                 .hints
                 .extend(context.observe(&parsed, ext, &HashSet::new())?.hints);
         }
+
         diagnostics
     } else {
         Vec::new()
@@ -454,6 +461,7 @@ fn lint_source(
         registry::TextLints::Lexicon => diagnostics.extend(comments::text_checks(source, ext)),
         registry::TextLints::Ast | registry::TextLints::None => {}
     }
+
     Ok((diagnostics, observations))
 }
 

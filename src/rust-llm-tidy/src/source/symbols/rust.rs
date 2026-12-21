@@ -15,8 +15,10 @@ pub(super) fn collect(container: Node<'_>, parent: &str, source: &str, out: &mut
                 if let Some(body) = node.child_by_field_name("body") {
                     collect(body, &qualified, source, out);
                 }
+
                 out.push(declaration(node, target, qualified, source));
             }
+
             continue;
         }
 
@@ -43,11 +45,14 @@ pub(super) fn collect(container: Node<'_>, parent: &str, source: &str, out: &mut
             {
                 collect(body, parent, source, out);
             }
+
             continue;
         }
+
         let Some(name) = node.child_by_field_name("name") else {
             continue;
         };
+
         let qualified = path(parent, &source[name.byte_range()]);
         if matches!(
             node.kind(),
@@ -56,6 +61,7 @@ pub(super) fn collect(container: Node<'_>, parent: &str, source: &str, out: &mut
         {
             collect(body, &qualified, source, out);
         }
+
         out.push(declaration(node, name, qualified, source));
     }
 }

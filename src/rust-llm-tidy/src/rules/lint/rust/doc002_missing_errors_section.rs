@@ -21,6 +21,7 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
     if !is_pub_result_fn(item) {
         return Vec::new();
     }
+
     if find_errors_section(item.doc_comments()).is_some() {
         return Vec::new();
     }

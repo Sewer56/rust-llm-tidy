@@ -94,6 +94,7 @@ pub fn collect(paths: &[PathBuf], baseline: Option<&str>) -> Result<ChangedLineC
         if collection.snapshots.contains_key(input) {
             continue;
         }
+
         let parent = input
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
@@ -114,12 +115,14 @@ pub fn collect(paths: &[PathBuf], baseline: Option<&str>) -> Result<ChangedLineC
                         input.display()
                     );
                 }
+
                 collection.warnings.push(format!(
                     "changed-line baseline unavailable in {}; no Git working tree",
                     parent.display()
                 ));
                 None
             };
+
             directories.insert(parent.clone(), root);
         }
 
@@ -145,6 +148,7 @@ pub fn collect(paths: &[PathBuf], baseline: Option<&str>) -> Result<ChangedLineC
             ));
             continue;
         };
+
         let relative: Vec<_> = inputs
             .iter()
             .map(|(_, relative)| relative.clone())
@@ -167,6 +171,7 @@ pub fn collect(paths: &[PathBuf], baseline: Option<&str>) -> Result<ChangedLineC
                 Some(before) => baseline::changed(&root, before, &source)?,
                 None => ChangedLines::all(&source),
             };
+
             collection.snapshots.insert(
                 input,
                 Some(ChangedLineSnapshot {
@@ -189,9 +194,11 @@ fn read_source(path: &Path) -> Result<String> {
             return Err(error).with_context(|| format!("cannot inspect {}", path.display()));
         }
     };
+
     if !metadata.is_file() {
         bail!("snapshot input must be a regular file: {}", path.display());
     }
+
     if metadata.len() > MAX_SOURCE_BYTES as u64 {
         bail!("source {} exceeds {MAX_SOURCE_BYTES} bytes", path.display());
     }

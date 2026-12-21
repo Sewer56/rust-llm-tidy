@@ -16,10 +16,12 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
         if para.size <= PARAGRAPH_LIMIT {
             continue;
         }
+
         let (severity, kind) = match para.kind {
             ParagraphKind::Plain => (Severity::Error, "paragraph"),
             ParagraphKind::Bullet => (Severity::Warning, "bullet"),
         };
+
         diags.push(Diagnostic {
             title: Some("oversized paragraph".into()),
             severity,
@@ -34,6 +36,7 @@ pub(super) fn diagnostics(doc: &Document) -> Vec<Diagnostic> {
             item_name: None,
         });
     }
+
     diags
 }
 
@@ -146,6 +149,7 @@ mod tests {
     fn text_checks_exclude_bullets_from_paragraph_budget() {
         let prose = "sentence ".repeat(20);
         let bullet = "- ".to_string() + &"word ".repeat(20);
+
         // Text alone stays under 240; adding the bullet words would cross it.
         let source = format!("{prose}\n{bullet}\n");
         assert!(prose.trim().len() < 240);
@@ -160,6 +164,7 @@ mod tests {
         let prose = "x".repeat(200);
         let span = format!("`{}`", "y".repeat(60));
         let source = format!("/// {prose} {span}\n");
+
         // Measured 263 chars: the span counts in full.
         let diags = run_text_checks(&source, "rs");
         let found = codes(&diags, CODE_PARAGRAPH_SIZE);

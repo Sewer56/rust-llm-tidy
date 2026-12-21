@@ -104,6 +104,7 @@ fn ast_doc_regions(parsed: &ParseResult) -> Vec<DocRegion> {
     // Each doc node starts at most one region, so this is the exact
     // upper bound.
     let mut regions: Vec<DocRegion> = Vec::with_capacity(docs.len());
+
     // End byte of the previous doc attribute's `attribute_item`, for
     // the run-continuation gap check.
     let mut prev_attr_end: Option<usize> = None;
@@ -137,10 +138,12 @@ fn ast_doc_regions(parsed: &ParseResult) -> Vec<DocRegion> {
                         lines: attribute_lines(content, source),
                     });
                 }
+
                 prev_attr_end = Some(item.end_byte());
             }
         }
     }
+
     regions
 }
 
@@ -157,9 +160,11 @@ fn merge_regions(marker: Vec<DocRegion>, tree: Vec<DocRegion>) -> Vec<DocRegion>
     if tree.is_empty() {
         return marker;
     }
+
     if marker.is_empty() {
         return tree;
     }
+
     let mut merged = Vec::with_capacity(marker.len() + tree.len());
     let mut tree = tree.into_iter().peekable();
     for region in marker {
@@ -169,8 +174,10 @@ fn merge_regions(marker: Vec<DocRegion>, tree: Vec<DocRegion>) -> Vec<DocRegion>
         {
             merged.push(tree.next().expect("peeked region exists"));
         }
+
         merged.push(region);
     }
+
     merged.extend(tree);
     merged
 }
@@ -204,13 +211,16 @@ fn collect_doc_nodes<'a>(root: tree_sitter::Node<'a>, source: &str, out: &mut Ve
             }
             _ => {}
         }
+
         if cursor.goto_first_child() {
             continue 'walk;
         }
+
         loop {
             if cursor.goto_next_sibling() {
                 continue 'walk;
             }
+
             if !cursor.goto_parent() || cursor.node() == root {
                 return;
             }
@@ -301,6 +311,7 @@ fn content_fragments<'a>(
                 return Some(node);
             }
         }
+
         None
     })
 }

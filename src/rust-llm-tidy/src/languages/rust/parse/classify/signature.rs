@@ -22,6 +22,7 @@ pub(super) fn classify_visibility(body: Node<'_>) -> Option<VisibilityTier> {
     let Some(vis) = child_of_kind(body, "visibility_modifier") else {
         return Some(VisibilityTier::Private);
     };
+
     // The modifier has a `pub` named child; any *other* named child
     // (`crate`/`super`/`self`/identifier/scoped_identifier) is a restriction.
     let restricted = named_child_exists(vis, |k| k != "pub");
@@ -41,15 +42,18 @@ pub(super) fn extract_param_names(body: Node, source: &str) -> Vec<String> {
     let Some(params) = body.child_by_field_name("parameters") else {
         return Vec::new();
     };
+
     let count = params.named_child_count() as u32;
     let mut out = Vec::new();
     for i in 0..count {
         let Some(child) = params.named_child(i) else {
             continue;
         };
+
         if child.kind() != "parameter" {
             continue;
         }
+
         if let Some(pat) = child.child_by_field_name("pattern")
             && pat.kind() == "identifier"
             && let Ok(name) = pat.utf8_text(source.as_bytes())
@@ -57,6 +61,7 @@ pub(super) fn extract_param_names(body: Node, source: &str) -> Vec<String> {
             out.push(name.to_string());
         }
     }
+
     out
 }
 
@@ -72,6 +77,7 @@ pub(super) fn find_macro_invocation(node: Node<'_>) -> Option<Node<'_>> {
     if node.kind() == "macro_invocation" {
         return Some(node);
     }
+
     let count = node.named_child_count() as u32;
     (0..count).find_map(|i| {
         let c = node.named_child(i)?;
@@ -121,15 +127,18 @@ pub(super) fn result_error_type(body: Node<'_>, source: &str) -> Option<String> 
     if rt.kind() != "generic_type" {
         return None;
     }
+
     let args = rt.child_by_field_name("type_arguments")?;
     if args.named_child_count() < 2 {
         return None;
     }
+
     let error = args.named_child(1)?;
     let base = type_path_root(error);
     if is_scoped_type(base) && !is_direct_crate_root(base, source) {
         return None;
     }
+
     last_type_segment(error, source).map(str::to_string)
 }
 
@@ -149,6 +158,7 @@ pub(super) fn return_kind(body: Node<'_>, source: &str) -> ReturnKind {
     let Some(rt) = body.child_by_field_name("return_type") else {
         return ReturnKind::NoValue;
     };
+
     match normalized_type_text(rt, source) {
         "()" | "!" => ReturnKind::NoValue,
         "bool" => ReturnKind::Bool,
@@ -173,6 +183,7 @@ pub(super) fn returns_result(body: Node<'_>, source: &str) -> bool {
     let Some(rt) = body.child_by_field_name("return_type") else {
         return false;
     };
+
     last_type_segment(rt, source) == Some("Result")
 }
 
@@ -198,9 +209,11 @@ fn is_direct_crate_root(node: Node<'_>, source: &str) -> bool {
     let Some(path) = path else {
         return false;
     };
+
     if !matches!(path.kind(), "type_identifier" | "identifier") {
         return false;
     }
+
     matches!(
         path.utf8_text(source.as_bytes()).ok(),
         Some("crate") | Some("self") | Some("super")
@@ -256,6 +269,7 @@ fn result_ok_payload_is_unit(rt: Node<'_>, source: &str) -> bool {
     let Some(args) = rt.child_by_field_name("type_arguments") else {
         return is_scoped_type(rt);
     };
+
     args.named_child(0).is_some_and(|arg| {
         arg.kind() == "unit_type" || arg.utf8_text(source.as_bytes()) == Ok("()")
     })

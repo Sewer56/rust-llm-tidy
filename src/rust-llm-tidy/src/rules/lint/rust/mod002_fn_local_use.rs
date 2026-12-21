@@ -48,9 +48,11 @@ fn walk_fn_local_uses<'a>(root: tree_sitter::Node<'a>, source: &'a str, out: &mu
             "use_declaration" if fn_depth > 0 => check_use(node, source, out),
             _ => {}
         }
+
         if cursor.goto_first_child() {
             continue 'walk;
         }
+
         // Leave the current node exactly once: each climb drops the
         // function-depth contribution of the node being left.
         loop {
@@ -58,9 +60,11 @@ fn walk_fn_local_uses<'a>(root: tree_sitter::Node<'a>, source: &'a str, out: &mu
             if leaving.kind() == "function_item" {
                 fn_depth -= 1;
             }
+
             if cursor.goto_next_sibling() {
                 continue 'walk;
             }
+
             if !cursor.goto_parent() || cursor.node() == root {
                 return;
             }
@@ -103,6 +107,7 @@ fn has_cfg_attribute(node: tree_sitter::Node<'_>, source: &str) -> bool {
         if item.kind() != "attribute_item" {
             return false;
         }
+
         let attr = (0..item.named_child_count() as u32)
             .find_map(|i| {
                 let child = item.named_child(i).expect("index below count");
@@ -112,8 +117,10 @@ fn has_cfg_attribute(node: tree_sitter::Node<'_>, source: &str) -> bool {
         if attr_first_segment_is_cfg(attr, source) {
             return true;
         }
+
         prev = item.prev_named_sibling();
     }
+
     false
 }
 
@@ -127,6 +134,7 @@ fn attr_first_segment_is_cfg(attr: tree_sitter::Node<'_>, source: &str) -> bool 
         if !matches!(path.kind(), "identifier" | "scoped_identifier") {
             return false;
         }
+
         let first = path.child_by_field_name("path").unwrap_or(path);
         first.utf8_text(source.as_bytes()).is_ok_and(|t| t == "cfg")
     })

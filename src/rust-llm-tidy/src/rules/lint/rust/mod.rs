@@ -123,6 +123,7 @@ fn run_all(parsed: &ParseResult) -> Vec<Diagnostic> {
     let members = parse::impl_member_items(&parsed.source, parsed.syntax_tree());
     let mut entries: Vec<&SourceItem> = parsed.items.iter().collect();
     entries.extend(members.iter());
+
     // Sort by byte start so diagnostics follow source order; the stable
     // sort keeps the merge deterministic.
     entries.sort_by_key(|item| item.start);
@@ -146,6 +147,7 @@ fn run_all(parsed: &ParseResult) -> Vec<Diagnostic> {
         diags.extend(test001_test_naming::check(item));
         diags.extend(test002_test_summary::check(item));
     }
+
     diags.extend(mod003_qualified_path::check(parsed));
     diags
 }
@@ -176,8 +178,10 @@ fn contains_word(haystack: &str, needle: &str) -> bool {
         if before_ok && after_ok {
             return true;
         }
+
         start = abs + n.len();
     }
+
     false
 }
 

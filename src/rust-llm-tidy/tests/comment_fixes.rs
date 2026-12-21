@@ -156,6 +156,7 @@ fn fixes_should_rewrite_comments_without_changing_adjacent_literals(
         "cs" => ("//", "class C { string Text = @\"\n", "\"; }\n"),
         _ => ("#", "text = \"\"\"\n", "\"\"\"\n"),
     };
+
     let literal = format!("{open}{}{close}", comment(before, &format!("{prefix} ")));
     let source = format!("{literal}{}", comment(before, &format!("{prefix} ")));
     let rewritten = comment(after, &format!("{prefix} "));
@@ -168,6 +169,7 @@ fn fixes_should_rewrite_comments_without_changing_adjacent_literals(
     } else {
         vec![kind]
     };
+
     assert_eq!(
         changes.iter().map(|change| change.kind).collect::<Vec<_>>(),
         expected_kinds
@@ -298,5 +300,6 @@ fn assert_equivalent(
     } else {
         assert!(!buffer.changes.is_empty());
     }
+
     buffer.changes
 }

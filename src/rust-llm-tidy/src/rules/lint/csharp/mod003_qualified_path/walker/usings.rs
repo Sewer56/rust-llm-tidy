@@ -25,6 +25,7 @@ pub(super) fn collect_usings<'a>(bytes: &'a [u8], node: Node) -> Vec<Import<'a>>
         let Some(child) = node.named_child(i) else {
             continue;
         };
+
         if Some(child.id()) == alias_id
             || !matches!(
                 child.kind(),
@@ -33,9 +34,11 @@ pub(super) fn collect_usings<'a>(bytes: &'a [u8], node: Node) -> Vec<Import<'a>>
         {
             continue;
         }
+
         let Some(segments) = name_segments(child, bytes) else {
             break;
         };
+
         let bound = alias.and_then(|alias| leaf_text(alias, bytes));
         let short = bound.unwrap_or_else(|| *segments.last().expect("using path has a name"));
         imports.push(Import {
@@ -46,6 +49,7 @@ pub(super) fn collect_usings<'a>(bytes: &'a [u8], node: Node) -> Vec<Import<'a>>
         });
         break;
     }
+
     imports
 }
 

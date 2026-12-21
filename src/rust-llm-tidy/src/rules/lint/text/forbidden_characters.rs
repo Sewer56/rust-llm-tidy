@@ -61,6 +61,7 @@ pub(crate) fn scoped_diagnostics(
             code = 0;
             destination_depth = 0;
         }
+
         previous_line = line.number;
         if line.in_code_block || is_link_reference_definition(line.text.trim_start()) {
             continue;
@@ -76,11 +77,13 @@ pub(crate) fn scoped_diagnostics(
                 while chars.next_if(|&(_, ch)| ch == '`').is_some() {
                     run += 1;
                 }
+
                 if code == 0 && openers.contains(&(line.number, offset)) {
                     code = run;
                 } else if code == run {
                     code = 0;
                 }
+
                 previous = '`';
                 escaped = false;
                 continue;
@@ -102,6 +105,7 @@ pub(crate) fn scoped_diagnostics(
                         continue;
                     }
                 }
+
                 if destination_depth == 0
                     && !angle
                     && let Some(rule) = lookup.get(&character)
@@ -126,6 +130,7 @@ pub(crate) fn scoped_diagnostics(
             previous = character;
         }
     }
+
     findings
 }
 
@@ -142,6 +147,7 @@ fn matched_openers(doc: &Document) -> HashSet<(usize, usize)> {
         {
             lengths.clear();
         }
+
         next_line = Some(line.number);
         if line.in_code_block {
             continue;
@@ -163,6 +169,7 @@ fn matched_openers(doc: &Document) -> HashSet<(usize, usize)> {
             }
         }
     }
+
     openers
 }
 
@@ -171,9 +178,11 @@ fn is_autolink(rest: &str) -> bool {
     let Some(end) = rest.find(['<', '>']) else {
         return false;
     };
+
     if rest.as_bytes()[end] != b'>' {
         return false;
     }
+
     let target = &rest[..end];
     !target.chars().any(char::is_whitespace)
         && (target.contains("://") || target.starts_with("mailto:") || target.contains('@'))

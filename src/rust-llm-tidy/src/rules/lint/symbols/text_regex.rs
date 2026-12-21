@@ -35,6 +35,7 @@ pub(crate) fn check(
             "text regex rules with comments: exclude or only skipped for .{ext}: comments cannot be reliably identified; use comments: include to search all text"
         ));
     }
+
     let mut starts = vec![0];
     starts.extend(source.match_indices('\n').map(|(offset, _)| offset + 1));
     let mut matches = BTreeMap::new();
@@ -43,6 +44,7 @@ pub(crate) fn check(
         let SymbolMatcher::Regex(regex) = &rule.matcher else {
             unreachable!()
         };
+
         let mut search = |range: Range<usize>| {
             for found in regex.find_iter(&source[range.clone()]) {
                 let start = range.start + found.start();
@@ -69,8 +71,10 @@ pub(crate) fn check(
                         if start < range.start {
                             search(start..range.start);
                         }
+
                         start = range.end;
                     }
+
                     if start < source.len() || comments.is_empty() {
                         search(start..source.len());
                     }
@@ -78,6 +82,7 @@ pub(crate) fn check(
             }
         }
     }
+
     result.hints.extend(matches.into_values());
     result
 }

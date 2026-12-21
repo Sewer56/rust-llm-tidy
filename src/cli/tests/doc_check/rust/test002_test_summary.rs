@@ -82,6 +82,7 @@ fn test002_flags_only_unsummarised_tests() {
             "expected TEST002 on `{name}`:\n{stderr}"
         );
     }
+
     for name in ["doc_comment_summary", "plain_comment_summary", "not_a_test"] {
         assert!(
             !stderr

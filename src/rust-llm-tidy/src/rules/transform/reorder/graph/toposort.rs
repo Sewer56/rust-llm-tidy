@@ -172,6 +172,7 @@ pub(super) fn with_references(
                 Some((group, references)) => references.ranks[group[item]],
                 None => 0,
             };
+
             ready.push(Reverse((priority, name_key(item), item)));
         }
     }
@@ -194,6 +195,7 @@ pub(super) fn with_references(
                     // Finish the current batch before picking up newly ready items.
                     None => priority + 1,
                 };
+
                 ready.push(Reverse((priority, name_key(callee), callee)));
             }
         }
@@ -225,6 +227,7 @@ mod tests {
     #[test]
     fn test_linear_chain() {
         let fns = vec!["a", "b", "c"];
+
         // (a,b)=(0,1), (b,c)=(1,2)
         let edges: Vec<(usize, usize)> = vec![(0, 1), (1, 2)];
 
@@ -237,6 +240,7 @@ mod tests {
     #[test]
     fn test_diamond() {
         let fns = vec!["a", "b", "c", "d"];
+
         // a=0,b=1,c=2,d=3
         let edges: Vec<(usize, usize)> = vec![(0, 1), (0, 2), (1, 3), (2, 3)];
 
@@ -287,6 +291,7 @@ mod tests {
     #[test]
     fn test_mutual_recursion_block() {
         let fns = vec!["a", "b", "c"];
+
         // a=0,b=1,c=2; (a,b)=(0,1), (b,a)=(1,0)
         let edges: Vec<(usize, usize)> = vec![(0, 1), (1, 0)];
 
@@ -352,14 +357,17 @@ mod tests {
     #[test]
     fn test_toposort_alphabetical_cycles() {
         let fns = vec!["z", "a", "m"];
+
         // z=0, a=1, m=2; (z,a)=(0,1), (a,z)=(1,0)
         let edges: Vec<(usize, usize)> = vec![(0, 1), (1, 0)];
 
         let order = toposort(&fns, &edges, TieBreak::Alphabetical);
 
         let names: Vec<&str> = order.iter().map(|&i| fns[i]).collect();
+
         // m has zero in-degree, appears first (alphabetically it's the only one)
         assert_eq!(names[0], "m");
+
         // a and z form a cycle, alphabetical: a before z
         assert_eq!(names[1], "a");
         assert_eq!(names[2], "z");

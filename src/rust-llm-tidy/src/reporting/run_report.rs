@@ -80,6 +80,7 @@ impl RunReport {
         if errors > 0 {
             bail!("found {errors} error(s)");
         }
+
         Ok(())
     }
 }

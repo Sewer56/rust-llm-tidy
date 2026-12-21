@@ -105,6 +105,7 @@ fn parse_tiles_item_spans_back_to_back() {
             "item spans must tile without gaps or overlap"
         );
     }
+
     assert_eq!(
         parsed.trailer_start,
         parsed.items.last().expect("fixture has items").end,

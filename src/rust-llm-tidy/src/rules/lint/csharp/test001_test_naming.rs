@@ -23,6 +23,7 @@ pub(super) fn check(decl: &Declaration<'_>) -> Vec<Diagnostic> {
             "Name the expected behavior. Avoid `Test`, `Test_*`, `Case_*` and names like `Test1`.".to_string(),
         )];
     }
+
     Vec::new()
 }
 
@@ -36,6 +37,7 @@ fn is_bad_test_name(name: &str) -> bool {
     if lower == "test" || lower.starts_with("test_") || lower.starts_with("case_") {
         return true;
     }
+
     lower
         .strip_prefix("test")
         .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()))

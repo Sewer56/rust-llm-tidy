@@ -132,18 +132,22 @@ pub fn fix_tables<'a>(input: &'a str, prefixes: &[&str]) -> Cow<'a, str> {
             if !changed {
                 output.reserve(input.len());
             }
+
             // Flush any unchanged text between the last change and here.
             if line_start > copied_until {
                 output.push_str(&input[copied_until..line_start]);
             }
+
             for (line, term) in realigned.iter().zip(terminators.iter()) {
                 output.push_str(prefix);
                 output.push_str(line);
                 output.push_str(term);
             }
+
             changed = true;
             copied_until = run_end;
         }
+
         pos = run_end;
     }
 
@@ -151,6 +155,7 @@ pub fn fix_tables<'a>(input: &'a str, prefixes: &[&str]) -> Cow<'a, str> {
         if copied_until < input.len() {
             output.push_str(&input[copied_until..]);
         }
+
         output.shrink_to_fit();
         Cow::Owned(output)
     } else {
@@ -166,6 +171,7 @@ pub(crate) fn split_terminator(line: &str) -> (&str, &str) {
     if len == 0 || bytes[len - 1] != b'\n' {
         return (line, "");
     }
+
     if len > 1 && bytes[len - 2] == b'\r' {
         (&line[..len - 2], "\r\n")
     } else {
@@ -196,7 +202,9 @@ pub(crate) fn strip_comment_prefix<'a>(line: &'a str, prefixes: &[&str]) -> (&'a
     while marker < bytes.len() && matches!(bytes[marker], b' ' | b'\t') {
         marker += 1;
     }
+
     let rest = &line[marker..];
+
     // Longest first: the caller orders `prefixes` so a longer marker (e.g.
     // `///`) is tried before a shorter marker it starts with (`//`).
     if let Some(&matched) = prefixes.iter().find(|&&p| rest.starts_with(p)) {
@@ -204,6 +212,7 @@ pub(crate) fn strip_comment_prefix<'a>(line: &'a str, prefixes: &[&str]) -> (&'a
         if line[body..].starts_with(' ') {
             body += 1;
         }
+
         (&line[..body], &line[body..])
     } else {
         ("", line)
@@ -290,6 +299,7 @@ fn gather_run_from<'a>(
         let seg = next_segment(&input[cur..]);
         let (content, term) = split_terminator(seg);
         let (p, b) = strip_comment_prefix(content, prefixes);
+
         // Extend only while the next line keeps the same prefix and is still
         // a pipe row; otherwise the run ends just before it.
         if b.contains('|') && p == prefix {
@@ -300,6 +310,7 @@ fn gather_run_from<'a>(
             break;
         }
     }
+
     (prefix, bodies, terminators, cur)
 }
 
@@ -481,6 +492,7 @@ trailer
         assert!(text.contains("| a  | b |"), "{text}");
         assert!(text.contains("| -- | - |"), "{text}");
         assert!(text.contains("| cc | d |"), "{text}");
+
         // second table was already aligned and is carried through unchanged.
         assert!(text.contains("| x  | y |"), "{text}");
         assert!(text.contains("| zz | w |"), "{text}");
@@ -488,6 +500,7 @@ trailer
             text.contains("intro line") && text.contains("trailer"),
             "{text}"
         );
+
         // idempotent
         let twice = fix_tables(&text, DOC_PREFIXES).into_owned();
         assert_eq!(twice, text, "must be idempotent across mixed runs");

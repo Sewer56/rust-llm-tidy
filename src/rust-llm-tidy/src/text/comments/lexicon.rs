@@ -203,19 +203,23 @@ fn block_scalar(bytes: &[u8], i: usize) -> bool {
     while matches!(bytes.get(j), Some(&b) if b.is_ascii_digit() || matches!(b, b'-' | b'+')) {
         j += 1;
     }
+
     // The header ends at end of line or a trailing `#` comment.
     let mut k = j;
     while matches!(bytes.get(k), Some(b' ') | Some(b'\t')) {
         k += 1;
     }
+
     match bytes.get(k) {
         None | Some(b'#') => {}
         Some(_) => return false,
     }
+
     let mut p = i;
     while p > 0 && matches!(bytes[p - 1], b' ' | b'\t') {
         p -= 1;
     }
+
     p == 0 || p < i || matches!(bytes[p - 1], b':' | b'-')
 }
 
@@ -224,6 +228,7 @@ fn ident_run_end(bytes: &[u8], mut j: usize) -> usize {
     while matches!(bytes.get(j), Some(&b) if ident_byte(b)) {
         j += 1;
     }
+
     j
 }
 
@@ -263,6 +268,7 @@ fn verbatim(bytes: &[u8], i: usize) -> bool {
     if bytes[i] != b'\\' {
         return false;
     }
+
     if bytes[i..].starts_with(b"\\verb") {
         // A letter continues a longer control word (`\verbatiminput`);
         // anything else is `\verb`'s delimiter.
@@ -271,6 +277,7 @@ fn verbatim(bytes: &[u8], i: usize) -> bool {
             Some(&b) => !b.is_ascii_alphabetic(),
         };
     }
+
     [
         "\\begin{verbatim",
         "\\begin{Verbatim",

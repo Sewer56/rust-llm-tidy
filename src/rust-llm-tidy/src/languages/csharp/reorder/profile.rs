@@ -151,6 +151,7 @@ pub(super) fn member_edges(
     let Some(first) = decls.first().copied() else {
         return edges;
     };
+
     // `decls` and `members` align 1:1, so positions translate directly.
     //
     // The parse built both from the same body walk. One cursor is reused
@@ -168,6 +169,7 @@ pub(super) fn member_edges(
             &mut cursor,
         );
     }
+
     edges
 }
 
@@ -199,10 +201,12 @@ fn record_references<'t>(
         if cursor.goto_first_child() {
             continue 'walk;
         }
+
         loop {
             if cursor.goto_next_sibling() {
                 continue 'walk;
             }
+
             if !cursor.goto_parent() || cursor.node() == node {
                 break 'walk;
             }
@@ -223,9 +227,11 @@ fn probe_identifier(
     if node.kind() != "identifier" || is_decl_name_position(node) {
         return;
     }
+
     let Ok(text) = node.utf8_text(source.as_bytes()) else {
         return;
     };
+
     scratch.clear();
     scratch.push_str(text);
     if let Some(&target) = name_to_idx.get(scratch.as_str())
@@ -241,9 +247,11 @@ fn is_decl_name_position(node: tree_sitter::Node<'_>) -> bool {
     let Some(parent) = node.parent() else {
         return false;
     };
+
     let Some(field) = parent_field_name(parent, node) else {
         return false;
     };
+
     DECL_NAME_POSITIONS
         .iter()
         .any(|pos| parent.kind() == pos.parent_kind && field == pos.field)
@@ -259,6 +267,7 @@ fn parent_field_name<'a>(
             return parent.field_name_for_child(i);
         }
     }
+
     None
 }
 
@@ -310,6 +319,7 @@ mod tests {
             } else {
                 PhaseStrategy::Stable
             };
+
             assert_eq!(
                 CSharpProfile.member_strategy(phase),
                 expected,

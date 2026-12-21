@@ -34,6 +34,7 @@ fn test002_flags_only_unsummarised_tests() {
             "expected TEST002 on `{name}`:\n{stderr}"
         );
     }
+
     for name in ["DocCommentSummary", "PlainCommentSummary", "NotATest"] {
         assert!(
             !stderr

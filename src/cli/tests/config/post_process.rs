@@ -93,6 +93,7 @@ fn excluded_file_not_post_processed() {
     let tmp = dir.join("lib.rs");
     fs::write(&tmp, "pub fn example() {}\n").unwrap();
     let cfg = dir.join(".rust-llm-tidy.yml");
+
     // Exclude the file AND run a failing post_process on .rs files. Excluded
     // files are skipped, so post_process never sees the file -> exit 0.
     fs::write(
@@ -179,6 +180,7 @@ fn post_process_not_run_on_check() {
         .arg(&tmp)
         .output()
         .expect("failed to spawn rust-llm-tidy");
+
     // `lints` is read-only and has no post-process pass, so `false` never runs
     // and the only possible failure is error-severity diagnostics.
     //
@@ -264,6 +266,7 @@ fn post_process_skips_non_matching_extension() {
     let tmp = dir.join("lib.rs");
     fs::write(&tmp, "pub fn example() {}\n").unwrap();
     let cfg = dir.join(".rust-llm-tidy.yml");
+
     // A failing command would fail if invoked; restricting to .md means it must
     // not run.
     fs::write(

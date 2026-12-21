@@ -117,6 +117,7 @@ fn compile_rule(rule: &SymbolRule) -> anyhow::Result<CompiledSymbolRule> {
     if text_regex && rule.languages.is_some() {
         bail!("languages cannot restrict text regexes; use extensions instead");
     }
+
     if !text_regex && rule.comments.is_some() {
         bail!("comments is only allowed on usage regexes; remove it");
     }
@@ -130,11 +131,13 @@ fn compile_rule(rule: &SymbolRule) -> anyhow::Result<CompiledSymbolRule> {
             "text regexes cannot have zero_arguments, no_initializer, or array_kind; remove them"
         );
     }
+
     if rule.target == SymbolTarget::Declaration && usage_constraints {
         bail!(
             "declaration rules cannot have zero_arguments, no_initializer, or array_kind; remove them"
         );
     }
+
     validate_action_fields(rule, usage_constraints)?;
     let exclude_lints = exclude_lints_mask(rule)?;
     let matcher = compile_matcher(rule, text_regex)?;
@@ -169,6 +172,7 @@ fn resolve_extensions(rule: &SymbolRule, text_regex: bool) -> anyhow::Result<[bo
         if values.is_empty() {
             bail!("extensions must not be empty; omit it to enable supported languages");
         }
+
         extensions = [false; 2];
         for value in values {
             if text_regex {
@@ -176,13 +180,16 @@ fn resolve_extensions(rule: &SymbolRule, text_regex: bool) -> anyhow::Result<[bo
                 if !registry::profile_for(value).allows("lints") {
                     bail!("extensions must contain supported text extensions without leading dots");
                 }
+
                 continue;
             }
+
             let index = match SymbolLanguage::for_extension(value) {
                 Some(SymbolLanguage::Rust) => 0,
                 Some(SymbolLanguage::Csharp) => 1,
                 None => bail!("extensions must contain rs or cs without leading dots"),
             };
+
             extensions[index] = true;
         }
     }
@@ -191,9 +198,11 @@ fn resolve_extensions(rule: &SymbolRule, text_regex: bool) -> anyhow::Result<[bo
         if languages.is_empty() {
             bail!("languages must not be empty; omit it to enable both languages");
         }
+
         extensions[0] &= languages.contains(&SymbolLanguage::Rust);
         extensions[1] &= languages.contains(&SymbolLanguage::Csharp);
     }
+
     Ok(extensions)
 }
 
@@ -209,6 +218,7 @@ fn validate_action_fields(rule: &SymbolRule, usage_constraints: bool) -> anyhow:
                     "exclude_lints, exclude_edits, and exclude_post_process require action: exclude; remove them from hints"
                 );
             }
+
             let message = rule.message.as_deref().unwrap_or_default();
             validate_text(message, "message")?;
             validate_text(rule.title.as_deref().unwrap_or_default(), "title")?;
@@ -226,6 +236,7 @@ fn validate_action_fields(rule: &SymbolRule, usage_constraints: bool) -> anyhow:
             }
         }
     }
+
     Ok(())
 }
 
@@ -243,11 +254,14 @@ fn exclude_lints_mask(rule: &SymbolRule) -> anyhow::Result<u32> {
                         "exclude_lints contains unknown lint code {code:?}; use registered lint codes only"
                     )
                 };
+
                 mask |= 1 << index;
             }
+
             mask
         }
     };
+
     Ok(mask)
 }
 
@@ -261,6 +275,7 @@ fn compile_matcher(rule: &SymbolRule, text_regex: bool) -> anyhow::Result<Symbol
                     "symbol must contain nonempty literal components separated by ::; use regex for patterns"
                 );
             }
+
             Ok(SymbolMatcher::Literal(symbol.clone()))
         }
         (None, Some(pattern)) => {
@@ -272,6 +287,7 @@ fn compile_matcher(rule: &SymbolRule, text_regex: bool) -> anyhow::Result<Symbol
                 anchored = format!(r"\A(?:{pattern})\z");
                 &anchored
             };
+
             let regex = Regex::new(pattern)
                 .context("regex compilation failed; correct its syntax or simplify the pattern")?;
             Ok(SymbolMatcher::Regex(regex))
@@ -288,6 +304,7 @@ fn validate_text(text: &str, field: &str) -> anyhow::Result<()> {
     if text.trim().is_empty() {
         bail!("{field} must not be empty; provide nonblank text");
     }
+
     Ok(())
 }
 
@@ -296,6 +313,7 @@ fn valid_literal(symbol: &str) -> bool {
     if symbol == "new[]" {
         return true;
     }
+
     let name = symbol.strip_suffix('!').unwrap_or(symbol);
     name.split("::").all(|part| {
         let part = part

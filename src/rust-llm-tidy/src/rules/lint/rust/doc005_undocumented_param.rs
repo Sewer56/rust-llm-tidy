@@ -22,6 +22,7 @@ pub(super) fn check(item: &SourceItem) -> Vec<Diagnostic> {
     if !is_pub_fn_with_params(item) {
         return Vec::new();
     }
+
     let Some(start) = find_arguments_section(item.doc_comments()) else {
         return Vec::new();
     };
