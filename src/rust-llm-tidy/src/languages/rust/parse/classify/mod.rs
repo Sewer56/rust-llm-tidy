@@ -8,7 +8,7 @@ use self::signature::{
     first_ident_of_type, last_path_segment, result_error_type, return_kind, returns_result,
 };
 use self::trivia::{PendingTrivia, extract_doc_comments};
-pub(crate) use self::trivia::{doc_attribute_content, is_outer_doc};
+pub(crate) use self::trivia::{doc_attribute_content, doc_attribute_value, is_outer_doc};
 use crate::languages::body::has_simple_body;
 use crate::source::{ItemKind, SourceItem};
 use tree_sitter::Node;

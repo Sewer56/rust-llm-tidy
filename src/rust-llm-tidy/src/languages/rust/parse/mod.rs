@@ -3,7 +3,7 @@
 //! - [`parse_source`] finds the top-level items that move together.
 //! - [`impl_member_items`] finds individual associated items for diagnostics.
 
-pub(crate) use self::classify::{doc_attribute_content, is_outer_doc};
+pub(crate) use self::classify::{doc_attribute_content, doc_attribute_value, is_outer_doc};
 use self::classify::{for_each_item, source_item};
 use crate::source::{ItemKind, ParseResult, SourceItem};
 use tree_sitter::Node;
