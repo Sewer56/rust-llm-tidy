@@ -55,15 +55,15 @@ See [reporting scope] for details.
 By default, all operations run where supported.  
 Use `--include` to pick operations or `--exclude` to skip them.
 
-| Operation | Description                                | Languages                            | Edits files |
-| --------- | ------------------------------------------ | ------------------------------------ | ----------- |
-| [tables]  | Align Markdown tables                      | `md` family, `rs`, `cs`, `py`, `pyi` | Yes         |
-| [fences]  | Fix nested code fences                     | `md` family, `rs`, `cs`, `py`, `pyi` | Yes         |
-| [links]   | Convert inline links to reference links    | `md` family, `rs`                    | Yes         |
-| [reorder] | Reorder items for easier review            | `rs`, `cs`                           | Yes         |
-| [vis]     | Reduce unnecessary public visibility       | `rs`                                 | Yes         |
-| [spacing] | Add blank lines between documented members | `rs`, `cs`                           | Yes         |
-| [lints]   | Check code and documentation               | All supported                        | No          |
+| Operation | Description                             | Languages                            | Edits files |
+| --------- | --------------------------------------- | ------------------------------------ | ----------- |
+| [tables]  | Align Markdown tables                   | `md` family, `rs`, `cs`, `py`, `pyi` | Yes         |
+| [fences]  | Fix nested code fences                  | `md` family, `rs`, `cs`, `py`, `pyi` | Yes         |
+| [links]   | Convert inline links to reference links | `md` family, `rs`                    | Yes         |
+| [reorder] | Reorder items for easier review         | `rs`, `cs`                           | Yes         |
+| [vis]     | Reduce unnecessary public visibility    | `rs`                                 | Yes         |
+| [spacing] | Add blank lines in types and blocks     | `rs`, `cs`                           | Yes         |
+| [lints]   | Check code and documentation            | All supported                        | No          |
 
 The `md` family includes `.md`, `.markdown`, `.txt`, `.text`, and `.mdx`.  
 For custom checks, see [text lints] and [symbol rules].

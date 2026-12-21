@@ -13,8 +13,8 @@
 //!   `[text]` plus `[text]: url` definitions; idempotent.
 //! - [`fix_tables`]: realign GFM pipe tables, including those nested inside
 //!   comments.
-//! - [`fix_spacing`]: insert missing blank lines between documented members
-//!   of Rust and C# type bodies; idempotent.
+//! - [`fix_spacing`]: insert missing blank lines between members and statements
+//!   of Rust and C# type bodies and blocks; idempotent.
 //!
 //! # Comment-prefix families
 //!

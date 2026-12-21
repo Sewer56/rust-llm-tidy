@@ -1,4 +1,4 @@
-//! Insert blank lines between documented members in one source file.
+//! Insert blank lines between members and statements in one source file.
 
 use super::super::changes;
 use super::file_io as io;
@@ -11,7 +11,7 @@ use anyhow::Context;
 use std::fs;
 use std::path::Path;
 
-/// Space documented members of one Rust or C# file.
+/// Space members and statements of one Rust or C# file.
 ///
 /// Uses the file's backend to find gaps. A syntax-error tree produces
 /// no changes unless `exclude_edits` requires a complete parse.
@@ -42,6 +42,7 @@ pub(crate) fn spacing_file(
     let Some(backend) = backend_for(ext) else {
         return Ok(Vec::new());
     };
+
     let parsed = backend
         .parse(&source)
         .with_context(|| format!("failed to parse {}", path.display()))?;
@@ -95,6 +96,7 @@ mod tests {
             first[0].message.as_ref(),
             "insert blank line between `source` and `target`"
         );
+
         // Dry-run leaves the file untouched.
         assert!(
             fs::read_to_string(&path)

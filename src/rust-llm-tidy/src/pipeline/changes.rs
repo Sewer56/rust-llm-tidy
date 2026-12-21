@@ -88,6 +88,7 @@ pub(super) fn reorder_changes(parsed: &ParseResult, permutation: &Permutation) -
             name: mv.name().map(Box::from),
         });
     }
+
     // Member moves: one record per type whose member permutation is not the
     // identity, anchored at the type's own line.
     for (idx, item) in parsed.items.iter().enumerate() {
@@ -98,6 +99,7 @@ pub(super) fn reorder_changes(parsed: &ParseResult, permutation: &Permutation) -
         if !moved {
             continue;
         }
+
         change_records.push(Change {
             line: NonZeroU32::new(item.start_line() as u32),
             code: "REORDER",
@@ -107,13 +109,11 @@ pub(super) fn reorder_changes(parsed: &ParseResult, permutation: &Permutation) -
             name: item.name().map(Box::from),
         });
     }
+
     change_records
 }
 
-/// Report each blank line inserted between members.
-///
-/// The message names both members; `kind` identifies their enclosing
-/// item. `name` stays empty because the record covers a pair.
+/// Report each inserted blank line.
 pub(super) fn spacing_changes(edits: &[SpacingEdit]) -> Vec<Change> {
     edits
         .iter()
@@ -173,6 +173,7 @@ pub(super) fn vis_changes(source: &str, output: &str) -> Vec<Change> {
             Some(item) => item,
             None => continue,
         };
+
         let line = (i + 1) as u32;
         changes.push(Change {
             line: NonZeroU32::new(line),
@@ -182,6 +183,7 @@ pub(super) fn vis_changes(source: &str, output: &str) -> Vec<Change> {
             name: Some(name.into_boxed_str()),
         });
     }
+
     changes
 }
 
@@ -194,6 +196,7 @@ pub(super) fn vis_changes(source: &str, output: &str) -> Vec<Change> {
 /// the right record. Returns `None` for lines that are not a narrowed item.
 fn line_kind_name(line: &str) -> Option<(ChangeKind, String)> {
     let trimmed = line.trim();
+
     // The line starts with the floor visibility (`pub(crate)`, `pub(super)`,
     // ...), then (possibly modifiers) the kind keyword, then the item name.
     let rest = trimmed.split_once(char::is_whitespace)?.1.trim_start();
@@ -218,8 +221,10 @@ fn line_kind_name(line: &str) -> Option<(ChangeKind, String)> {
             } else {
                 i += 1;
             }
+
             continue;
         }
+
         if w == "const" {
             match toks.get(i + 1).copied() {
                 Some(next) if is_modifier(next) || is_kind(next) => {
@@ -229,6 +234,7 @@ fn line_kind_name(line: &str) -> Option<(ChangeKind, String)> {
                 _ => break, // `const C: u32 = ...` - the kind itself
             }
         }
+
         break;
     }
 
@@ -241,6 +247,7 @@ fn line_kind_name(line: &str) -> Option<(ChangeKind, String)> {
     } else {
         toks.get(i).copied().unwrap_or("")
     };
+
     let name = clean_name(name_token);
     Some((ChangeKind::Item(kind), name))
 }

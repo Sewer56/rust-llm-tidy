@@ -1,4 +1,4 @@
-//! Space documented members inside Rust type and impl bodies.
+//! Space documented members and block statements inside Rust type and impl bodies.
 //!
 //! An outer doc comment or attribute on either neighbor calls for a
 //! blank line, unless one already exists or both share a line.
@@ -24,7 +24,7 @@ struct PrevMember<'a> {
     documented: bool,
 }
 
-/// Insert missing blank lines between documented members.
+/// Insert missing blank lines between members and statements.
 ///
 /// A syntax-error tree returns the original source and no edits.
 pub(crate) fn fix_rust<'a>(
@@ -35,6 +35,7 @@ pub(crate) fn fix_rust<'a>(
     if parsed.syntax_tree().root_node().has_error() {
         return (Cow::Borrowed(source), Vec::new());
     }
+
     let mut edits = Vec::new();
     walk_items(
         parsed.syntax_tree().root_node(),
@@ -58,10 +59,12 @@ fn walk_items<'a>(
         if cursor.goto_first_child() {
             continue 'walk;
         }
+
         loop {
             if cursor.goto_next_sibling() {
                 continue 'walk;
             }
+
             if !cursor.goto_parent() || cursor.node() == root {
                 return;
             }
@@ -81,17 +84,24 @@ fn check_item<'a>(
     protected: &[Range<usize>],
     out: &mut Vec<SpacingEdit>,
 ) {
+    if node.kind() == "block" {
+        return super::block::check(node, source, protected, out);
+    }
+
     let Some(kind) = item_kind(node.kind()) else {
         return;
     };
+
     let Some(body) = node.child_by_field_name("body") else {
         return;
     };
+
     if body.kind() == "ordered_field_declaration_list" {
         return;
     }
 
     let mut prev: Option<PrevMember<'a>> = None;
+
     // First attached node of the next member: attribute, comment, or
     // the member itself.
     let mut attach: Option<tree_sitter::Node<'a>> = None;
@@ -101,6 +111,7 @@ fn check_item<'a>(
         let Some(child) = body.named_child(i) else {
             continue;
         };
+
         match child.kind() {
             // Inner attributes and empty statements belong to the body
             // itself: they open no member gap.
@@ -120,6 +131,7 @@ fn check_item<'a>(
                 {
                     attach.get_or_insert(child);
                 }
+
                 if !has_doc && is_outer_doc(child) {
                     has_doc = true;
                 }
@@ -149,6 +161,7 @@ fn check_item<'a>(
                         next: member_label(child, source),
                     });
                 }
+
                 prev = Some(PrevMember {
                     node: child,
                     end: child.end_byte(),
@@ -181,6 +194,7 @@ fn member_label(member: tree_sitter::Node<'_>, source: &str) -> Box<str> {
     {
         return Box::from(text);
     }
+
     member_kind_phrase(member.kind()).into()
 }
 
@@ -762,6 +776,7 @@ mod tests {
     fn fix_rust_should_edit_an_unprotected_neighbor_gap() {
         let source = three_members();
         let a = source.find("a: u32").unwrap();
+
         // Overlaps the first pair (a and b) only; the c gap stays
         // editable.
         let protected = vec![a..a + 1];

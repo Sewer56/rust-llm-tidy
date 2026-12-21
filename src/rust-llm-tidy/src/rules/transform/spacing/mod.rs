@@ -1,8 +1,9 @@
-//! Insert missing blank lines between documented members.
+//! Insert missing blank lines between members and statements in Rust and C#.
 //!
 //! [`fix_spacing`] adds a blank line between adjacent Rust or C# type
-//! members if either has docs or attributes. It leaves undocumented
-//! pairs and same-line members alone.
+//! members if either has docs or attributes, and between statements in
+//! blocks when the first ends with a multiline scope or the second
+//! starts with standalone comments.
 //!
 //! The line goes before the next member's attached comments and
 //! attributes. In C#, it also goes before a leading `#if`.
@@ -14,30 +15,35 @@ use crate::source::ItemKind;
 use core::ops::Range;
 use std::borrow::Cow;
 
+mod block;
 pub(crate) mod csharp;
 pub(crate) mod rust;
 
-/// One blank line inserted between adjacent members.
+/// One inserted blank line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpacingEdit {
-    /// Byte offset at the start of the next member's first attached line.
+    /// Input byte offset before indentation.
     pub byte: usize,
 
     /// 1-based input line before which the blank line goes.
     pub line: u32,
 
-    /// Kind of the enclosing type or impl.
+    /// Enclosing type or impl, or [`ItemKind::Other`] for statements.
     pub kind: ItemKind,
 
-    /// Previous member's name, or its kind when unnamed.
+    /// Member label, `statement` or `scope`.
     pub prev: Box<str>,
 
-    /// Next member's name, or its kind when unnamed.
+    /// Member label, `statement` or `comment`.
     pub next: Box<str>,
 }
 
-/// Insert missing blank lines between documented members of Rust or C#
-/// source.
+/// Add blank lines in Rust and C#.
+///
+/// - Separate adjacent members if either has docs or attributes.
+/// - Separate adjacent statements if the first ends with a multiline scope
+///   or the second starts with standalone comments.
+///   Put the blank line before the comments.
 ///
 /// Other extensions return the original text without parsing. The
 /// extension match ignores ASCII case. A syntax-error tree also leaves
@@ -47,8 +53,7 @@ pub struct SpacingEdit {
 ///
 /// - `source` - Source text to space.
 /// - `ext` - File extension without a dot (`rs` or `cs`).
-/// - `protected` - Byte ranges to leave alone. A range overlapping
-///   either member prevents an edit between them.
+/// - `protected` - Skip a gap if a range overlaps it or either neighbor.
 ///
 /// # Returns
 ///
@@ -75,6 +80,7 @@ pub fn fix_spacing<'a>(
     let Some(backend) = backend_for(ext) else {
         return Ok((Cow::Borrowed(source), Vec::new()));
     };
+
     let parsed = backend.parse(source)?;
     Ok(fix(source, &parsed, protected))
 }
@@ -85,6 +91,7 @@ pub fn fix_spacing<'a>(
 /// attachment is then ambiguous and the gap is skipped.
 fn attachment_line_start(node: tree_sitter::Node<'_>, source: &str) -> Option<usize> {
     let byte = node.start_byte();
+
     // tree-sitter columns count bytes, so the slice stays on char
     // boundaries.
     let line_start = byte - node.start_position().column;
@@ -113,6 +120,7 @@ fn emit<'a>(source: &'a str, mut edits: Vec<SpacingEdit>) -> (Cow<'a, str>, Vec<
         out.push_str(terminator_before(source, edit.byte));
         copied = edit.byte;
     }
+
     out.push_str(&source[copied..]);
     (Cow::Owned(out), edits)
 }
@@ -145,14 +153,17 @@ fn has_blank_line(gap: &str) -> bool {
             while j < bytes.len() && matches!(bytes[j], b' ' | b'\t' | b'\r') {
                 j += 1;
             }
+
             if j < bytes.len() && bytes[j] == b'\n' {
                 return true;
             }
+
             i = j;
         } else {
             i += 1;
         }
     }
+
     false
 }
 
