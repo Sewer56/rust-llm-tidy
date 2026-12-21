@@ -7,25 +7,29 @@
 
 Use `# Returns` to explain what the return value means.
 
-Example (before):
-
-```rust
-/// Reports the viewport width.
-pub fn width() -> u32 {
-    640
-}
+```diff
+ /// Reports the viewport width.
++///
++/// # Returns
++///
++/// The width in CSS pixels.
+ pub fn width() -> u32 {
+     let columns = 80;
+     columns * 8
+ }
 ```
 
-After:
+You can omit `# Returns` when the body has one line of code or one
+top-level statement or expression.
+This whole `match` counts as one expression:
 
 ```rust
-/// Reports the viewport width.
-///
-/// # Returns
-///
-/// The width in CSS pixels.
-pub fn width() -> u32 {
-    640
+/// Uses port 80 if the requested port is zero.
+pub fn http_port(port: u16) -> u16 {
+    match port {
+        0 => 80,
+        n => n,
+    }
 }
 ```
 
@@ -48,36 +52,5 @@ Rust accepts `# Returns` or `# Return` on `pub fn` and skips:
 
 C# uses `<returns>` on non-private, non-`void` methods.
 See [DOC011 for C#] for interface methods and an example.
-
-## `bool` reminder
-
-Explain what `true` means if the name or summary leaves room for doubt.
-
-Before:
-
-```rust
-/// Checks the input buffer.
-///
-/// # Arguments
-/// - `bytes` - Input buffer.
-pub fn has_data(bytes: &[u8]) -> bool {
-    bytes.iter().any(|&byte| byte != 0)
-}
-```
-
-After:
-
-```rust
-/// Checks the input buffer.
-///
-/// # Arguments
-/// - `bytes` - Input buffer.
-///
-/// # Returns
-/// `true` if any byte is nonzero, `false` otherwise.
-pub fn has_data(bytes: &[u8]) -> bool {
-    bytes.iter().any(|&byte| byte != 0)
-}
-```
 
 [DOC011 for C#]: ../csharp/DOC011-missing-returns-tag.md

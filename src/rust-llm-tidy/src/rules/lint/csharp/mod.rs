@@ -27,7 +27,7 @@
 //! - DOC003: non-private can-throw members whose `<exception>` tags
 //!   all lack a concrete `cref` type.
 //!
-//! Parameter and placeholder checks:
+//! DOC004 and DOC011 skip simple bodies. DOC005 still checks partial tags.
 //!
 //! - DOC004: non-private methods, constructors, and indexers with
 //!   parameters need `<param name="...">` tags.
@@ -58,6 +58,7 @@
 //! [`text_regions`]: text_regions
 
 use super::run_region_checks;
+use crate::languages::body::has_simple_body;
 pub use crate::languages::csharp::analysis::can_throw::CanThrowIndex;
 #[cfg(test)]
 use crate::languages::csharp::analysis::declaration::tag_slices;
@@ -189,11 +190,19 @@ fn check_declaration(decl: &Declaration<'_>, diagnostics: &mut Vec<Diagnostic>) 
     diagnostics.extend(doc001_missing_docs::check(decl));
     diagnostics.extend(doc002_missing_exception_tag::check(decl));
     diagnostics.extend(doc003_vague_exception::check(decl));
-    diagnostics.extend(doc004_missing_param_tags::check(decl));
+    let simple =
+        (decl.param_scan.is_some() || decl.returns.is_some()) && has_simple_body(decl.node);
+    if !simple {
+        diagnostics.extend(doc004_missing_param_tags::check(decl));
+    }
+
     diagnostics.extend(doc005_undocumented_param::check(decl));
     diagnostics.extend(doc006_placeholder::check(decl));
     diagnostics.extend(doc010_tag_order::check(decl));
-    diagnostics.extend(doc011_missing_returns::check(decl));
+    if !simple {
+        diagnostics.extend(doc011_missing_returns::check(decl));
+    }
+
     diagnostics.extend(test001_test_naming::check(decl));
     diagnostics.extend(test002_test_summary::check(decl));
 }

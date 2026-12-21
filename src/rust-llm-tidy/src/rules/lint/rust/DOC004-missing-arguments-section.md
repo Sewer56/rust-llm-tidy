@@ -4,34 +4,36 @@
 
 <!-- guidance -->
 
-Add `# Arguments` to a `pub fn` with named parameters other than `self`.
+Use `# Arguments` to tell callers what to pass.
 
-Example (before):
+```diff
+ /// Greets a user.
++///
++/// # Arguments
++/// - `name`: `greet` trims whitespace at both ends before printing.
+ pub fn greet(name: &str) {
+     let name = name.trim();
+     println!("Hello, {name}");
+ }
+```
+
+You can omit `# Arguments` when the body has one line of code or one
+top-level statement or expression.
+Here, the assignment and `self` share a line:
 
 ```rust
-/// Greets a user.
-pub fn greet(name: &str) {
-    println!("Hello, {name}");
+impl Config {
+    /// Sets the port and returns the updated configuration.
+    pub fn with_port(mut self, port: u16) -> Self {
+        self.port = port; self
+    }
 }
 ```
 
-After:
-
-```rust
-/// Greets a user.
-///
-/// # Arguments
-/// - `name`: The name to print in the greeting.
-pub fn greet(name: &str) {
-    println!("Hello, {name}");
-}
-```
-
-Why: A type like `&str` doesn't tell callers what text to pass.
+Why: `&str` doesn't tell callers whether to trim the name first.
 
 Suggestions:
 - Give each parameter except `self` one line.
-- Say what to pass and which values the function accepts.
 
 <!-- /guidance -->
 

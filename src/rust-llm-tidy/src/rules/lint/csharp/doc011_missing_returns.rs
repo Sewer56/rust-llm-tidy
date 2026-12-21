@@ -61,8 +61,8 @@ mod tests {
 
     #[test]
     fn value_returns_should_warn_when_returns_tag_is_missing() {
-        let diagnostic =
-            doc011("class C { public int Get() { return 0; } }").expect("value return warns");
+        let diagnostic = doc011("class C { public int Get() { int n = 0;\n return n; } }")
+            .expect("value return warns");
 
         assert_eq!(diagnostic.severity, Severity::Warning);
         assert_eq!(diagnostic.title.as_deref(), Some("missing `<returns>` tag"));
@@ -76,7 +76,8 @@ mod tests {
 
     #[test]
     fn bool_returns_should_remind_when_returns_tag_is_missing() {
-        let diagnostic = doc011("class C { public bool Ok() { return true; } }").unwrap();
+        let diagnostic =
+            doc011("class C { public bool Ok() { int n = 1;\n return n > 0; } }").unwrap();
 
         assert_eq!(diagnostic.severity, Severity::Reminder);
         assert_eq!(
@@ -90,7 +91,7 @@ mod tests {
     #[test]
     fn returns_tag_present_should_stay_quiet_when_tagged() {
         assert!(doc011(
-            "class C {\n/// <summary>Gets.</summary>\n/// <returns>Zero.</returns>\npublic int Get() { return 0; }\n}"
+            "class C {\n/// <summary>Gets.</summary>\n/// <returns>Zero.</returns>\npublic int Get() { int n = 0;\n return n; }\n}"
         )
         .is_none());
     }
@@ -102,7 +103,7 @@ mod tests {
 
     #[test]
     fn private_methods_should_stay_quiet_when_invisible() {
-        assert!(doc011("class C { private int Get() { return 0; } }").is_none());
+        assert!(doc011("class C { private int Get() { int n = 0;\n return n; } }").is_none());
     }
 
     #[test]

@@ -13,19 +13,18 @@ fn doc011_checks_returns_tags_against_return_types() {
         "public class C\n",
         "{\n",
         "    /// <summary>Returns the count.</summary>\n",
-        "    public int GetCount() { return 0; }\n",
-        "\n",
+        "    public int GetCount() { int n = 0;\n return n; }\n",
         "    /// <summary>Reports readiness.</summary>\n",
-        "    public bool IsReady() { return true; }\n",
+        "    public bool IsReady() { int n = 1;\n return n > 0; }\n",
         "\n",
         "    /// <summary>Returns the count.</summary>\n",
         "    /// <returns>The stored count.</returns>\n",
-        "    public int Tagged() { return 0; }\n",
+        "    public int Tagged() { int n = 0;\n return n; }\n",
         "\n",
         "    /// <summary>Clears the count.</summary>\n",
         "    public void Reset() { }\n",
         "\n",
-        "    private int Hidden() { return 0; }\n",
+        "    private int Hidden() { int n = 0;\n return n; }\n",
         "}\n",
     );
 
@@ -70,7 +69,7 @@ fn doc011_should_warn_when_interface_method_is_bodyless() {
         "    int Get();\n",
         "\n",
         "    /// <summary>Default implementation.</summary>\n",
-        "    int GetDefault() { return 0; }\n",
+        "    int GetDefault() { int n = 0;\n return n; }\n",
         "}\n",
     );
 

@@ -2,7 +2,7 @@
 //!
 //! A public function that declares at least one named parameter should
 //! document those parameters under an `# Arguments` (or `# Parameters`)
-//! heading. Public functions with no parameters are not flagged.
+//! heading. Functions with simple bodies or no parameters are not flagged.
 //!
 //! Expected diagnostics:
 //! - DOC004 on `pub fn greet` (has param `name`, no # Arguments)
@@ -12,6 +12,7 @@
 
 /// Greets a user by name.
 pub fn greet(name: &str) -> String {
+    let name = name.trim();
     format!("hi {name}")
 }
 

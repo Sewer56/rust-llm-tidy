@@ -102,8 +102,8 @@ mod tests {
     #[test]
     fn lint_orders_item_rules_before_the_text_tier() {
         let source = concat!(
-            "pub fn load(path: &str, fmt: &str) -> Result<(), String> { Ok(()) }\n",
-            "\n",
+            "pub fn load(path: &str, fmt: &str) -> Result<(), String> { let _ = fmt;\n",
+            "    Ok(()) }\n",
             "/// A documented function whose doc line runs past the eighty character budget limit for lines.\n",
             "pub fn documented() {}\n",
             "\n",

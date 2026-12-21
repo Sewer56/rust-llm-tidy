@@ -92,6 +92,9 @@ pub struct SourceItem {
     /// DOC011's return classification, [`ReturnKind::NoValue`] for non-functions.
     pub(crate) return_kind: ReturnKind,
 
+    /// Whether the Rust function can omit parameter and return sections.
+    pub(crate) has_simple_body: bool,
+
     /// A test marker such as `#[test]` or `#[tokio::test]` on the function itself.
     pub(crate) is_test_fn: bool,
 
@@ -236,6 +239,7 @@ impl SourceItem {
             result_error_type: None,
             params: Vec::new(),
             return_kind: ReturnKind::NoValue,
+            has_simple_body: false,
             is_test_fn: false,
             has_summary_comment: false,
             region: 0,

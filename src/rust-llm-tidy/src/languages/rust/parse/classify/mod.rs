@@ -9,6 +9,7 @@ use self::signature::{
 };
 use self::trivia::{PendingTrivia, extract_doc_comments};
 pub(crate) use self::trivia::{doc_attribute_content, is_outer_doc};
+use crate::languages::body::has_simple_body;
 use crate::source::{ItemKind, SourceItem};
 use tree_sitter::Node;
 
@@ -97,6 +98,7 @@ pub(super) fn source_item<'tree>(
 
     match kind {
         ItemKind::Fn => {
+            item.has_simple_body = has_simple_body(body);
             item.params = extract_param_names(body, source);
             item.is_test_fn = pending.is_test_fn(source);
             item.returns_result = returns_result(body, source);
