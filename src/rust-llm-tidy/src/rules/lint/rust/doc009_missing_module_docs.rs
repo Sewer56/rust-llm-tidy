@@ -1,22 +1,25 @@
 //! `DOC009` - module file without top-level docs.
 //!
-//! [`check`] fires once per file that has top-level items but no `//!`
-//! module-doc line in its preamble. `///` outer docs on the first item
-//! do not count, and item-less files never fire.
+//! [`check`] fires once per file that has top-level items but no module
+//! docs in its preamble: no `//!` line and no `#![doc = ...]` attribute.
+//! `///` outer docs on the first item do not count, and item-less files
+//! never fire.
 //!
 //! The diagnostic guides header writing and module-root navigation, not code moves.
 
+use crate::languages::rust::parse::doc_attribute_value;
 use crate::reporting::{Diagnostic, Severity};
 use crate::rules::lint::CODE_MISSING_MODULE_DOCS;
 use crate::rules::lint::doc009_missing_module_docs::header_guidance;
 use crate::source::ParseResult;
 
-/// `DOC009` - module files must carry `//!` top-level docs.
+/// `DOC009` - module files must carry top-level docs.
 ///
 /// Fires once when all the following hold:
 ///
 /// - the file has at least one top-level item;
-/// - no line of the file preamble starts (after whitespace) with `//!`.
+/// - the file preamble holds no module doc: a `//!` line comment or a
+///   `#![doc = ...]` attribute with an assigned value.
 ///
 /// The preamble is the source before the first top-level item, bounded by
 /// [`ParseResult::preamble_end`]. That boundary sits after any `///` docs
@@ -30,28 +33,39 @@ use crate::source::ParseResult;
 /// # Arguments
 ///
 /// - `parsed` - the parsed source result whose preamble is inspected for
-///   a `//!` module-doc line.
+///   module docs.
 pub(super) fn check(parsed: &ParseResult) -> Vec<Diagnostic> {
     // Malformed syntax makes item spans and `preamble_end` unreliable;
     // skip doc checking rather than fire on a garbage boundary.
-    if parsed.syntax_tree().root_node().has_error() {
+    let root = parsed.syntax_tree().root_node();
+    if root.has_error() || parsed.items.is_empty() {
         return Vec::new();
     }
-    if parsed.items.is_empty() {
-        return Vec::new();
-    }
-    let has_module_docs = parsed.source[..parsed.preamble_end]
-        .lines()
-        .any(|line| line.trim_start().starts_with("//!"));
-    if has_module_docs {
-        return Vec::new();
+
+    // Scan the preamble for module docs: inner `//!` lines and
+    // `#![doc = ...]` attributes.
+    let mut cursor = root.walk();
+    for node in root.named_children(&mut cursor) {
+        if node.start_byte() >= parsed.preamble_end {
+            break;
+        }
+
+        let is_doc = match node.kind() {
+            "line_comment" => node.child_by_field_name("inner").is_some(),
+            "inner_attribute_item" => doc_attribute_value(node, &parsed.source).is_some(),
+            _ => false,
+        };
+
+        if is_doc {
+            return Vec::new();
+        }
     }
 
     vec![Diagnostic {
         title: Some("module file without top-level docs".into()),
         severity: Severity::Error,
         code: CODE_MISSING_MODULE_DOCS,
-        message: "Add `//!` module docs before the first item.".into(),
+        message: "Add `//!` or `#![doc = ...]` before the first item.".into(),
         guidance: Some(header_guidance().into()),
         line: 1,
         item_kind: "file".to_string(),
@@ -85,7 +99,7 @@ mod tests {
         assert_eq!(diags[0].item_name, None);
         assert_eq!(
             diags[0].message,
-            "Add `//!` module docs before the first item."
+            "Add `//!` or `#![doc = ...]` before the first item."
         );
         assert!(
             diags[0]
@@ -151,10 +165,23 @@ mod tests {
         assert!(lint(source).is_empty());
     }
 
-    // `#![doc = ...]` carries no module-doc credit.
-    #[test]
-    fn fires_when_doc_attribute_carries_module_doc_text() {
-        let source = "#![doc = \"//! Loads records.\"]\npub fn load() {}\n";
-        assert_eq!(lint(source).len(), 1);
+    // Only inner docs in the preamble count.
+    #[rstest::rstest]
+    #[case::literal(r#"#![doc = "Records."]"#, 0)]
+    #[case::readme(r#"#![doc = include_str!("../README.md")]"#, 0)]
+    #[case::outer(r#"#[doc = "Records."]"#, 1)] // <- item docs
+    #[case::hidden("#![doc(hidden)]", 1)] // <- no assignment
+    #[case::comment("/*\n//! Records.\n*/", 1)] // <- plain comment
+    fn check_should_recognize_module_docs(#[case] header: &str, #[case] errors: usize) {
+        // Arrange
+        let source = format!("{header}\npub fn load() {{}}\n"); // <- header
+        let parsed = parse_source(&source).unwrap(); // <- parse header
+        assert!(!parsed.syntax_tree().root_node().has_error());
+
+        // Act
+        let diagnostics = check(&parsed); // <- DOC009
+
+        // Assert
+        assert_eq!(diagnostics.len(), errors); // <- missing docs
     }
 }

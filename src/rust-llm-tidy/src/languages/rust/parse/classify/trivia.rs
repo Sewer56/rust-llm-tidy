@@ -10,9 +10,9 @@
 //! It also tracks the comment directly above the first attribute, which the
 //! TEST002 rule reads as the item's summary comment.
 //!
-//! `doc_attribute_content` and `is_outer_doc` are shared beyond this
-//! module tree: the parse module re-exports them for the language
-//! module's doc-region producer.
+//! `doc_attribute_content`, `doc_attribute_value` and `is_outer_doc` are
+//! shared beyond this module tree: the parse module re-exports them for
+//! the language module's doc-region producer and the DOC009 rule.
 
 use super::{child_of_kind, first_segment, text_of};
 use tree_sitter::Node;
@@ -208,20 +208,30 @@ pub(crate) fn is_outer_doc(node: Node) -> bool {
 /// - `item` - the `attribute_item` node to read.
 /// - `source` - the full source text for text extraction.
 pub(crate) fn doc_attribute_content<'a>(item: Node<'a>, source: &str) -> Option<Node<'a>> {
+    doc_attribute_value(item, source)
+        .filter(|value| value.kind() == "string_literal")
+        .and_then(|value| child_of_kind(value, "string_content"))
+}
+
+/// Read an unscoped `doc` assignment without evaluating it.
+///
+/// # Arguments
+///
+/// - `item`: inner or outer attribute.
+/// - `source`: Rust source containing `item`.
+///
+/// # Returns
+///
+/// The assigned expression or [`None`] for other attributes.
+pub(crate) fn doc_attribute_value<'a>(item: Node<'a>, source: &str) -> Option<Node<'a>> {
     let attr = child_of_kind(item, "attribute")?;
     // The attribute path must be exactly `doc` (a plain identifier, not scoped).
     let path = attr_path(attr)?;
     if path.kind() != "identifier" || path.utf8_text(source.as_bytes()).ok()? != "doc" {
         return None;
     }
-    // `#[doc = "..."]` carries the literal in the `value` field.
-    // List forms like `#[doc(hidden)]` have an `arguments` `token_tree`
-    // and are not doc-comment lines.
-    let value = attr.child_by_field_name("value")?;
-    if value.kind() != "string_literal" {
-        return None;
-    }
-    child_of_kind(value, "string_content")
+
+    attr.child_by_field_name("value")
 }
 
 /// First path segment of an `attribute` node's path (e.g. `cfg` in `#[cfg(...)]`).

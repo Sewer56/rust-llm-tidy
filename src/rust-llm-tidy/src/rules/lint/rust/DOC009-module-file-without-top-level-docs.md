@@ -6,8 +6,8 @@
 
 Start each module with a short description of what it does.
 
-In Rust, put `//!` before the first item.
-`///` describes only the item that follows it.
+In Rust, put `//!` or `#![doc = "..."]` before the first item.
+`///` and `#[doc = "..."]` describe the following item.
 
 Example (before):
 
